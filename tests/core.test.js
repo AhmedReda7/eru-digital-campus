@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { run, sha256, studentToken, sessionCode, CODE_WINDOW } from '../public/core.js';
+import { seed } from '../public/seed.js';
+import { STRINGS } from '../public/i18n.js';
+import { csv } from '../public/util.js';
+
+const T = 1_800_000_000_000;
+const setup = () => { const s = seed('k', T); return { s, at: (u, n, a, now = T) => run(s, u, n, a, now) }; };
+const code = c => e => e.code === c;
+const open = at => at('ta1', 'startSession', { course: 'c1', section: 'x1' }).id;
+
+test('sha256 matches node', () => { for (const v of ['', 'abc', 'أهلا '.repeat(50)]) assert.equal(sha256(v), createHash('sha256').update(v).digest('hex')); });
+test('every string exists in all three languages with the same placeholders', () => {
+  const vars = v => (v.match(/\{\w+\}/g) || []).sort().join();
+  for (const l of ['en', 'ru']) { assert.deepEqual(Object.keys(STRINGS[l]), Object.keys(STRINGS.ar)); for (const [k, v] of Object.entries(STRINGS.ar)) { assert.ok(STRINGS[l][k], k); assert.equal(vars(STRINGS[l][k]), vars(v), k); } }
+});
+test('QR scan marks once, rejects old, forged and foreign codes', () => {
+  const { s, at } = setup(), sid = open(at);
+  const token = studentToken(s, '220001', T);
+  assert.equal(at('ta1', 'scan', { session: sid, token }).duplicate, false);
+  assert.equal(at('ta1', 'scan', { session: sid, token }).duplicate, true);
+  assert.throws(() => at('ta1', 'scan', { session: sid, token }, T + 120_000), code('expired_qr'));
+  assert.throws(() => at('ta1', 'scan', { session: sid, token: token.replace('220001', '220002') }), code('bad_qr'));
+  assert.throws(() => at('ta1', 'scan', { session: sid, token: studentToken(s, '220020', T) }), code('not_in_section'));
+  assert.throws(() => at('ta1', 'markId', { session: sid, student: '999999' }), code('unknown_id'));
+});
+test('students cannot do staff work or see others', () => {
+  const { at } = setup();
+  assert.throws(() => at('220001', 'gradebook', { course: 'c1' }), code('forbidden'));
+  assert.throws(() => at('220001', 'startSession', { course: 'c1', section: 'x1' }), code('forbidden'));
+  assert.throws(() => at('220001', 'setScore', { item: 'g2', student: '220001', score: 10 }), code('forbidden'));
+  assert.throws(() => at('220020', 'myCourse', { course: 'c2' }), code('forbidden'));
+  assert.equal(at('220001', 'myCourse', { course: 'c1' }).items.find(i => i.id === 'g3').score, null);
+});
+test('self check-in: rotating code, limited tries', () => {
+  const { s, at } = setup(), sid = open(at), good = sessionCode(s, sid, Math.floor(T / CODE_WINDOW));
+  assert.throws(() => at('220020', 'selfCheckIn', { code: good }), code('no_session'));
+  assert.ok(at('220001', 'selfCheckIn', { code: good }).course);
+  for (let i = 0; i < 5; i++) assert.equal(at('220002', 'selfCheckIn', { code: 'nope' }).wrong, true);
+  assert.throws(() => at('220002', 'selfCheckIn', { code: good }), code('too_many'));
+});
+test('closing marks absentees; warnings need human approval; excuse removes the absence', () => {
+  const { at } = setup(), sid = open(at);
+  at('ta1', 'markMany', { session: sid, ids: '220001\n220002' });
+  assert.equal(at('ta1', 'closeSession', { session: sid }).absent, 10);
+  assert.throws(() => at('ta1', 'markId', { session: sid, student: '220003' }), code('closed'));
+  const w = at('ta1', 'warnings', { course: 'c1' }).students.find(v => v.id === '220005');
+  assert.deepEqual([w.absences, w.level, w.approved], [3, 1, false]);
+  at('ta1', 'approveWarning', { course: 'c1', student: '220005' });
+  assert.throws(() => at('ta1', 'approveWarning', { course: 'c1', student: '220001' }), code('not_eligible'));
+  at('220005', 'excuse', { session: sid, message: 'سبب' });
+  const r = at('ta1', 'requests').find(v => v.student === '220005');
+  at('ta1', 'answer', { request: r.id, accept: true });
+  assert.equal(at('220005', 'myCourse', { course: 'c1' }).absences, 2);
+});
+test('grades stay hidden until published; bad input is reported', () => {
+  const { at } = setup();
+  const r = at('ta1', 'pasteScores', { item: 'g3', lines: '220001\t9\n220002 11\nxxx 3\n220003,7.5\n220004' });
+  assert.equal(r.done, 2); assert.deepEqual(r.errors.map(e => e.code), ['bad_score', 'unknown_id', 'bad_score']);
+  at('ta1', 'publish', { item: 'g3', value: true });
+  assert.equal(at('220001', 'myCourse', { course: 'c1' }).items.find(i => i.id === 'g3').score, 9);
+  assert.ok(at('220001', 'notes').some(n => n.key === 'n_published'));
+  at('220001', 'object', { item: 'g3', message: 'x' });
+  assert.throws(() => at('220001', 'object', { item: 'g3', message: 'x' }), code('already'));
+  assert.throws(() => at('ta1', 'setScore', { item: 'g1', student: '220001', score: 1 }), code('auto_item'));
+});
+test('SIS import validates every row', () => {
+  const { at } = setup();
+  const r = at('ta1', 'importRoster', { course: 'c1', section: 'x1', csv: 'id,name\n330001,طالب جديد\n220001,x\n220015,y\nab,z\n330002,' });
+  assert.equal(r.added, 1); assert.deepEqual(r.errors.map(e => e.code), ['duplicate', 'other_section', 'bad_id', 'empty']);
+});
+test('CSV neutralises formulas', () => assert.ok(csv([['=1+1', 'a"b']]).includes('"\'=1+1","a""b"')));
