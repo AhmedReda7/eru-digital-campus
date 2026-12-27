@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { run, sha256, studentToken, sessionCode, CODE_WINDOW } from '../public/core.js';
-import { seed } from '../public/seed.js';
+import { seed } from './fixture.js';
 import { STRINGS } from '../public/i18n.js';
 import { csv } from '../public/util.js';
 

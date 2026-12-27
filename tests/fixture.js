@@ -1,4 +1,4 @@
-// Entirely fictional demo data.
+// Test fixture only. Never shipped to the site.
 export function seed(secret, now = Date.now()) {
   const st = Array.from({ length: 24 }, (_, i) => String(220001 + i));
   const first = ['أحمد','مريم','يوسف','سارة','عمر','نور','كريم','ليلى','Ivan','Anna','مازن','هنا'];
@@ -28,5 +28,5 @@ export function seed(secret, now = Date.now()) {
     { kind: 'library', name: 'Demo Library', info: 'Example location — replace with verified data' },
     { kind: 'pharmacy', name: 'Demo Pharmacy', info: 'Example location — replace with verified data' },
   ];
-  return { secret, seq: 100, users, courses, sessions, assessments, places, notes: [], requests: [], warnings: [], audit: [] };
+  return { secret, seq: 100, users, courses, sessions, assessments, places, notes: [], requests: [], warnings: [], audit: [], logins: {}, failures: {} };
 }

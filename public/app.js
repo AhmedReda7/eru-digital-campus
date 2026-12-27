@@ -1,5 +1,6 @@
 import { STRINGS } from './i18n.js';
 import { esc, csv } from './util.js';
+import { icon } from './icons.js';
 
 const app = document.getElementById('app');
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -62,7 +63,8 @@ async function copyRows(rows) {
 const printButton = () => api.limited ? '' : `<button data-do="print">${h('pdf')}</button>`;
 
 const card = (body, cls = '') => `<section class="card ${cls}">${body}</section>`;
-const empty = () => `<p class="muted">${h('empty_list')}</p>`;
+const empty = (key = 'empty_list', name = 'spark') => `<div class="empty"><span>${icon(name)}</span><p>${h(key)}</p></div>`;
+const select = (name, options, label = t(name)) => field(label, `<select name="${name}">${options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`);
 const field = (label, html) => `<label>${esc(label)}${html}</label>`;
 const input = (name, attrs = '') => field(t(name), `<input name="${name}" ${attrs}>`);
 const statusChip = s => `<span class="chip s-${s || 'none'}">${h(s || 'none')}</span>`;
@@ -78,21 +80,24 @@ const views = {
     const d = await call('home'); if (!d) return '';
     const title = me.role === 'doctor' || ['med', 'dent', 'pharm'].includes(me.faculty) ? t('doc') : t('eng');
     const quotes = t('quotes').split(';');
-    let out = `<h1>${esc(t('hello', { title, name: me.name }))}</h1>
-      <p class="quote">${esc(quotes[Math.floor(Date.now() / 864e5) % quotes.length])}</p>`;
+    let out = `<div class="greet"><h1>${esc(t('hello', { title, name: me.name }))}</h1><p>${esc(quotes[Math.floor(Date.now() / 864e5) % quotes.length])}</p></div>`;
+    on.newcourse = async f => { const r = await call('createCourse', { name: f.course_name.value, faculty: f.faculty.value, doctorId: f.doctor_id.value, doctorName: f.doctor_name.value }); if (r) go('#/manage/' + r.id); };
     if (me.role === 'student') out += card(`<h2>${h('checkin')}</h2><form data-do="checkin" class="row">${input('code', 'inputmode="numeric" maxlength="6" required autocomplete="off"')}<button class="primary">${h('record')}</button></form><a class="btn" href="#/myqr">${h('myqr')}</a>`);
     for (const c of d.courses) {
       let body = `<h2><bdi>${esc(c.name)}</bdi></h2>`;
+      if (!c.sections.length && me.role !== 'student') body += `<p class="muted">${h('need_section')}</p>`;
       if (me.role === 'student') body += meter(c) + `<a class="btn primary" href="#/course/${c.id}">${h('my_grades')}</a>`;
       else {
         body += c.sections.map(x => `<div class="line"><span><bdi>${esc(x.name)} · ${esc(x.room)}</bdi><small>${esc(t('students_n', { n: x.count }))}</small></span>${me.role === 'ta'
           ? `<button class="${x.open ? 'warnbtn' : 'primary'}" data-do="start" data-course="${c.id}" data-section="${x.id}">${h(x.open ? 'resume' : 'start')}</button>` : ''}</div>`).join('');
-        body += `<div class="row"><a class="btn" href="#/grades/${c.id}">${h('gradebook')}</a><a class="btn" href="#/warnings/${c.id}">${h('warnings')}</a><a class="btn" href="#/manage/${c.id}">${h('announce')}</a></div>`;
+        body += `<div class="row"><a class="btn" href="#/grades/${c.id}">${h('gradebook')}</a><a class="btn" href="#/warnings/${c.id}">${h('warnings')}</a><a class="btn" href="#/manage/${c.id}">${h('manage')}</a></div>`;
       }
       out += card(body);
     }
+    if (!d.courses.length) out += card(empty(me.role === 'student' ? 'no_courses_student' : 'no_courses', 'book'));
+    if (me.owner) out += card(`<details ${d.courses.length ? '' : 'open'}><summary>${icon('plus')}${h('new_course')}</summary><form data-do="newcourse">${input('course_name', 'required maxlength="60"')}${select('faculty', ['ai', 'eng', 'med', 'dent', 'pharm', 'mgmt'].map(f => [f, t('f_' + f)]))}<div class="row">${input('doctor_id', 'dir="ltr" autocomplete="off"')}${input('doctor_name', 'autocomplete="off"')}</div><button class="primary">${h('create')}</button></form></details>`);
     const sched = d.courses.flatMap(c => c.sections.map(x => ({ ...x, course: c.name }))).sort((a, b) => a.day - b.day);
-    out += card(`<h2>${h('schedule')}</h2>${sched.map(x => `<div class="line"><span><bdi>${esc(x.course)}</bdi><small>${esc(t('days').split(',')[x.day])} · <bdi>${esc(x.time)} · ${esc(x.room)}</bdi></small></span></div>`).join('') || empty()}`);
+    if (sched.length) out += card(`<h2>${h('schedule')}</h2>${sched.map(x => `<div class="line"><span><bdi>${esc(x.course)}</bdi><small>${esc(t('days').split(',')[x.day])} · <bdi>${esc(x.time)} · ${esc(x.room)}</bdi></small></span></div>`).join('') || empty()}`);
     if (d.deadlines.length) out += card(`<h2>${h('deadlines')}</h2>${d.deadlines.map(x => `<div class="line"><span><bdi>${esc(x.name)}</bdi><small><bdi>${esc(x.course)} · ${esc(x.due)}</bdi></small></span>${x.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(x.link)}">${h('open_link')}</a>` : ''}</div>`).join('')}`);
     return out;
   },
@@ -126,8 +131,6 @@ const views = {
       $('#count').textContent = t('count', { n: marked, total: d.students.length });
       $('#live').innerHTML = d.students.map(s => `<div class="line"><span>${esc(s.name)}<small><bdi>${esc(s.id)}</bdi></small></span>${statusChip(s.status)}${d.open
         ? `<select data-mark="${esc(s.id)}" aria-label="${esc(s.name)}"><option value="">…</option>${['present', 'late', 'excused', 'absent'].map(v => `<option value="${v}">${h(v)}</option>`).join('')}${s.status ? `<option value="undo">${h('undo')}</option>` : ''}</select>` : ''}</div>`).join('');
-      const sim = $('#sim');
-      if (sim && !sim.options.length) sim.innerHTML = d.students.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
     };
     const d = await call('session', { session: sid }); if (!d) return '';
     const done = r => { if (r) toast(t(r.duplicate ? 'already_marked' : 'marked', r)); live(); };
@@ -141,12 +144,11 @@ const views = {
       };
     };
     on.scan = () => scanner($('#video'), async token => done(await call('scan', { session: sid, token })));
-    on.sim = async () => done(await call('scan', { session: sid, token: api.tokenFor($('#sim').value) }));
     on.byid = async f => { const r = await call('markId', { session: sid, student: f.student.value, status: f.status.value }); if (r) { f.reset(); f.student.focus(); } done(r); };
     on.paper = async f => { const r = await call('markMany', { session: sid, ids: f.ids.value }); if (r) { toast(t('bulk_done', { n: r.done })); $('#bad').textContent = r.errors.map(x => `${x.id}: ${t('e_' + x.code)}`).join(' · '); if (!r.errors.length) f.reset(); live(); } };
     on.close = async () => { if (!await ask(t('close_confirm'))) return; const r = await call('closeSession', { session: sid }); if (r) { stopCamera(); toast(t('closed_done', { n: r.absent })); go('#/'); } };
     return `<h1><bdi>${esc(d.course)} · ${esc(d.section)} · ${esc(d.room)}</bdi></h1>
-    ${card(`${api.limited ? '' : `<button class="primary wide" data-do="scan">${h('scan')}</button><div id="video"></div>`}${api.tokenFor ? `<div class="row">${field(t('simulate'), '<select id="sim"></select>')}<button data-do="sim">${h('record')}</button></div>` : ''}`)}
+    ${api.limited ? '' : card(`<button class="primary wide" data-do="scan">${h('scan')}</button><div id="video"></div>`)}
     ${card(`<h2>${h('code_title')}</h2><p class="code" id="code"></p><p class="muted" id="left"></p>`, 'center')}
     ${card(`<h2>${h('by_id')}</h2><form data-do="byid" class="row">${field('ID', '<input name="student" inputmode="numeric" required autocomplete="off">')}${field(t('type'), `<select name="status">${['present', 'late', 'excused'].map(v => `<option value="${v}">${h(v)}</option>`).join('')}</select>`)}<button class="primary">${h('record')}</button></form>
       <details><summary>${h('paste_ids')}</summary><form data-do="paper"><textarea name="ids" rows="4" required aria-label="ID"></textarea><button>${h('record')}</button><p class="alert" id="bad"></p></form></details>`)}
@@ -200,13 +202,28 @@ const views = {
 
   async manage(cid) {
     const d = await call('home'); if (!d) return '';
-    const c = d.courses.find(x => x.id === cid); if (!c) return empty();
+    const c = d.courses.find(x => x.id === cid); if (!c) return card(empty());
+    const people = await call('people', { course: cid }); if (!people) return '';
+    const showCodes = async ids => {
+      let list; try { list = await api.codes(ids); } catch (e) { toast(t('e_' + (e.code || 'network')), true); return; }
+      const rows = [['ID', t('name'), t('act_code')], ...list.map(x => [x.id, x.name, x.code])];
+      $('#codes').innerHTML = card(`<p class="warn">${h('codes_note')}</p>${list.map(x => `<div class="line"><span>${esc(x.name)}<small><bdi>${esc(x.id)}</bdi></small></span><b class="mono">${esc(x.code)}</b></div>`).join('')}<div class="row noprint"><button data-do="codescsv">${h(api.limited ? 'copy' : 'csv')}</button>${printButton()}</div>`);
+      on.codescsv = () => download('codes.csv', rows); on.print = () => print();
+      $('#codes').scrollIntoView();
+    };
+    on.codes = () => { const ids = people.filter(x => !x.active).map(x => x.id); if (ids.length) showCodes(ids); else toast(t('empty_list')); };
+    on.code = b => showCodes([b.dataset.id]);
+    on.drop = async b => { const who = people.find(x => x.id === b.dataset.id); if (await ask(t('remove_confirm', who)) && await call('removeStudent', { course: cid, student: who.id })) render(); };
     on.announce = async f => { if (await call('announce', { course: cid, message: f.message.value })) { toast(t('sent')); f.reset(); } };
-    on.import = async f => { const r = await call('importRoster', { course: cid, section: f.section.value, csv: f.csv.value }); if (r) { toast(t('bulk_done', { n: r.added })); $('#bad').textContent = r.errors.map(x => `${x.id}: ${t('e_' + x.code)}`).join(' · '); } };
-    on.after = () => { const file = $('#file'); file.onchange = async () => { if (file.files[0]) $('textarea[name=csv]').value = await file.files[0].text(); }; };
+    on.newsection = async f => { if (await call('addSection', { course: cid, name: f.section_name.value, room: f.room.value, day: f.day.value, time: f.time.value, taId: f.ta_id.value, taName: f.ta_name.value })) render(); };
+    on.import = async f => { const r = await call('importRoster', { course: cid, section: f.section.value, csv: f.csv.value }); if (!r) return; if (r.errors.length) { toast(t('bulk_done', { n: r.added })); $('#bad').textContent = r.errors.map(x => `${x.id}: ${t('e_' + x.code)}`).join(' · '); } else { flash = t('bulk_done', { n: r.added }); render(); } };
+    on.after = () => { const file = $('#file'); if (file) file.onchange = async () => { if (file.files[0]) $('textarea[name=csv]').value = await file.files[0].text(); }; };
     return `<h1><bdi>${esc(c.name)}</bdi></h1>
-    ${card(`<h2>${h('announce')}</h2><form data-do="announce">${field(t('message'), '<textarea name="message" rows="3" maxlength="300" required></textarea>')}<button class="primary">${h('send')}</button></form>`)}
-    ${card(`<h2>${h('import')}</h2><form data-do="import">${field(t('section'), `<select name="section">${c.sections.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`)}<input type="file" id="file" accept=".csv,.txt" aria-label="CSV"><textarea name="csv" rows="5" dir="ltr" placeholder="id,name" required aria-label="CSV"></textarea><button class="primary">${h('add')}</button><p class="alert" id="bad"></p></form>`)}`;
+    ${me.owner ? card(`<details ${c.sections.length ? '' : 'open'}><summary>${icon('plus')}${h('new_section')}</summary><form data-do="newsection">${input('section_name', 'required maxlength="40"')}${input('room', 'required maxlength="40"')}<div class="row">${select('day', t('days').split(',').map((n, i) => [i, n]))}${input('time', 'type="time" required')}</div><div class="row">${input('ta_id', 'dir="ltr" autocomplete="off"')}${input('ta_name', 'autocomplete="off"')}</div><button class="primary">${h('create')}</button></form></details>`) : ''}
+    ${c.sections.length ? card(`<h2>${h('import')}</h2><form data-do="import">${select('section', c.sections.map(x => [x.id, x.name]))}<input type="file" id="file" accept=".csv,.txt" aria-label="CSV"><textarea name="csv" rows="5" dir="ltr" placeholder="id,name" required aria-label="CSV"></textarea><button class="primary">${h('add')}</button><p class="alert" id="bad"></p></form>`) : card(empty('need_section', 'people'))}
+    ${card(`<h2>${h('people')}</h2>${people.map(x => `<div class="line"><span>${esc(x.name)}<small><bdi>${esc(x.id)}</bdi> · ${h(x.role)}${x.section ? ' · <bdi>' + esc(x.section) + '</bdi>' : ''}</small></span>${api.local ? '' : `<span class="chip ${x.active ? 's-present' : 's-late'}">${h(x.active ? 'active' : 'inactive')}</span><button data-do="code" data-id="${esc(x.id)}">${h('one_code')}</button>`}${x.role === 'student' ? `<button class="danger" data-do="drop" data-id="${esc(x.id)}">${h('remove')}</button>` : ''}</div>`).join('') || empty('empty_list', 'people')}${api.local || !people.length ? '' : `<button class="primary noprint" data-do="codes">${h('make_codes')}</button>`}`)}
+    <div id="codes"></div>
+    ${c.sections.length ? card(`<h2>${h('announce')}</h2><form data-do="announce">${field(t('message'), '<textarea name="message" rows="3" maxlength="300" required></textarea>')}<button class="primary">${h('send')}</button></form>`) : ''}`;
   },
 
   async requests() {
@@ -225,7 +242,11 @@ const views = {
 
   async campus() {
     const list = await call('places'); if (!list) return '';
-    return `<h1>${h('campus')}</h1>${list.map(p => card(`<h2><bdi>${esc(p.name)}</bdi> <span class="chip">${h(p.kind)}</span></h2><p><bdi>${esc(p.info)}</bdi></p>`)).join('')}`;
+    const staff = me.role !== 'student';
+    on.place = async f => { if (await call('addPlace', { kind: f.kind.value, name: f.place_name.value, info: f.place_info.value })) render(); };
+    on.dropplace = async b => { if (await call('removePlace', { place: b.dataset.id })) render(); };
+    return `<h1>${h('campus')}</h1>${list.map(p => card(`<h2><bdi>${esc(p.name)}</bdi> <span class="chip">${h(p.kind)}</span></h2><p><bdi>${esc(p.info)}</bdi></p>${staff ? `<button class="danger" data-do="dropplace" data-id="${p.id}">${h('remove')}</button>` : ''}`)).join('') || card(empty('empty_list', 'pin'))}
+    ${staff ? card(`<details><summary>${icon('plus')}${h('add_place')}</summary><form data-do="place">${select('kind', ['hall', 'food', 'library', 'pharmacy'].map(k => [k, t(k)]), t('type'))}${input('place_name', 'required maxlength="60"')}${input('place_info', 'required maxlength="200"')}<button class="primary">${h('add')}</button></form></details>`) : ''}`;
   },
 };
 
@@ -244,54 +265,67 @@ function ask(question, withText) {
   });
 }
 
-function header() {
-  const langs = [['ar', 'ع'], ['en', 'EN'], ['ru', 'RU']].map(([k, l]) => `<button data-lang="${k}" class="${lang === k ? 'on' : ''}">${l}</button>`).join('');
-  return `<header class="noprint"><strong>ERU · ${h('app')}</strong><div>${langs}${me ? `<button data-logout>${h('logout')}</button>` : ''}</div></header><p class="demo">${h('demo')}</p>`;
+const dark = () => (document.documentElement.dataset.mode || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+function header(links = '') {
+  const next = { ar: ['en', 'EN'], en: ['ru', 'RU'], ru: ['ar', 'ع'] }[lang];
+  return `<header class="site-head noprint"><div class="wrap"><a class="brand" href="#/"><b>${icon('cap')}</b>${h('brand')}</a>${links ? `<nav class="top">${links}</nav>` : ''}
+    <button class="icon" data-lang="${next[0]}" aria-label="${next[0]}">${next[1]}</button><button class="icon" data-theme-toggle aria-label="${h('theme')}">${icon(dark() ? 'sun' : 'moon')}</button>${me ? `<button class="icon" data-logout aria-label="${h('logout')}">${icon('exit')}</button>` : ''}</div></header>
+    ${api.local ? `<p class="note">${h('preview_note')}</p>` : ''}`;
 }
+const footer = () => `<footer class="noprint">${h('unofficial')}</footer>`;
 
 let turn = 0;
 async function render() {
   const mine = ++turn;
   timers.forEach(clearInterval); timers = []; stopCamera(); app.onchange = null; delete on.after;
-  document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; document.title = t('app');
-  if (!me) { app.innerHTML = header() + await loginView(); return; }
+  document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; document.title = `${t('brand')} · ${t('app')}`;
   const [, page = 'home', id] = location.hash.split('/');
+  if (!me) { const html = await publicView(page); if (mine === turn) app.innerHTML = header() + html + footer(); return; }
   me = await call('me') || me; if (!me) return;
   const body = await (Object.hasOwn(views, page) ? views[page] : views.home)(id);
   if (mine !== turn || !me) return;
-  const nav = [['home', 'home'], me.role === 'student' ? ['myqr', 'myqr'] : null, ['requests', 'requests'], ['inbox', 'inbox'], ['campus', 'campus']].filter(Boolean)
-    .map(([p, k]) => `<a href="#/${p === 'home' ? '' : p}" class="${page === p || (p === 'home' && !page) ? 'on' : ''}">${h(k)}${p === 'inbox' && me.unread ? ` <b>${me.unread}</b>` : ''}</a>`).join('');
-  app.innerHTML = `${header()}<main>${body}</main><nav class="noprint">${nav}</nav>`;
+  const links = [['home', 'home', 'home'], me.role === 'student' ? ['myqr', 'myqr', 'qr'] : null, ['requests', 'requests', 'chat'], ['inbox', 'inbox', 'bell'], ['campus', 'campus', 'pin']].filter(Boolean)
+    .map(([p, k, i]) => { const here = page === p || (p === 'home' && !page); return `<a href="#/${p === 'home' ? '' : p}" class="${here ? 'on' : ''}" ${here ? 'aria-current="page"' : ''}><i>${icon(i)}${p === 'inbox' && me.unread ? `<b>${me.unread}</b>` : ''}</i>${h(k)}</a>`; }).join('');
+  app.innerHTML = `${header(links)}<main class="wrap enter">${body}</main>${footer()}<nav class="bar noprint">${links}</nav>`;
   on.after?.();
   if (flash) { toast(flash); flash = null; $('form[data-do=enter] input[name=student]')?.focus(); }
 }
 
-async function loginView() {
-  if (api.accounts) return `<main><h1>${h('pick')}</h1>${api.accounts().map(a => `<button class="wide account" data-as="${a.id}">${esc(a.name)}<small>${h(a.role)} · <bdi>${esc(a.id)}</bdi></small></button>`).join('')}<button data-reset>${h('reset')}</button></main>`;
-  return `<main><form id="login" class="card">${input('user', 'required autocomplete="username" dir="ltr"')}${input('password', 'type="password" required autocomplete="current-password" dir="ltr"')}<button class="primary">${h('login')}</button></form></main>`;
+async function publicView(page) {
+  let status; try { status = await api.status(); } catch { return `<main class="wrap">${card(empty('e_network', 'spark'))}</main>`; }
+  const enterWith = fn => async f => {
+    try { await fn(Object.fromEntries(new FormData(f))); me = await api.call('me'); location.hash = ''; render(); }
+    catch (x) { toast(t('e_' + (x.code || 'network')), true); }
+  };
+  on.setup = enterWith(api.setup); on.login = enterWith(api.login); if (api.activate) on.activate = enterWith(api.activate);
+  const pass = (name, auto) => field(t(name === 'password' && auto === 'new-password' ? 'new_password' : 'password'), `<input name="password" type="password" required minlength="8" autocomplete="${auto}" dir="ltr">`);
+  let form;
+  if (status.setup) form = `<h2>${h('setup')}</h2><form data-do="setup">${api.local ? input('name', 'required maxlength="80"').replace(h('name'), h('your_name'))
+    : `${input('key', 'required autocomplete="off" dir="ltr"').replace(esc(t('key')), h('setup_key'))}${input('name', 'required maxlength="80"').replace(h('name'), h('your_name'))}${field(t('staff_id'), '<input name="user" required dir="ltr" autocomplete="username">')}${pass('password', 'new-password')}`}<button class="primary">${h('create')}</button></form>`;
+  else if (api.local) {
+    on.as = async b => { await api.login({ user: b.dataset.id }); me = await api.call('me'); location.hash = ''; render(); };
+    on.erase = async () => { if (await ask(t('erase_confirm'))) { api.reset(); render(); } };
+    form = `<h2>${h('switch_to')}</h2>${api.accounts().map(a => `<button class="account" data-do="as" data-id="${esc(a.id)}">${esc(a.name)}<small>${h(a.role)} · <bdi>${esc(a.id)}</bdi></small></button>`).join('')}<button class="danger" data-do="erase">${h('erase')}</button>`;
+  } else if (page === 'activate') form = `<h2>${h('activate')}</h2><p class="muted">${h('activate_hint')}</p><form data-do="activate">${field(t('user'), '<input name="user" required dir="ltr" autocomplete="username">')}${field(t('act_code'), '<input name="code" required dir="ltr" autocomplete="one-time-code" maxlength="8">')}${pass('password', 'new-password')}<button class="primary">${h('activate')}</button></form><a class="link" href="#/">${h('have_account')}</a>`;
+  else form = `<h2>${h('login')}</h2><form data-do="login">${field(t('user'), '<input name="user" required dir="ltr" autocomplete="username">')}${pass('password', 'current-password')}<button class="primary">${h('login')}</button></form><a class="link" href="#/activate">${h('activate')}</a>`;
+  return `<section class="hero"><div class="wrap enter"><span class="hero-art">${icon('qr')}</span><h1>${h('hero_title')}</h1><p>${h('hero_lead')}</p></div></section>
+    <main class="wrap enter">${card(form, 'lift')}<h2 class="section-title">${h('how')}</h2><ol class="steps">${[['people', 1], ['qr', 2], ['bell', 3]].map(([i, n]) => `<li><span>${icon(i)}<b>${n}</b></span><div><strong>${h('step' + n)}</strong><p>${h('step' + n + 'd')}</p></div></li>`).join('')}</ol></main>`;
 }
 
 app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.lang) { lang = b.dataset.lang; store.set('lang', lang); return render(); }
+  if ('themeToggle' in b.dataset) { const mode = dark() ? 'light' : 'dark'; document.documentElement.dataset.mode = mode; store.set('theme', mode); return render(); }
   if ('logout' in b.dataset) { await api.logout(); me = null; document.getElementById('toast').className = ''; location.hash = ''; return render(); }
-  if (b.dataset.as) { await api.login(b.dataset.as); me = await call('me'); location.hash = ''; return render(); }
-  if ('reset' in b.dataset) { api.reset(); return render(); }
-  if (b.dataset.do && b.tagName === 'BUTTON') on[b.dataset.do]?.(b, e);
+  if (b.dataset.do) on[b.dataset.do]?.(b, e);
 });
 app.addEventListener('change', e => { if (e.target.matches('input[data-do]')) on[e.target.dataset.do]?.(e.target, e); });
-app.addEventListener('submit', async e => {
-  e.preventDefault(); const f = e.target;
-  if (f.id === 'login') {
-    try { await api.login(f.user.value, f.password.value); me = await api.call('me'); render(); } catch (x) { toast(t('e_' + (x.code || 'network')), true); }
-    return;
-  }
-  on[f.dataset.do]?.(f, e);
-});
+app.addEventListener('submit', e => { e.preventDefault(); on[e.target.dataset.do]?.(e.target, e); });
 addEventListener('hashchange', render);
 
 export async function boot(backend) {
   api = backend;
+  const theme = store.get('theme'); if (theme) document.documentElement.dataset.mode = theme;
   try { me = await api.call('me'); } catch { me = null; }
   render();
 }

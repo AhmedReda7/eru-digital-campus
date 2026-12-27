@@ -46,10 +46,10 @@ export const sessionCode = (s, sid, w) => String(parseInt(sign(s, `c.${sid}.${w}
 const nid = (s, p) => p + (++s.seq);
 const user = (s, id) => s.users.find(u => u.id === id);
 const course = (s, id) => s.courses.find(c => c.id === id) || fail('not_found');
-const teaches = (c, u) => u.role === 'doctor' ? c.doctor === u.id : u.role === 'ta' && c.sections.some(x => x.ta === u.id);
+const teaches = (c, u) => u.role === 'doctor' ? c.doctor === u.id : u.role === 'ta' && (u.owner || c.sections.some(x => x.ta === u.id));
 const staffCourse = (s, u, cid) => { const c = course(s, cid); if (!teaches(c, u)) fail('forbidden'); return c; };
 // A TA acts only on their own sections; the course doctor on all of them.
-const mySections = (c, u) => c.sections.filter(x => u.role === 'doctor' || x.ta === u.id).map(x => x.id);
+const mySections = (c, u) => c.sections.filter(x => u.role === 'doctor' || u.owner || x.ta === u.id).map(x => x.id);
 const sectionOf = (c, sid) => c.sections.find(x => x.students.includes(sid));
 const members = (c, u) => c.sections.filter(x => mySections(c, u).includes(x.id)).flatMap(x => x.students);
 const need = (u, role) => { if (u.role !== role) fail('forbidden'); };
@@ -100,7 +100,52 @@ function putScore(s, u, a, c, sid, raw, now) {
   return { id: sid, name: user(s, sid).name, score: v, previous: old };
 }
 
+export const emptyState = secret => ({ secret, seq: 0, users: [], courses: [], sessions: [], assessments: [], places: [], notes: [], requests: [], warnings: [], audit: [], logins: {}, failures: {} });
+const FACULTIES = ['ai', 'eng', 'med', 'dent', 'pharm', 'mgmt'], KINDS = ['hall', 'food', 'library', 'pharmacy'];
+const owner = u => { if (!u.owner) fail('forbidden'); };
+// Returns the staff account with this user ID, creating it when a name is given.
+function staffAccount(s, u, role, id, name) {
+  const key = String(id ?? '').trim().toLowerCase();
+  if (!/^[a-z][a-z0-9._-]{2,19}$/.test(key)) fail('bad_staff_id');
+  const found = user(s, key);
+  if (found) { if (found.role !== role) fail('id_taken'); return found.id; }
+  owner(u); s.users.push({ id: key, name: text(name, 80), role, faculty: '' }); return key;
+}
+// Who may issue an activation code (also a password reset) for whom.
+export function manages(s, staffId, targetId) {
+  const u = user(s, staffId), v = user(s, targetId);
+  if (!u || !v || u.id === v.id || u.role === 'student') return false;
+  if (v.role !== 'student') return !!u.owner && !v.owner;
+  return s.courses.some(c => teaches(c, u) && members(c, u).includes(v.id));
+}
+
 const actions = {
+  createCourse(s, u, { name, faculty, doctorId, doctorName }) {
+    owner(u); if (!FACULTIES.includes(faculty)) fail('bad_input');
+    const title = text(name, 60);
+    const doctor = String(doctorId ?? '').trim() ? staffAccount(s, u, 'doctor', doctorId, doctorName) : null;
+    const c = { id: nid(s, 'c'), name: title, faculty, doctor, thresholds: [3, 6, 9], sections: [] };
+    s.courses.push(c); return { id: c.id };
+  },
+  addSection(s, u, { course: cid, name, room, day, time, taId, taName }) {
+    owner(u); const c = course(s, cid); const d = Number(day);
+    if (!Number.isInteger(d) || d < 0 || d > 6 || !/^\d\d:\d\d$/.test(time)) fail('bad_input');
+    const title = text(name, 40), place = text(room, 40);
+    const ta = String(taId ?? '').trim() ? staffAccount(s, u, 'ta', taId, taName) : u.id;
+    if (user(s, ta).role !== 'ta') fail('bad_input');
+    const x = { id: nid(s, 'x'), name: title, ta, room: place, day: d, time, students: [] };
+    c.sections.push(x); return { id: x.id };
+  },
+  removeStudent(s, u, { course: cid, student }, now) {
+    const c = staffCourse(s, u, cid); if (!members(c, u).includes(student)) fail('forbidden');
+    const sec = sectionOf(c, student); sec.students = sec.students.filter(i => i !== student);
+    audit(s, u, 'remove_student', { course: cid, student }, now); return {};
+  },
+  addPlace(s, u, { kind, name, info }) {
+    if (u.role === 'student') fail('forbidden'); if (!KINDS.includes(kind)) fail('bad_input');
+    s.places.push({ id: nid(s, 'p'), kind, name: text(name, 60), info: text(info, 200) }); return {};
+  },
+  removePlace(s, u, { place }) { if (u.role === 'student') fail('forbidden'); s.places = s.places.filter(p => p.id !== place); return {}; },
   startSession(s, u, { course: cid, section, room }, now) {
     need(u, 'ta'); const c = staffCourse(s, u, cid);
     if (!mySections(c, u).includes(section)) fail('forbidden');
@@ -231,7 +276,7 @@ const actions = {
 const queries = {
   me(s, u, _, now) {
     const unread = s.notes.filter(n => n.to === u.id && !n.read).length;
-    return { id: u.id, name: u.name, role: u.role, faculty: u.faculty, mute: !!u.mute, unread: u.mute ? 0 : unread };
+    return { id: u.id, name: u.name, role: u.role, faculty: u.faculty, owner: !!u.owner, mute: !!u.mute, unread: u.mute ? 0 : unread };
   },
   home(s, u) {
     const mine = s.courses.filter(c => u.role === 'student' ? sectionOf(c, u.id) : teaches(c, u));
@@ -282,6 +327,11 @@ const queries = {
   },
   notes(s, u) { return s.notes.filter(n => n.to === u.id).slice(-50).reverse(); },
   places(s) { return s.places; },
+  people(s, u, { course: cid }) {
+    const c = staffCourse(s, u, cid);
+    const who = [...members(c, u), ...(u.owner ? [c.doctor, ...c.sections.map(x => x.ta)].filter(i => i && i !== u.id) : [])];
+    return [...new Set(who)].map(id => ({ id, name: user(s, id).name, role: user(s, id).role, section: sectionOf(c, id)?.name || '', active: !!user(s, id).pass }));
+  },
 };
 
 export function run(state, userId, name, args = {}, now = Date.now()) {
