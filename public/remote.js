@@ -6,6 +6,6 @@ async function post(path, body = {}) {
   return data;
 }
 boot({
-  status: () => post('status'), setup: v => post('setup', v), login: v => post('login', v), activate: v => post('activate', v), logout: () => post('logout'),
+  status: () => post('status'), places: () => post('places').then(d => d.result), setup: v => post('setup', v), login: v => post('login', v), activate: v => post('activate', v), logout: () => post('logout'),
   codes: ids => post('codes', { ids }).then(d => d.result), call: (name, args) => post('rpc', { name, args }).then(d => d.result),
 });

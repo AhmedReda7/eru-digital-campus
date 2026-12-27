@@ -12,6 +12,7 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   const base = `http://127.0.0.1:${server.address().port}`;
   const post = async (path, body = {}, cookie = '', type = 'application/json') => { const r = await fetch(`${base}/api/${path}`, { method: 'POST', headers: { 'content-type': type, cookie }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0], raw: r.headers.get('set-cookie') }; };
   assert.equal((await post('status')).body.setup, true);
+  assert.deepEqual((await post('places')).body.result, []);
   assert.equal((await post('setup', { key: 'no', user: 'x.y', name: 'n', password: mine })).status, 401);
   assert.equal((await post('setup', { key: setupKey, user: 'owner.one', name: 'n', password: 'short' })).body.error, 'weak');
   const own = await post('setup', { key: setupKey, user: 'owner.one', name: 'n', password: mine });
@@ -33,6 +34,12 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   assert.equal((await rpc(st.cookie, 'createCourse', { name: 'z', faculty: 'ai' })).status, 403);
   assert.equal((await rpc(st.cookie, 'people', { course: c })).status, 403);
   assert.equal((await rpc(st.cookie, 'constructor')).status, 400);
+  const pin = { kind: 'gate', name: 'G', lat: 30.143, lng: 31.718 };
+  assert.equal((await rpc(st.cookie, 'addPlace', pin)).status, 403);
+  assert.equal((await rpc(own.cookie, 'addPlace', { ...pin, lat: 0 })).body.error, 'pick_point');
+  assert.equal((await rpc(own.cookie, 'addPlace', pin)).status, 200);
+  assert.equal((await post('places')).body.result.length, 1);
+  assert.equal((await post('x?p=places')).body.result.length, 1);
   assert.equal((await post('rpc', { name: 'me' }, st.cookie, 'text/plain')).status, 405);
   for (const p of ['/..%2fserver.js', '/%2e%2e/package.json']) assert.equal((await fetch(base + p)).status, 404, p);
   for (let i = 0; i < 5; i++) await post('login', { user: '100002', password: 'wrong-pass' });

@@ -78,10 +78,10 @@ const on = {};
 const views = {
   async home() {
     const d = await call('home'); if (!d) return '';
-    const title = me.role === 'doctor' || ['med', 'dent', 'pharm'].includes(me.faculty) ? t('doc') : t('eng');
+    const title = ['med', 'dent', 'pharm'].includes(me.faculty) ? t('doc') : t('eng');
     const quotes = t('quotes').split(';');
     let out = `<div class="greet"><h1>${esc(t('hello', { title, name: me.name }))}</h1><p>${esc(quotes[Math.floor(Date.now() / 864e5) % quotes.length])}</p></div>`;
-    on.newcourse = async f => { const r = await call('createCourse', { name: f.course_name.value, faculty: f.faculty.value, doctorId: f.doctor_id.value, doctorName: f.doctor_name.value }); if (r) go('#/manage/' + r.id); };
+    on.newcourse = async f => { const r = await call('createCourse', { name: f.course_name.value, faculty: f.faculty.value }); if (r) go('#/manage/' + r.id); };
     if (me.role === 'student') out += card(`<h2>${h('checkin')}</h2><form data-do="checkin" class="row">${input('code', 'inputmode="numeric" maxlength="6" required autocomplete="off"')}<button class="primary">${h('record')}</button></form><a class="btn" href="#/myqr">${h('myqr')}</a>`);
     for (const c of d.courses) {
       let body = `<h2><bdi>${esc(c.name)}</bdi></h2>`;
@@ -95,7 +95,7 @@ const views = {
       out += card(body);
     }
     if (!d.courses.length) out += card(empty(me.role === 'student' ? 'no_courses_student' : 'no_courses', 'book'));
-    if (me.owner) out += card(`<details ${d.courses.length ? '' : 'open'}><summary>${icon('plus')}${h('new_course')}</summary><form data-do="newcourse">${input('course_name', 'required maxlength="60"')}${select('faculty', ['ai', 'eng', 'med', 'dent', 'pharm', 'mgmt'].map(f => [f, t('f_' + f)]))}<div class="row">${input('doctor_id', 'dir="ltr" autocomplete="off"')}${input('doctor_name', 'autocomplete="off"')}</div><button class="primary">${h('create')}</button></form></details>`);
+    if (me.owner) out += card(`<details ${d.courses.length ? '' : 'open'}><summary>${icon('plus')}${h('new_course')}</summary><form data-do="newcourse">${input('course_name', 'required maxlength="60"')}${select('faculty', ['ai', 'eng', 'med', 'dent', 'pharm', 'mgmt'].map(f => [f, t('f_' + f)]))}<button class="primary">${h('create')}</button></form></details>`);
     const sched = d.courses.flatMap(c => c.sections.map(x => ({ ...x, course: c.name }))).sort((a, b) => a.day - b.day);
     if (sched.length) out += card(`<h2>${h('schedule')}</h2>${sched.map(x => `<div class="line"><span><bdi>${esc(x.course)}</bdi><small>${esc(t('days').split(',')[x.day])} · <bdi>${esc(x.time)} · ${esc(x.room)}</bdi></small></span></div>`).join('') || empty()}`);
     if (d.deadlines.length) out += card(`<h2>${h('deadlines')}</h2>${d.deadlines.map(x => `<div class="line"><span><bdi>${esc(x.name)}</bdi><small><bdi>${esc(x.course)} · ${esc(x.due)}</bdi></small></span>${x.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(x.link)}">${h('open_link')}</a>` : ''}</div>`).join('')}`);
@@ -197,7 +197,7 @@ const views = {
       const list = d.students.filter(s => s.level === lv);
       return card(`<h2>${esc(t('warning_n', { n: lv }))} (${list.length})</h2>${list.map(s => `<div class="line"><span>${esc(s.name)}<small><bdi>${esc(s.id)}</bdi> · ${esc(t('absences', { n: s.absences }))}</small></span>${s.approved ? `<span class="chip s-present">${h('approved')}</span>` : `<button class="noprint" data-do="approve" data-student="${esc(s.id)}">${h('approve')}</button>`}</div>`).join('') || empty()}`);
     }).join('');
-    return `<h1>${h('warnings')} · <bdi>${esc(d.course)}</bdi></h1>${me.role === 'doctor' ? card(`<form data-do="limits" class="row">${input('thresholds', `value="${d.thresholds.join(', ')}" dir="ltr"`)}<button>${h('save')}</button></form>`, 'noprint') : ''}${groups}<div class="row noprint">${printButton()}<button data-do="csv">${h(api.limited ? 'copy' : 'csv')}</button></div>`;
+    return `<h1>${h('warnings')} · <bdi>${esc(d.course)}</bdi></h1>${card(`<form data-do="limits" class="row">${input('thresholds', `value="${d.thresholds.join(', ')}" dir="ltr"`)}<button>${h('save')}</button></form>`, 'noprint')}${groups}<div class="row noprint">${printButton()}<button data-do="csv">${h(api.limited ? 'copy' : 'csv')}</button></div>`;
   },
 
   async manage(cid) {
@@ -242,13 +242,48 @@ const views = {
 
   async campus() {
     const list = await call('places'); if (!list) return '';
-    const staff = me.role !== 'student';
-    on.place = async f => { if (await call('addPlace', { kind: f.kind.value, name: f.place_name.value, info: f.place_info.value })) render(); };
-    on.dropplace = async b => { if (await call('removePlace', { place: b.dataset.id })) render(); };
-    return `<h1>${h('campus')}</h1>${list.map(p => card(`<h2><bdi>${esc(p.name)}</bdi> <span class="chip">${h(p.kind)}</span></h2><p><bdi>${esc(p.info)}</bdi></p>${staff ? `<button class="danger" data-do="dropplace" data-id="${p.id}">${h('remove')}</button>` : ''}`)).join('') || card(empty('empty_list', 'pin'))}
-    ${staff ? card(`<details><summary>${icon('plus')}${h('add_place')}</summary><form data-do="place">${select('kind', ['hall', 'food', 'library', 'pharmacy'].map(k => [k, t(k)]), t('type'))}${input('place_name', 'required maxlength="60"')}${input('place_info', 'required maxlength="200"')}<button class="primary">${h('add')}</button></form></details>`) : ''}`;
+    return mapPage(list, me.role === 'ta');
   },
 };
+
+const KINDS = ['building', 'hall', 'food', 'library', 'pharmacy', 'gate'];
+const CAMPUS = [30.14324, 31.71867]; // OpenStreetMap, way 772046957
+let map = null;
+function mapPage(list, staff) {
+  let kind = '', query = '', picked = null, layer, draft;
+  const shown = () => list.filter(p => (!kind || p.kind === kind) && `${p.name} ${p.info}`.toLowerCase().includes(query));
+  const paint = () => {
+    const items = shown();
+    $('#places').innerHTML = items.map(p => `<div class="line"><span><button class="link" data-do="focus" data-id="${p.id}"><bdi>${esc(p.name)}</bdi></button><small>${h(p.kind)}${p.info ? ' · <bdi>' + esc(p.info) + '</bdi>' : ''}</small></span>
+      <a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/directions?to=${p.lat}%2C${p.lng}">${h('directions')}</a>${staff ? `<button class="danger" data-do="dropplace" data-id="${p.id}">${h('remove')}</button>` : ''}</div>`).join('') || empty('no_places', 'pin');
+    if (!map) return;
+    layer.clearLayers();
+    for (const p of items) window.L.marker([p.lat, p.lng], { icon: window.L.divIcon({ className: 'pin k-' + p.kind, html: icon('pin'), iconSize: [34, 34], iconAnchor: [17, 32] }), title: p.name })
+      .bindPopup(`<b><bdi>${esc(p.name)}</bdi></b><br><bdi>${esc(p.info)}</bdi>`).addTo(layer).placeId = p.id;
+  };
+  on.kind = b => { kind = b.dataset.kind; app.querySelectorAll('[data-do=kind]').forEach(x => x.classList.toggle('on', x === b)); paint(); };
+  on.focus = b => { const p = list.find(v => v.id === b.dataset.id); if (!map) return; map.setView([p.lat, p.lng], 18); layer.eachLayer(m => m.placeId === p.id && m.openPopup()); $('#map').scrollIntoView({ block: 'center' }); };
+  on.locate = () => map?.locate({ setView: true, maxZoom: 18 });
+  on.place = async f => { if (await call('addPlace', { kind: f.kind.value, name: f.place_name.value, info: f.place_info.value, lat: picked?.lat, lng: picked?.lng })) render(); };
+  on.dropplace = async b => { if (await call('removePlace', { place: b.dataset.id })) render(); };
+  on.after = () => {
+    if (window.L) {
+      map = window.L.map('map', { scrollWheelZoom: false }).setView(CAMPUS, 17);
+      window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+      layer = window.L.layerGroup().addTo(map);
+      map.on('locationfound', e => window.L.circleMarker(e.latlng, { radius: 9 }).addTo(map));
+      map.on('locationerror', () => toast(t('e_network'), true));
+      if (staff) map.on('click', e => { picked = e.latlng; draft?.remove(); draft = window.L.circleMarker(e.latlng, { radius: 10, color: '#b4121b' }).addTo(map); $('#adder').open = true; toast(t('picked')); });
+    }
+    $('#find').oninput = e => { query = e.target.value.toLowerCase(); paint(); };
+    paint();
+  };
+  return `<h1>${h('map')}</h1>${api.limited ? `<p class="warn">${h('no_tiles')}</p>` : ''}
+    <div class="chips">${['', ...KINDS].map(k => `<button data-do="kind" data-kind="${k}" class="${k ? '' : 'on'}">${h(k || 'all')}</button>`).join('')}</div>
+    <div id="map" dir="ltr"></div>${api.limited ? '' : `<button data-do="locate">${icon('pin')}${h('my_location')}</button>`}
+    ${card(`<input id="find" placeholder="${h('search_place')}" aria-label="${h('search_place')}"><div id="places"></div>`)}
+    ${staff ? card(`<details id="adder"><summary>${icon('plus')}${h('add_place')}</summary><p class="muted">${h('pick_hint')}</p><form data-do="place">${select('kind', KINDS.map(k => [k, t(k)]), t('type'))}${input('place_name', 'required maxlength="60"')}${input('place_info', 'maxlength="200"')}<button class="primary">${h('add')}</button></form></details>`) : ''}`;
+}
 
 on.start = async b => { const r = await call('startSession', { course: b.dataset.course, section: b.dataset.section }); if (r) go('#/session/' + r.id); };
 on.checkin = async f => { const r = await call('selfCheckIn', { code: f.code.value.trim() }); if (r) { toast(r.wrong ? t('wrong_code') : t('checked', r), r.wrong); if (!r.wrong) render(); } };
@@ -277,10 +312,14 @@ const footer = () => `<footer class="noprint">${h('unofficial')}</footer>`;
 let turn = 0;
 async function render() {
   const mine = ++turn;
-  timers.forEach(clearInterval); timers = []; stopCamera(); app.onchange = null; delete on.after;
+  timers.forEach(clearInterval); timers = []; stopCamera(); app.onchange = null; delete on.after; map?.remove(); map = null;
   document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; document.title = `${t('brand')} · ${t('app')}`;
   const [, page = 'home', id] = location.hash.split('/');
-  if (!me) { const html = await publicView(page); if (mine === turn) app.innerHTML = header() + html + footer(); return; }
+  if (!me) {
+    const html = page === 'map' ? `<main class="wrap enter">${mapPage(await api.places().catch(() => []), false)}<a class="link" href="#/">${h('login')}</a></main>` : await publicView(page);
+    if (mine === turn) { app.innerHTML = header() + html + footer(); on.after?.(); }
+    return;
+  }
   me = await call('me') || me; if (!me) return;
   const body = await (Object.hasOwn(views, page) ? views[page] : views.home)(id);
   if (mine !== turn || !me) return;
@@ -309,7 +348,7 @@ async function publicView(page) {
   } else if (page === 'activate') form = `<h2>${h('activate')}</h2><p class="muted">${h('activate_hint')}</p><form data-do="activate">${field(t('user'), '<input name="user" required dir="ltr" autocomplete="username">')}${field(t('act_code'), '<input name="code" required dir="ltr" autocomplete="one-time-code" maxlength="8">')}${pass('password', 'new-password')}<button class="primary">${h('activate')}</button></form><a class="link" href="#/">${h('have_account')}</a>`;
   else form = `<h2>${h('login')}</h2><form data-do="login">${field(t('user'), '<input name="user" required dir="ltr" autocomplete="username">')}${pass('password', 'current-password')}<button class="primary">${h('login')}</button></form><a class="link" href="#/activate">${h('activate')}</a>`;
   return `<section class="hero"><div class="wrap enter"><span class="hero-art">${icon('qr')}</span><h1>${h('hero_title')}</h1><p>${h('hero_lead')}</p></div></section>
-    <main class="wrap enter">${card(form, 'lift')}<h2 class="section-title">${h('how')}</h2><ol class="steps">${[['people', 1], ['qr', 2], ['bell', 3]].map(([i, n]) => `<li><span>${icon(i)}<b>${n}</b></span><div><strong>${h('step' + n)}</strong><p>${h('step' + n + 'd')}</p></div></li>`).join('')}</ol></main>`;
+    <main class="wrap enter">${card(form, 'lift')}<a class="btn wide" href="#/map">${icon('pin')}${h('map_open')}</a><h2 class="section-title">${h('how')}</h2><ol class="steps">${[['people', 1], ['qr', 2], ['bell', 3]].map(([i, n]) => `<li><span>${icon(i)}<b>${n}</b></span><div><strong>${h('step' + n)}</strong><p>${h('step' + n + 'd')}</p></div></li>`).join('')}</ol></main>`;
 }
 
 app.addEventListener('click', async e => {

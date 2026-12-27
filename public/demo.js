@@ -13,6 +13,7 @@ boot({
   local: true,
   limited: window.self !== window.top,
   status: async () => ({ setup: !state.users.length }),
+  places: async () => structuredClone(state.places),
   setup: async ({ name }) => { who = 'owner'; state.users.push({ id: who, name: name.trim().slice(0, 80), role: 'ta', faculty: '', owner: true }); save(); },
   accounts: () => state.users,
   login: async ({ user }) => { who = user; save(); },

@@ -1,32 +1,32 @@
 {
-  "outputDirectory": "public",
-  "rewrites": [
+ "outputDirectory": "public",
+ "rewrites": [
+  {
+   "source": "/api/:p*",
+   "destination": "/api?p=:p*"
+  }
+ ],
+ "headers": [
+  {
+   "source": "/(.*)",
+   "headers": [
     {
-      "source": "/api/(.*)",
-      "destination": "/api"
-    }
-  ],
-  "headers": [
+     "key": "X-Content-Type-Options",
+     "value": "nosniff"
+    },
     {
-      "source": "/(.*)",
-      "headers": [
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "no-referrer"
-        },
-        {
-          "key": "X-Frame-Options",
-          "value": "DENY"
-        },
-        {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'"
-        }
-      ]
+     "key": "Referrer-Policy",
+     "value": "strict-origin-when-cross-origin"
+    },
+    {
+     "key": "X-Frame-Options",
+     "value": "DENY"
+    },
+    {
+     "key": "Content-Security-Policy",
+     "value": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; frame-ancestors 'none'"
     }
-  ]
+   ]
+  }
+ ]
 }

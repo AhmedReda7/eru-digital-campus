@@ -8,8 +8,8 @@ import { run, isAction, manages, emptyState, AppError } from './public/core.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
-export const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
-  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'" };
+export const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
+  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; frame-ancestors 'none'" };
 const DAY = 864e5, LOCK = 15 * 60_000;
 const digest = v => createHash('sha256').update(v).digest('hex');
 const scrypt = (pw, salt = randomBytes(16).toString('hex')) => ({ salt, hash: scryptSync(pw, salt, 32).toString('hex') });
@@ -73,6 +73,7 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
     const me = s.logins[sid ? digest(sid) : ''];
     const user = me && me.until >= now() ? me.user : null;
     if (path === 'status') return reply(200, { setup: s.users.length === 0 });
+    if (path === 'places') return reply(200, { result: s.places }); // The campus map is public.
     if (path === 'setup') {
       const key = `${ip}|setup`;
       if (s.users.length) return reply(403, { error: 'forbidden' });
@@ -118,7 +119,8 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
   return async function handle(req, res) {
     const send = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY, ...headers }); res.end(JSON.stringify(body)); };
     try {
-      const path = new URL(req.url, 'http://x').pathname.replace(/^\/api\//, '');
+      const url = new URL(req.url, 'http://x');
+      const path = url.searchParams.get('p') ?? url.pathname.replace(/^\/api\//, ''); // ?p= is set by the Vercel rewrite
       // JSON-only POSTs plus SameSite=Strict cookies block cross-site requests.
       if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) return send(405, { error: 'bad_input' });
       let body = req.body;
