@@ -6,7 +6,7 @@ import { session, gradebook, history, warnings, manage } from './views/teach.js'
 import { report } from './views/reports.js';
 import { calendar } from './views/planner.js';
 import { campus, mapPage, dropMap } from './views/map.js';
-import { gameCard } from './game.js';
+import { pool, mountPool } from './pool.js';
 import { chats, chat, work, hw, quiz, office } from './views/connect.js';
 
 const views = {
@@ -111,9 +111,8 @@ async function publicView(page) {
     else body = `<form data-do="login">${userField(ta ? 'username' : 'student_id')}${pass('current-password')}<button class="primary shine">${h('login')}</button></form>${ta ? '' : `<a class="link" href="#/activate">${h('have_code')}</a>`}`;
     form = `<div class="roles">${tile('ta', 'ta', 'people')}${tile('student', 'student', 'cap')}</div>${tabs}<div class="swap">${body}</div>`;
   }
-  const floats = ['cap', 'book', 'qr', 'chat', 'spark', 'check'].map((n, i) => `<i style="--i:${i}">${icon(n)}</i>`).join('');
-  return `<section class="hero"><div class="floats" aria-hidden="true">${floats}</div><div class="wrap enter"><h1>ERU <em>ONE</em></h1><p class="tag">${h('tagline')}</p></div></section>
-    <main class="wrap enter narrow">${card(form, 'lift')}${gameCard()}</main>`;
+  return `<section class="hero"><div class="wrap enter"><h1>ERU <em>ONE</em></h1><p class="tag">${h('tagline')}</p></div>${pool()}</section>
+    <main class="wrap enter narrow">${card(form)}</main>`;
 }
 
 let turn = 0, lastPage = '';
@@ -128,6 +127,7 @@ S.render = async function render() {
     app.innerHTML = html; app.classList.toggle('still', !moved);
     if (moved) scrollTo(0, 0);
     on.after?.();
+    mountPool();
     if (S.flash) { toast(S.flash); S.flash = null; $('form[data-do=enter] input[name=student]')?.focus(); }
   };
   if (!S.me) {

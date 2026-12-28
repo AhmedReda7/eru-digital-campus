@@ -1,5 +1,5 @@
 import { S, on, t, h, day, stamp, iso, weekdays, call, go, card, title, empty, input, select, ring, bdi, esc, icon, isStaff, $ } from '../ui.js';
-import { gameCard } from '../game.js';
+import { pool } from '../pool.js';
 
 const next = (courses, now) => {
   const d = new Date(now), hm = d.toTimeString().slice(0, 5);
@@ -16,7 +16,7 @@ export async function home() {
 
   const hero = `<div class="greet"><div><p>${esc(day(now, { weekday: 'long', day: 'numeric', month: 'long' }))}</p><h1>${h(hour < 12 ? 'good_morning' : 'good_evening', { name: who })}</h1>
     ${me.motivation ? `<p class="quote">${esc(quotes[Math.floor(Date.now() / 864e5) % quotes.length])}</p>` : ''}</div>
-    ${up ? `<div class="next"><small>${h('next_class')} · ${esc(whenIn(up))} <bdi>${esc(up.time)}</bdi></small><strong>${bdi(up.course)}</strong><small>${bdi(up.name + ' · ' + up.room)}</small><a class="btn" href="#/map">${icon('pin')}${h('map')}</a></div>` : ''}</div>`;
+    ${up ? `<div class="next"><small>${h('next_class')} · ${esc(whenIn(up))} <bdi>${esc(up.time)}</bdi></small><strong>${bdi(up.course)}</strong><small>${bdi(up.name + ' · ' + up.room)}</small><a class="btn" href="#/map">${icon('pin')}${h('map')}</a></div>` : ''}${pool()}</div>`;
 
   const sections = c => c.sections.map(x => `<div class="line"><span>${bdi(x.name + ' · ' + x.room)}<small>${esc(weekdays()[x.day])} <bdi>${esc(x.time)}</bdi> · ${h('students_n', { n: x.count })}</small></span>${me.role === 'ta'
     ? `<button class="${x.open ? 'warnbtn' : 'primary'}" data-do="start" data-course="${c.id}" data-section="${x.id}">${h(x.open ? 'resume' : 'start')}</button>` : ''}</div>`).join('');
@@ -62,7 +62,7 @@ export async function home() {
     return hidden.has(id) ? '' : W[id];
   }).join('');
   const creator = me.owner ? card(`<details ${d.courses.length ? '' : 'open'}><summary>${icon('plus')}${h('new_course')}</summary><form data-do="newcourse">${input('course_name', 'required maxlength="60"')}<div class="row">${select('faculty', ['ai', 'eng', 'med', 'dent', 'pharm', 'mgmt'].map(f => [f, t('f_' + f)]))}${input('term', 'maxlength="40"')}</div><button class="primary">${h('create')}</button></form></details>`) : '';
-  return `${hero}<div class="${S.editing ? 'editing' : 'board'}">${widgets}${S.editing ? '' : gameCard()}</div>${creator}<button class="quiet" data-do="customize">${icon('grid')}${h(S.editing ? 'finish' : 'customize')}</button>`;
+  return `${hero}<div class="${S.editing ? 'editing' : 'board'}">${widgets}</div>${creator}<button class="quiet" data-do="customize">${icon('grid')}${h(S.editing ? 'finish' : 'customize')}</button>`;
 }
 
 on.start = async b => { const r = await call('startSession', { course: b.dataset.course, section: b.dataset.section }); if (r) go('#/session/' + r.id); };

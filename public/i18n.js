@@ -455,11 +455,8 @@ export const STRINGS = {
   "signup_k": "معيد جديد",
   "signup_check": "وافق بس لو عارف الشخص ده.",
   "n_signup": "{name} طلب حساب معيد",
-  "game": "فاصل لعب",
-  "play": "ابدأ",
-  "game_rule": "امسك A+ واهرب من F",
-  "your_score": "جبت {n} 🎉",
-  "other_account": "حساب تاني"
+  "other_account": "حساب تاني",
+  "pool_hint": "اسحب الكرات وارمِها، أو اضغط عليها"
  },
  "en": {
   "app": "ERU ONE",
@@ -917,11 +914,8 @@ export const STRINGS = {
   "signup_k": "New assistant",
   "signup_check": "Accept only if you know this person.",
   "n_signup": "{name} asked for an assistant account",
-  "game": "Play break",
-  "play": "Play",
-  "game_rule": "Catch A+, avoid F",
-  "your_score": "You got {n} 🎉",
-  "other_account": "Another account"
+  "other_account": "Another account",
+  "pool_hint": "Throw the balls, or press them"
  },
  "ru": {
   "app": "ERU ONE",
@@ -1379,10 +1373,7 @@ export const STRINGS = {
   "signup_k": "Новый ассистент",
   "signup_check": "Принимайте только знакомых.",
   "n_signup": "{name}: заявка ассистента",
-  "game": "Перерыв",
-  "play": "Играть",
-  "game_rule": "Лови A+, избегай F",
-  "your_score": "Ваш счёт: {n} 🎉",
-  "other_account": "Другой аккаунт"
+  "other_account": "Другой аккаунт",
+  "pool_hint": "Бросайте шары или нажимайте на них"
  }
 };
