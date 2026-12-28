@@ -1,5 +1,12 @@
 # سجل التغييرات
 
+## 0.8.0 — Student and assistant
+- Private chat and section chat (polling every 4s), attachments up to 2 MB, read ticks.
+- Assignments turned in on the site, auto-graded quizzes, office-hour booking.
+- Attending another section counts after the assistant approves (same week).
+- Late rule per course; joining by section code with approval, next to roster + activation codes.
+- Professor screens hidden. Map and deployment unchanged, left for later.
+
 ## 0.7.0 — ERU ONE, milestone 1
 - New name, blue/white/red design system, sidebar on desktop, bottom bar on phones, motion that respects reduced-motion.
 - Professor role: approves and publishes grades, scheduled publication, change log.

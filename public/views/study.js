@@ -16,6 +16,7 @@ export async function course(cid) {
   const nextAt = d.thresholds.find(x => x > d.absences);
   const counted = d.sessions.filter(x => x.status !== 'excused'), pct = counted.length ? Math.round(100 * counted.filter(x => x.status !== 'absent').length / counted.length) : null;
   return `${head(bdi(d.course))}${card(`<div class="split">${ring(pct, t('attendance'))}<div><p class="${d.level ? 'alert' : ''}">${h('absences', { n: d.absences })}${d.level ? ' · ' + h('warning_n', { n: d.level }) : ''}</p>${nextAt ? `<small>${h('remaining', { n: nextAt - d.absences })}</small>` : ''}</div></div>`)}
+  <div class="row"><a class="btn" href="#/work/${cid}">${icon('sheet')}${h('work')}</a><a class="btn" href="#/chat/${encodeURIComponent(`d:${cid}:${S.me.id}`)}">${icon('chat')}${h('message_ta')}</a></div>
   <div class="board">${card(`${title(h('my_grades'), 'chart')}${d.items.map(i => `<div class="line"><span>${bdi(i.name)}</span>${i.published
     ? `<b><bdi>${i.score ?? '—'} / ${i.max}</bdi></b><button data-do="object" data-item="${i.id}">${h('object')}</button>` : `<span class="muted">${h('not_yet')}</span>`}</div>`).join('') || empty()}`)}
   ${card(title(h('history'), 'cal') + (d.sessions.map(s => `<div class="line"><span>${esc(day(s.at))}</span>${statusChip(s.status)}${s.status === 'absent' && !s.asked ? `<button data-do="excuse" data-session="${s.id}">${h('excuse')}</button>` : ''}</div>`).join('') || empty()))}</div>`;

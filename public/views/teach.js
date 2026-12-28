@@ -16,7 +16,7 @@ export async function session(sid) {
       ? `<span class="seg">${['present', 'late', 'absent'].map(v => `<button data-do="tap" data-id="${esc(s.id)}" data-v="${v}" class="${s.status === v ? 's-' + v : ''}" aria-pressed="${s.status === v}" title="${h(v)}">${h(v + '_short')}</button>`).join('')}</span><select data-mark="${esc(s.id)}" aria-label="${esc(s.name)}"><option value="">⋯</option><option value="excused">${h('excused')}</option>${s.status ? `<option value="undo">${h('undo')}</option>` : ''}</select>` : ''}</div>`).join('');
   };
   const d = await call('session', { session: sid }); if (!d) return '';
-  const done = r => { if (r) toast(t(r.duplicate ? 'already_marked' : 'marked', r)); live(); };
+  const done = r => { if (r) toast(t(r.pending ? 'makeup_pending' : r.duplicate ? 'already_marked' : 'marked', r)); live(); };
   on.after = () => {
     live(); S.timers.push(setInterval(() => { if (!document.activeElement?.matches('select')) live(); }, 3000));
     app.onchange = async e => {
@@ -157,11 +157,15 @@ export async function manage(cid) {
   on.drop = async b => { const who = people.find(x => x.id === b.dataset.id); if (await ask(t('remove_confirm', who)) && await call('removeStudent', { course: cid, student: who.id })) S.render(); };
   on.announce = async f => { if (await call('announce', { course: cid, message: f.message.value })) { toast(t('sent')); f.reset(); } };
   on.newsection = async f => { if (await call('addSection', { course: cid, name: f.section_name.value, room: f.room.value, day: f.day.value, time: f.time.value, taId: f.ta_id.value, taName: f.ta_name.value })) S.render(); };
-  on.professor = async f => { if (await call('setProfessor', { course: cid, id: f.prof_id.value, name: f.prof_name.value })) S.render(); };
+  on.joinopen = async b => { await call('sectionCode', { course: cid, section: b.dataset.id, open: b.checked }); };
+  on.renew = async b => { if (await ask(t('renew_confirm')) && await call('sectionCode', { course: cid, section: b.dataset.id, renew: true })) S.render(); };
+  on.laterule = async f => { if (await call('setLateRule', { course: cid, late: f.late.value })) toast(t('saved_ok')); };
+  const codes = S.me.role === 'ta' ? await Promise.all(c.sections.map(async x => ({ id: x.id, name: x.name, ...(await call('sectionCode', { course: cid, section: x.id })) }))) : [];
   on.import = async f => { const r = await call('importRoster', { course: cid, section: f.section.value, csv: f.csv.value }); if (!r) return; if (r.errors.length) { toast(t('bulk_done', { n: r.added })); $('#bad').textContent = errors(r.errors); } else { S.flash = t('bulk_done', { n: r.added }); S.render(); } };
   on.after = () => { const file = $('#roster'); if (file) file.onchange = async () => { if (!file.files[0]) return; try { $('textarea[name=csv]').value = (await readRows(file.files[0])).map(r => r.filter(Boolean).join(',')).join('\n'); } catch { toast(t('e_bad_file'), true); } }; };
   return `${head(bdi(c.name), bdi(c.term))}<div class="board">
-  ${S.me.owner ? card(`${title(h('prof'), 'cap')}<p class="muted">${h('prof_hint')}</p><form data-do="professor"><div class="row">${input('prof_id', `dir="ltr" autocomplete="off" value="${esc(c.profId)}"`, t('staff_id'))}${input('prof_name', `autocomplete="off" value="${esc(c.prof)}"`, t('name'))}</div><button>${h('save')}</button></form>`) : ''}
+  ${S.me.role === 'ta' && c.sections.length ? card(`${title(h('join_codes'), 'qr')}<p class="muted">${h('join_codes_hint')}</p>${codes.map(x => `<div class="line"><span>${bdi(x.name)}<small class="mono">${esc(x.code)}</small></span><label class="check"><input type="checkbox" data-do="joinopen" data-id="${x.id}" ${x.open ? 'checked' : ''}> <span>${h('open_s')}</span></label><button data-do="renew" data-id="${x.id}">${h('renew')}</button></div>`).join('')}`) : ''}
+  ${S.me.role === 'ta' ? card(`${title(h('late_rule'), 'gear')}<form data-do="laterule" class="row">${select('late', [[0, t('late_present')], ...[1, 2, 3, 4, 5].map(n => [n, t('late_n', { n })])], t('late_rule'), c.late)}<button class="primary">${h('save')}</button></form>`) : ''}
   ${S.me.owner ? card(`<details ${c.sections.length ? '' : 'open'}><summary>${icon('plus')}${h('new_section')}</summary><form data-do="newsection">${input('section_name', 'required maxlength="40"')}${input('room', 'required maxlength="40"')}<div class="row">${select('day', t('days').split(',').map((n, i) => [i, n]))}${input('time', 'type="time" required')}</div><div class="row">${input('ta_id', 'dir="ltr" autocomplete="off"')}${input('ta_name', 'autocomplete="off"')}</div><button class="primary">${h('create')}</button></form></details>`) : ''}
   ${c.sections.length ? card(`${title(h('import'), 'sheet')}<form data-do="import">${select('section', c.sections.map(x => [x.id, x.name]))}<input type="file" id="roster" accept=".xlsx,.csv,.txt" aria-label="Excel / CSV"><textarea name="csv" rows="5" dir="ltr" placeholder="id,name" required aria-label="CSV"></textarea><button class="primary">${h('add')}</button><p class="alert" id="bad"></p></form>`) : card(empty('need_section', 'people'))}
   ${c.sections.length ? card(`${title(h('announce'), 'bell')}<form data-do="announce">${field(t('message'), '<textarea name="message" rows="3" maxlength="300" required></textarea>')}<button class="primary">${h('send')}</button></form>`) : ''}</div>

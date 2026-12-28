@@ -22,15 +22,18 @@ export async function home() {
 
   const W = {};
   if (me.role === 'student') {
+    W.work = card(title(h('to_do'), 'sheet') + (d.work.map(a => `<a class="line" href="#/${a.mode === 'quiz' ? 'quiz' : 'hw'}/${a.id}"><span>${bdi(a.name)}<small>${bdi(a.course)} · ${h('closes')} ${esc(stamp(a.close))}</small></span><span class="chip s-late">${h(a.mode === 'quiz' ? 'k_quiz' : 'k_assignment')}</span></a>`).join('') || empty('all_done', 'check')));
     W.checkin = card(`${title(h('checkin'), 'check')}<form data-do="checkin" class="row">${input('code', 'inputmode="numeric" maxlength="6" required autocomplete="off"')}<button class="primary">${h('record')}</button></form><a class="btn" href="#/myqr">${icon('qr')}${h('myqr')}</a>`);
     W.courses = card(title(h('my_courses'), 'book') + (d.courses.map(c => `<a class="course" href="#/course/${c.id}">${ring(c.pct, t('attendance'))}<span><strong>${bdi(c.name)}</strong><small>${[c.prof, c.sections[0]?.ta].filter(Boolean).map(bdi).join(' · ')}</small>
       <small class="${c.level ? 'alert' : ''}">${h('absences', { n: c.absences })}${c.level ? ' · ' + h('warning_n', { n: c.level }) : ''}</small></span></a>`).join('') || empty('no_courses_student', 'book')), 'wide2');
     W.grades = card(title(h('latest_grades'), 'chart') + (d.grades.map(g => `<a class="line" href="#/grades"><span>${bdi(g.name)}<small>${bdi(g.course)}</small></span><b><bdi>${g.score} / ${g.max}</bdi></b></a>`).join('') || empty('no_grades', 'chart')));
+    W.join = card(`<details ${d.courses.length ? '' : 'open'}><summary>${icon('plus')}${h('join_section')}</summary><form data-do="joinme" class="row">${input('code', 'required maxlength="7" dir="ltr" autocomplete="off"', t('section_code'))}<button class="primary">${h('send')}</button></form></details>`);
   } else {
     W.attention = card(title(h('needs_you'), 'alert') + (d.attention.map(a => `<a class="line" href="#/gradebook/${a.courseId}"><span>${bdi(a.name)}<small>${bdi(a.course)}</small></span><span class="chip s-late">${a.kind === 'approve' ? h('to_approve') : h('missing', { n: a.n })}</span></a>`).join('')
+      + (d.joins ? `<a class="line" href="#/requests"><span>${h('waiting_approval')}</span><span class="chip s-late">${d.joins}</span></a>` : '')
       + (d.requests ? `<a class="line" href="#/requests"><span>${h('open_requests')}</span><span class="chip s-absent">${d.requests}</span></a>` : '') || empty('all_done', 'check')));
     W.courses = card(title(h('my_courses'), 'book') + (d.courses.map(c => `<div class="block"><strong>${bdi(c.name)}</strong>${c.prof && me.role === 'ta' ? `<small>${h('prof')}: ${bdi(c.prof)}</small>` : ''}
-      ${sections(c) || `<p class="muted">${h('need_section')}</p>`}<div class="row"><a class="btn" href="#/gradebook/${c.id}">${icon('chart')}${h('gradebook')}</a><a class="btn" href="#/warnings/${c.id}">${icon('alert')}${h('warnings')}</a><a class="btn" href="#/manage/${c.id}">${icon('people')}${h('manage')}</a></div></div>`).join('') || empty('no_courses', 'book')), 'wide2');
+      ${sections(c) || `<p class="muted">${h('need_section')}</p>`}<div class="row">${me.role === 'ta' ? `<a class="btn" href="#/work/${c.id}">${icon('sheet')}${h('work')}</a>` : ''}<a class="btn" href="#/gradebook/${c.id}">${icon('chart')}${h('gradebook')}</a><a class="btn" href="#/warnings/${c.id}">${icon('alert')}${h('warnings')}</a><a class="btn" href="#/manage/${c.id}">${icon('people')}${h('manage')}</a></div></div>`).join('') || empty('no_courses', 'book')), 'wide2');
   }
   W.deadlines = card(title(h('deadlines'), 'cal') + (d.deadlines.filter(x => x.due >= iso(now)).slice(0, 5).map(x => `<div class="line"><span>${bdi(x.name)}<small>${bdi(x.course + ' · ' + x.due)}</small></span>${x.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(x.link)}">${h('open_link')}</a>` : ''}</div>`).join('') || empty('no_deadlines', 'cal')));
   W.news = card(title(h('announcements'), 'bell') + (d.news.map(n => `<div class="line"><span>${esc(n.message)}<small>${bdi(n.course + ' · ' + n.by)} · ${esc(stamp(n.at))}</small></span></div>`).join('') || empty('empty_list', 'bell')));
@@ -62,4 +65,5 @@ export async function home() {
 }
 
 on.start = async b => { const r = await call('startSession', { course: b.dataset.course, section: b.dataset.section }); if (r) go('#/session/' + r.id); };
-on.checkin = async f => { const r = await call('selfCheckIn', { code: f.code.value.trim() }); if (r) { S.flash = null; if (r.wrong) toast(t('wrong_code'), true); else { S.flash = t('checked', r); go('#/'); } } };
+on.joinme = async f => { if (await call('joinSection', { code: f.code.value.trim() })) { toast(t('join_sent')); f.reset(); } };
+on.checkin = async f => { const r = await call('selfCheckIn', { code: f.code.value.trim() }); if (r) { S.flash = null; if (r.wrong) toast(t('wrong_code'), true); else { S.flash = t(r.pending ? 'makeup_sent' : 'checked', r); go('#/'); } } };

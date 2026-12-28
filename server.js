@@ -4,13 +4,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, isAction, manages, emptyState, AppError } from './public/core.js';
+import { run, isAction, manages, emptyState, requestJoin, findSection, canSeeFile, AppError } from './public/core.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 export const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; frame-ancestors 'none'" };
-const DAY = 864e5, LOCK = 15 * 60_000;
+const DAY = 864e5, LOCK = 15 * 60_000, MAX_FILE = 2 * 1024 * 1024;
 const digest = v => createHash('sha256').update(v).digest('hex');
 const scrypt = (pw, salt = randomBytes(16).toString('hex')) => ({ salt, hash: scryptSync(pw, salt, 32).toString('hex') });
 const checks = (pw, p) => !!p && timingSafeEqual(Buffer.from(scrypt(pw, p.salt).hash, 'hex'), Buffer.from(p.hash, 'hex'));
@@ -21,9 +21,14 @@ const newCode = () => Array.from({ length: 8 }, () => ABC[randomInt(ABC.length)]
 export function fileStore(file) {
   let state = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : emptyState(randomBytes(32).toString('hex'));
   let queue = Promise.resolve();
+  const memory = new Map(), dir = file && join(dirname(file), 'uploads');
+  const blobs = {
+    async put(id, data) { if (!dir) return void memory.set(id, data); await mkdir(dir, { recursive: true }); await writeFile(join(dir, id), data); },
+    async get(id) { return dir ? readFile(join(dir, id), 'utf8') : memory.get(id); },
+  };
   return { tx(fn) {
     const job = queue.then(async () => {
-      const draft = structuredClone(state), out = await fn(draft);
+      const draft = structuredClone(state), out = await fn(draft, blobs);
       if (out.dirty) {
         state = draft;
         if (file) { await mkdir(dirname(file), { recursive: true }); await writeFile(file + '.tmp', JSON.stringify(state)); await rename(file + '.tmp', file); }
@@ -42,13 +47,18 @@ export function pgStore(connect) {
       ready ||= (async () => {
         await db.query('create table if not exists app_state (id int primary key, doc jsonb not null)');
         await db.query('alter table app_state enable row level security');
+        await db.query('create table if not exists app_files (id text primary key, data text not null)');
+        await db.query('alter table app_files enable row level security');
         await db.query('insert into app_state values (1, $1) on conflict do nothing', [JSON.stringify(emptyState(randomBytes(32).toString('hex')))]);
       })().catch(e => { ready = null; throw e; });
       await ready;
       await db.query('begin');
       try {
         const state = (await db.query('select doc from app_state where id = 1 for update')).rows[0].doc;
-        const out = await fn(state);
+        const out = await fn(state, {
+          put: (id, data) => db.query('insert into app_files values ($1, $2)', [id, data]),
+          get: async id => (await db.query('select data from app_files where id = $1', [id])).rows[0]?.data,
+        });
         if (out.dirty) await db.query('update app_state set doc = $1 where id = 1', [JSON.stringify(state)]);
         await db.query('commit'); return out;
       } catch (e) { await db.query('rollback'); throw e; }
@@ -69,11 +79,22 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
   }
   const goodPassword = pw => typeof pw === 'string' && pw.length >= 8 && pw.length <= 100;
 
-  function route(s, path, body, sid, ip, secure) {
+  async function route(s, blobs, path, body, sid, ip, secure) {
     const me = s.logins[sid ? digest(sid) : ''];
     const user = me && me.until >= now() ? me.user : null;
     if (path === 'status') return reply(200, { setup: s.users.length === 0 });
     if (path === 'places') return reply(200, { result: s.places }); // The campus map is public.
+    if (path === 'join') {
+      const key = `${ip}|join`, f = s.failures[key], recent = f && now() - f.at < LOCK ? f.n : 0;
+      // Counts every attempt, so codes cannot be guessed and lists cannot be flooded.
+      if (recent >= 60) return reply(429, { error: 'too_many' });
+      s.failures[key] = { n: recent + 1, at: f && recent ? f.at : now() };
+      if (!findSection(s, body.code)) return reply(400, { error: 'bad_join' }, { dirty: true });
+      if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
+      try { requestJoin(s, { code: body.code, id: body.user, name: body.name, pass: scrypt(body.password) }, now()); }
+      catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
+      return reply(200, { ok: true }, { dirty: true });
+    }
     if (path === 'setup') {
       const key = `${ip}|setup`;
       if (s.users.length) return reply(403, { error: 'forbidden' });
@@ -111,6 +132,21 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
       for (const [k, v] of Object.entries(s.logins)) if (v.user === user) delete s.logins[k];
       return signIn(s, user, secure);
     }
+    if (path === 'upload') {
+      const data = String(body.data ?? ''), name = String(body.name ?? '').replace(/[\\/\u0000-\u001f<>:"|?*]/g, '_').slice(-80);
+      const size = Math.floor(data.length * 3 / 4);
+      if (!name || !/^[A-Za-z0-9+/]+=*$/.test(data) || size > MAX_FILE) return reply(400, { error: 'big_file' });
+      s.files ||= {};
+      if (Object.values(s.files).filter(f => f.by === user && f.at > now() - DAY).length >= 30) return reply(429, { error: 'too_many' });
+      const id = randomBytes(12).toString('hex');
+      await blobs.put(id, data); s.files[id] = { name, size, by: user, at: now() };
+      return reply(200, { result: { id, name, size } }, { dirty: true });
+    }
+    if (path === 'file') {
+      const id = String(body.id ?? '');
+      if (!canSeeFile(s, user, id)) return reply(403, { error: 'forbidden' });
+      return reply(200, { result: { name: s.files[id].name, data: await blobs.get(id) } });
+    }
     if (path === 'codes') {
       const ids = Array.isArray(body.ids) ? body.ids.slice(0, 400).map(String) : [];
       if (!ids.length || !ids.every(i => manages(s, user, i))) return reply(403, { error: 'forbidden' });
@@ -133,11 +169,11 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
       // JSON-only POSTs plus SameSite=Strict cookies block cross-site requests.
       if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) return send(405, { error: 'bad_input' });
       let body = req.body;
-      if (body === undefined) { let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 200_000) return send(413, { error: 'bad_input' }); } body = JSON.parse(raw || '{}'); }
+      if (body === undefined) { let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > (path === 'upload' ? MAX_FILE * 1.4 : 200_000)) return send(413, { error: 'bad_input' }); } body = JSON.parse(raw || '{}'); }
       const sid = /(?:^|; )sid=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
       const hosted = !!process.env.VERCEL;
       const ip = hosted ? String(req.headers['x-forwarded-for']).split(',')[0] : req.socket.remoteAddress;
-      const out = await store.tx(s => route(s, path, body, sid, ip, hosted));
+      const out = await store.tx((s, blobs) => route(s, blobs, path, body, sid, ip, hosted));
       send(out.status, out.body, out.cookie ? { 'set-cookie': out.cookie } : {});
     } catch (e) {
       if (e instanceof AppError) return send(e.code === 'forbidden' ? 403 : 400, { error: e.code });

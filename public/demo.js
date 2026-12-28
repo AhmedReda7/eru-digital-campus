@@ -1,6 +1,6 @@
 // Single-device preview: starts empty, keeps what you enter in this browser only, no passwords.
 import { boot } from './app.js';
-import { run, emptyState } from './core.js';
+import { run, emptyState, requestJoin, canSeeFile } from './core.js';
 
 const KEY = 'eru-one-1';
 const fresh = () => emptyState('local-' + Math.random().toString(36).slice(2));
@@ -16,6 +16,13 @@ boot({
   places: async () => structuredClone(state.places),
   setup: async ({ name }) => { who = 'owner'; state.users.push({ id: who, name: name.trim().slice(0, 80), role: 'ta', faculty: '', owner: true }); save(); },
   accounts: () => state.users,
+  join: async v => { const draft = structuredClone(state); requestJoin(draft, { code: v.code, id: v.user, name: v.name }, Date.now()); state = draft; save(); },
+  upload: async ({ name, data }) => {
+    if (data.length > 700000) throw Object.assign(new Error('big_file'), { code: 'big_file' });
+    const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    (state.files ||= {})[id] = { name, size: Math.floor(data.length * 3 / 4), by: who, at: Date.now() }; (state.blobs ||= {})[id] = data; save(); return { id, name };
+  },
+  file: async id => { if (!canSeeFile(state, who, id)) throw Object.assign(new Error('forbidden'), { code: 'forbidden' }); return { name: state.files[id].name, data: state.blobs[id] }; },
   login: async ({ user }) => { who = user; save(); },
   logout: async () => { who = null; save(); },
   reset: () => { state = fresh(); who = null; save(); },

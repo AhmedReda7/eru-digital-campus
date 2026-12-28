@@ -44,6 +44,20 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   for (const p of ['/..%2fserver.js', '/%2e%2e/package.json']) assert.equal((await fetch(base + p)).status, 404, p);
   for (let i = 0; i < 5; i++) await post('login', { user: '100002', password: 'wrong-pass' });
   assert.equal((await post('login', { user: '100002', password: 'wrong-pass' })).status, 429);
+  // Files are visible only to people who may see where they are used; joining needs a real code.
+  const up = (await post('upload', { name: 'a/../b.txt', data: Buffer.from('hello').toString('base64') }, st.cookie)).body.result;
+  assert.equal(up.name, 'a_.._b.txt');
+  assert.equal(Buffer.from((await post('file', { id: up.id }, st.cookie)).body.result.data, 'base64').toString(), 'hello');
+  assert.equal((await post('file', { id: up.id }, own.cookie)).status, 403);
+  await rpc(st.cookie, 'send', { thread: `d:${c}:100001`, message: '', file: up.id });
+  assert.equal((await post('file', { id: up.id }, own.cookie)).status, 200);
+  assert.equal((await post('upload', { name: 'x', data: 'A'.repeat(2_850_000) }, st.cookie)).body.error, 'big_file');
+  assert.equal((await post('join', { code: 'WRONG00', user: '100007', name: 'n', password: theirs })).body.error, 'bad_join');
+  const code = (await rpc(own.cookie, 'sectionCode', { course: c, section: x })).body.result.code;
+  assert.equal((await post('join', { code, user: '100007', name: 'n', password: theirs })).status, 200);
+  assert.equal((await post('login', { user: '100007', password: theirs })).status, 401);
+  await rpc(own.cookie, 'decideJoin', { join: (await rpc(own.cookie, 'pending')).body.result.joins[0].id, accept: true });
+  assert.equal((await post('login', { user: '100007', password: theirs })).status, 200);
   await post('logout', {}, st.cookie);
   assert.equal((await rpc(st.cookie, 'me')).status, 401);
 });

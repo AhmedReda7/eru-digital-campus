@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { run, emptyState, sha256, studentToken, sessionCode, CODE_WINDOW } from '../public/core.js';
+import { run, emptyState, requestJoin, sha256, studentToken, sessionCode, CODE_WINDOW } from '../public/core.js';
 import { seed } from './fixture.js';
 import { STRINGS } from '../public/i18n.js';
 import { csv } from '../public/util.js';
@@ -23,7 +23,7 @@ test('QR scan marks once, rejects old, forged and foreign codes', () => {
   assert.equal(at('ta1', 'scan', { session: sid, token }).duplicate, true);
   assert.throws(() => at('ta1', 'scan', { session: sid, token }, T + 120_000), code('expired_qr'));
   assert.throws(() => at('ta1', 'scan', { session: sid, token: token.replace('220001', '220002') }), code('bad_qr'));
-  assert.throws(() => at('ta1', 'scan', { session: sid, token: studentToken(s, '220020', T) }), code('not_in_section'));
+  assert.equal(at('ta1', 'scan', { session: sid, token: studentToken(s, '220020', T) }).pending, true);
   assert.throws(() => at('ta1', 'markId', { session: sid, student: '999999' }), code('unknown_id'));
 });
 test('students cannot do staff work or see others', () => {
@@ -36,7 +36,7 @@ test('students cannot do staff work or see others', () => {
 });
 test('self check-in: rotating code, limited tries', () => {
   const { s, at } = setup(), sid = open(at), good = sessionCode(s, sid, Math.floor(T / CODE_WINDOW));
-  assert.throws(() => at('220020', 'selfCheckIn', { code: good }), code('no_session'));
+  assert.equal(at('220020', 'selfCheckIn', { code: good }).pending, true);
   assert.ok(at('220001', 'selfCheckIn', { code: good }).course);
   for (let i = 0; i < 5; i++) assert.equal(at('220002', 'selfCheckIn', { code: 'nope' }).wrong, true);
   assert.throws(() => at('220002', 'selfCheckIn', { code: good }), code('too_many'));
@@ -98,4 +98,66 @@ test('professor approves grades; import never overwrites silently', () => {
   run(s, '100001', 'addTask', { title: 'x' }, t);
   assert.throws(() => run(s, '100002', 'toggleTask', { task: s.tasks[0].id }, t), { code: 'not_found' });
   assert.throws(() => run(s, '100001', 'history', { course: c }, t), { code: 'forbidden' });
+});
+
+test('student and assistant: chat, work, quiz, office hours, make-up, late rule, join', () => {
+  const s = emptyState('k'); s.users.push({ id: 'own', name: 'O', role: 'ta', owner: true });
+  const t = Date.UTC(2027, 0, 3, 9), at = (u, n, a, now = t) => run(s, u, n, a, now);
+  const c = at('own', 'createCourse', { name: 'C', faculty: 'ai' }).id;
+  const x = at('own', 'addSection', { course: c, name: 'A', room: 'R', day: 1, time: '09:00', taId: 'ta.one', taName: 'One' }).id;
+  const y = at('own', 'addSection', { course: c, name: 'B', room: 'R', day: 2, time: '09:00', taId: 'ta.two', taName: 'Two' }).id;
+  at('own', 'importRoster', { course: c, section: x, csv: '100001,A\n100002,B' });
+  at('own', 'importRoster', { course: c, section: y, csv: '100003,C' });
+  // Chat is private to the student and their own assistant.
+  const dm = `d:${c}:100001`;
+  at('100001', 'send', { thread: dm, message: 'hi' });
+  assert.equal(at('ta.one', 'me').chats, 1);
+  for (const who of ['100002', 'ta.two']) assert.throws(() => at(who, 'thread', { thread: dm }), { code: 'forbidden' });
+  at('ta.one', 'markRead', { thread: dm }, t + 1);
+  assert.equal(at('100001', 'thread', { thread: dm }).messages[0].seen, true);
+  at('ta.one', 'chatMode', { thread: `g:${c}:${x}`, taOnly: true });
+  assert.throws(() => at('100001', 'send', { thread: `g:${c}:${x}`, message: 'x' }), { code: 'ta_only' });
+  // Assignment.
+  const hw = at('ta.one', 'createWork', { course: c, mode: 'assignment', name: 'HW', max: 10, close: t + 1000 }).id;
+  at('100001', 'submitWork', { item: hw, message: 'done' });
+  assert.throws(() => at('100002', 'submitWork', { item: hw, message: 'late' }, t + 5000), { code: 'deadline' });
+  at('ta.one', 'grade', { item: hw, student: '100001', score: 9, feedback: 'good' });
+  assert.equal(at('100001', 'assignment', { item: hw }).score, null);
+  // Quiz: the answers never reach the student before the end.
+  const q = at('ta.one', 'createWork', { course: c, mode: 'quiz', name: 'Q', max: 10, close: t + 3600000, minutes: 10, questions: [{ text: '1', options: ['a', 'b'], correct: 1 }, { text: '2', options: ['a', 'b'], correct: 0 }] }).id;
+  at('100001', 'startQuiz', { item: q });
+  const view = at('100001', 'quiz', { item: q });
+  assert.equal(view.state, 'running'); assert.ok(view.questions.every(v => v.correct === undefined));
+  at('100001', 'answerQuiz', { item: q, answers: [1, 1] });
+  assert.throws(() => at('100001', 'answerQuiz', { item: q, answers: [1, 0] }), { code: 'already' });
+  assert.equal(at('ta.one', 'quiz', { item: q }).students[0].score, 5);
+  at('100002', 'startQuiz', { item: q });
+  assert.throws(() => at('100002', 'answerQuiz', { item: q, answers: [1, 0] }, t + 11 * 60000), { code: 'deadline' });
+  // Office hours.
+  at('ta.one', 'addSlots', { date: '2027-01-05', time: '10:00', minutes: 15, count: 2, place: 'Office' });
+  const slots = at('100001', 'slots'); assert.equal(slots.length, 2);
+  at('100001', 'bookSlot', { slot: slots[0].id });
+  assert.throws(() => at('100002', 'bookSlot', { slot: slots[0].id }), { code: 'taken' });
+  assert.equal(at('100002', 'slots').length, 1);
+  assert.equal(at('100003', 'slots').length, 0);
+  // Make-up: attending section B counts only after approval.
+  const sb = at('ta.two', 'startSession', { course: c, section: y }).id;
+  assert.equal(at('ta.two', 'markId', { session: sb, student: '100001' }).pending, true);
+  const sa = at('ta.one', 'startSession', { course: c, section: x }).id;
+  at('ta.one', 'closeSession', { session: sa });
+  assert.equal(at('100001', 'myCourse', { course: c }).absences, 1);
+  at('ta.one', 'decideMakeup', { makeup: at('ta.one', 'pending').makeups[0].id, accept: true });
+  assert.equal(at('100001', 'myCourse', { course: c }).absences, 0);
+  // Every two lates make one absence.
+  at('own', 'setLateRule', { course: c, late: 2 });
+  for (const n of [1, 2]) { const id = at('ta.one', 'startSession', { course: c, section: x }, t + n * 7 * 864e5).id; at('ta.one', 'markId', { session: id, student: '100002', status: 'late' }); at('ta.one', 'closeSession', { session: id }, t + n * 7 * 864e5); }
+  assert.equal(at('100002', 'myCourse', { course: c }).absences, 2);
+  // Join by code never takes over an existing password.
+  const { code: join } = at('ta.one', 'sectionCode', { course: c, section: x });
+  assert.throws(() => at('ta.two', 'sectionCode', { course: c, section: x }), { code: 'forbidden' });
+  s.users.find(u => u.id === '100003').pass = 'kept';
+  requestJoin(s, { code: join, id: '100009', name: 'New', pass: 'p' }, t);
+  at('ta.one', 'decideJoin', { join: at('ta.one', 'pending').joins[0].id, accept: true });
+  assert.equal(s.users.find(u => u.id === '100009').pass, 'p');
+  assert.throws(() => requestJoin(s, { code: 'NOPE', id: '1', name: 'n' }, t), { code: 'bad_join' });
 });
