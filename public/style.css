@@ -157,3 +157,27 @@ fieldset{border:0;margin:0;padding:0;min-width:0}legend{font-weight:700;margin-b
 label.opt{flex-direction:row;gap:10px;align-items:center;min-height:48px;padding:8px 12px;margin-top:6px;border:1px solid var(--line);border-radius:.8rem;font-weight:400}label.opt input{width:20px;min-height:20px;flex-shrink:0;accent-color:var(--brand)}label.opt:has(:checked){background:var(--tint);border-color:var(--brand)}
 .clock{position:sticky;top:64px;z-index:5;align-self:center;margin:8px auto;padding:4px 20px;border-radius:99px;background:var(--navy);color:#fff;font-weight:700;width:max-content;direction:ltr}
 .pre{white-space:pre-wrap;overflow-wrap:anywhere}.good{color:#1d8a4e;font-weight:600}
+
+/* ---- sign-in, motion, game ---- */
+.hero{padding:34px 0 84px}
+.floats i{position:absolute;display:flex;padding:10px;border-radius:1rem;background:rgb(255 255 255/.12);font-style:normal;font-size:1.2rem;top:calc(12% + (var(--i)*47%) / 3);left:calc(4% + var(--i)*17%);animation:float calc(5s + var(--i)*.7s) ease-in-out calc(var(--i)*-1.3s) infinite alternate}
+.floats i:nth-child(even){top:calc(55% + var(--i)*3%)}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.role{flex-direction:column;gap:8px;padding:18px 8px;border:2px solid var(--line);border-radius:1.2rem;background:var(--surface);font-size:1.05rem}
+.role span{display:flex;padding:14px;border-radius:50%;background:var(--tint);color:var(--brand);font-size:1.7rem;transition:transform .35s cubic-bezier(.3,1.8,.5,1),background-color .25s}
+.role.on{border-color:var(--brand);background:var(--tint)}.role.on span{background:var(--brand);color:var(--on-brand);transform:scale(1.12) rotate(-8deg)}
+.role:hover span{transform:translateY(-4px) rotate(6deg)}
+.tabs{display:flex;gap:4px;padding:4px;border-radius:1rem;background:var(--soft)}.tabs button{flex:1;background:transparent}.tabs button.on{background:var(--surface);box-shadow:var(--shadow);color:var(--brand)}
+.swap{display:flex;flex-direction:column;gap:10px;animation:rise .35s}
+.shine{position:relative;overflow:hidden}.shine::after{content:"";position:absolute;inset-block:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgb(255 255 255/.45),transparent);animation:shine 2.6s ease-in-out infinite}
+.badge b,nav a i b{animation:pulse 1.8s ease-in-out infinite}
+nav a.on i svg{animation:pop .45s cubic-bezier(.3,1.8,.5,1)}
+.card{transition:transform .25s,box-shadow .25s}@media (hover:hover){.board>.card:hover{transform:translateY(-3px);box-shadow:0 18px 34px -22px rgb(10 29 74/.45)}}
+#app:not(.still) .line,#app:not(.still) .thread{animation:slide .4s backwards}#app:not(.still) .line:nth-child(n+3),#app:not(.still) .thread:nth-child(n+3){animation-delay:.1s}
+.msg{animation:pop .3s}
+.gamecard{position:relative;overflow:hidden}.game-top{display:flex;justify-content:space-around;font-weight:700}.center-text{text-align:center}
+.game{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:18rem;width:100%;margin-inline:auto}
+.game button{aspect-ratio:1;min-width:0;border-radius:1rem;font:800 1.5rem Alexandria,Plex,sans-serif;background:var(--soft);touch-action:manipulation}
+.game button.up{animation:pop .25s}.game .good-cell{background:#1d8a4e;color:#fff}.game .bad-cell{background:var(--accent);color:#fff}.game button.hit{opacity:.35}
+.confetti{position:absolute;left:50%;top:60%;width:9px;height:14px;border-radius:2px;background:var(--c);pointer-events:none;animation:burst 1.3s ease-out forwards}
+@keyframes float{to{transform:translateY(-18px) rotate(12deg)}}@keyframes shine{60%,100%{left:130%}}@keyframes pulse{50%{transform:scale(1.18)}}@keyframes pop{from{transform:scale(.6)}}@keyframes slide{from{opacity:0;transform:translateY(8px)}}@keyframes burst{to{transform:translate(var(--x),var(--y)) rotate(540deg);opacity:0}}

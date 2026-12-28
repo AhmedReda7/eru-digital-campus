@@ -6,6 +6,7 @@ import { session, gradebook, history, warnings, manage } from './views/teach.js'
 import { report } from './views/reports.js';
 import { calendar } from './views/planner.js';
 import { campus, mapPage, dropMap } from './views/map.js';
+import { gameCard } from './game.js';
 import { chats, chat, work, hw, quiz, office } from './views/connect.js';
 
 const views = {
@@ -14,11 +15,12 @@ const views = {
   async requests() {
     const list = await call('requests'); if (!list) return '';
     on.answer = async (f, e) => { if (await call('answer', { request: f.dataset.id, accept: e.submitter.value === '1', reply: f.reply.value })) S.render(); };
-    const p = await call('pending') || { joins: [], makeups: [] };
+    const p = await call('pending') || { joins: [], makeups: [], signups: [] };
     on.join = async b => { if (await call('decideJoin', { join: b.dataset.id, accept: b.dataset.v === '1' })) S.render(); };
     on.makeup = async b => { if (await call('decideMakeup', { makeup: b.dataset.id, accept: b.dataset.v === '1' })) S.render(); };
     const decide = (act, id) => `<div class="row"><button class="primary" data-do="${act}" data-id="${id}" data-v="1">${h('accept')}</button><button class="danger" data-do="${act}" data-id="${id}" data-v="0">${h('decline')}</button></div>`;
-    const waiting = p.joins.map(j => card(`<h2>${h('join_k')}</h2><p>${bdi(j.name + ' · ' + j.student)}</p><p class="muted">${bdi(j.course + ' · ' + j.section)}</p><small>${h('join_check')}</small>${decide('join', j.id)}`)).join('')
+    on.signup = async b => { if (await call('decideTa', { id: b.dataset.id, accept: b.dataset.v === '1' })) S.render(); };
+    const waiting = p.signups.map(v => card(`<h2>${h('signup_k')}</h2><p>${bdi(v.name + ' · ' + v.id)}</p><small>${h('signup_check')}</small>${decide('signup', v.id)}`)).join('') + p.joins.map(j => card(`<h2>${h('join_k')}</h2><p>${bdi(j.name + ' · ' + j.student)}</p><p class="muted">${bdi(j.course + ' · ' + j.section)}</p><small>${h('join_check')}</small>${decide('join', j.id)}`)).join('')
       + p.makeups.map(m => card(`<h2>${h('makeup_k')}</h2><p>${bdi(m.name + ' · ' + m.student)}</p><p class="muted">${bdi(m.course + ' · ' + m.attended)} · ${esc(stamp(m.at))}</p>${decide('makeup', m.id)}`)).join('');
     return head(h('requests')) + waiting + (list.map(r => card(`<h2>${h(r.kind === 'excuse' ? 'excuse_k' : 'objection')} <span class="chip">${h(r.status === 'rejected' ? 'rejected_s' : r.status)}</span></h2><p>${bdi([r.name, r.course, r.item].filter(Boolean).join(' · '))}</p><p>${esc(r.message)}</p>${r.reply ? `<p class="muted">${esc(r.reply)}</p>` : ''}${S.me.role !== 'student' && r.status === 'open'
       ? `<form data-do="answer" data-id="${r.id}">${input('reply')}<div class="row"><button class="primary" value="1">${h('accept')}</button><button class="danger" value="0">${h('decline')}</button></div></form>` : ''}`)).join('') || (waiting ? '' : card(empty('empty_list', 'chat'))));
@@ -74,26 +76,44 @@ function frame(body, page) {
 }
 
 async function publicView(page) {
-  let status; try { status = await S.api.status(); } catch { return `<main class="wrap">${card(empty('server_down', 'alert') + `<a class="btn" href="#/map">${icon('pin')}${h('map_open')}</a>`)}</main>`; }
+  let status; try { status = await S.api.status(); } catch { return `<main class="wrap">${card(empty('server_down', 'alert'))}</main>`; }
+  S.role = page === 'activate' ? 'student' : S.role || 'student'; S.mode ||= 'in';
   const enterWith = fn => async f => {
     try { await fn(Object.fromEntries(new FormData(f))); S.me = await S.api.call('me'); if (!location.hash.startsWith('#/checkin/')) location.hash = ''; S.render(); }
     catch (x) { oops(x); }
   };
-  on.join = async f => { try { await S.api.join(Object.fromEntries(new FormData(f))); f.reset(); toast(t('join_sent')); } catch (x) { oops(x); } };
+  const sendWith = fn => async f => { try { await fn(Object.fromEntries(new FormData(f))); f.reset(); toast(t('request_sent')); } catch (x) { oops(x); } };
+  on.join = sendWith(v => S.api.join(v)); on.tasignup = sendWith(v => S.api.taSignup(v));
   on.setup = enterWith(S.api.setup); on.login = enterWith(S.api.login); if (S.api.activate) on.activate = enterWith(S.api.activate);
-  const pass = (name, auto) => field(t(auto === 'new-password' ? 'new_password' : 'password'), `<input name="${name}" type="password" required minlength="8" autocomplete="${auto}" dir="ltr">`);
+  on.role = b => { S.role = b.dataset.v; if (location.hash.length > 2) location.hash = ''; else S.render(); };
+  on.mode = b => { S.mode = b.dataset.v; S.render(); };
+  on.demo = async b => { if (!await S.api.demo(b.dataset.v)) return toast(t('empty_list'), true); S.me = await S.api.call('me'); location.hash = ''; S.render(); };
+  on.reseed = () => { S.api.seed(); S.render(); };
+  on.erase = async () => { if (await ask(t('erase_confirm'))) { S.api.reset(); S.render(); } };
+  on.as = async b => { await S.api.login({ user: b.dataset.id }); S.me = await S.api.call('me'); location.hash = ''; S.render(); };
+
+  const ta = S.role === 'ta', local = S.api.local;
+  const pass = auto => field(t(auto === 'new-password' ? 'new_password' : 'password'), `<input name="password" type="password" required minlength="8" autocomplete="${auto}" dir="ltr">`);
+  const userField = label => field(t(label), `<input name="user" required dir="ltr" autocomplete="username"${label === 'student_id' ? ' inputmode="numeric"' : ''}>`);
+  const tile = (role, label, iconName) => `<button type="button" class="role ${S.role === role ? 'on' : ''}" data-do="role" data-v="${role}" aria-pressed="${S.role === role}"><span>${icon(iconName)}</span><b>${h(label)}</b></button>`;
   let form;
-  if (status.setup) form = `<h2>${h('setup')}</h2><form data-do="setup">${S.api.local ? input('name', 'required maxlength="80"', t('your_name'))
-    : `${input('key', 'required autocomplete="off" dir="ltr"', t('setup_key'))}${input('name', 'required maxlength="80"', t('your_name'))}${field(t('staff_id'), '<input name="user" required dir="ltr" autocomplete="username">')}${pass('password', 'new-password')}`}<button class="primary">${h('create')}</button></form>`;
-  else if (S.api.local) {
-    on.as = async b => { await S.api.login({ user: b.dataset.id }); S.me = await S.api.call('me'); location.hash = ''; S.render(); };
-    on.erase = async () => { if (await ask(t('erase_confirm'))) { S.api.reset(); S.render(); } };
-    form = `<h2>${h('switch_to')}</h2>${S.api.accounts().map(a => `<button class="account" data-do="as" data-id="${esc(a.id)}">${bdi(a.name)}<small>${h(a.role)} · ${bdi(a.id)}</small></button>`).join('')}<button class="danger" data-do="erase">${h('erase')}</button>`;
-  } else if (page === 'join') form = `<h2>${h('join_section')}</h2><p class="muted">${h('join_hint')}</p><form data-do="join">${input('code', 'required dir="ltr" maxlength="7" autocomplete="off"', t('section_code'))}${input('name', 'required maxlength="80"', t('your_name'))}${field(t('student_id'), '<input name="user" required dir="ltr" inputmode="numeric" autocomplete="username">')}${pass('password', 'new-password')}<button class="primary">${h('send')}</button></form><a class="link" href="#/">${h('have_account')}</a>`;
-  else if (page === 'activate') form = `<h2>${h('activate')}</h2><p class="muted">${h('activate_hint')}</p><form data-do="activate">${field(t('user'), '<input name="user" required dir="ltr" autocomplete="username">')}${field(t('act_code'), '<input name="code" required dir="ltr" autocomplete="one-time-code" maxlength="8">')}${pass('password', 'new-password')}<button class="primary">${h('activate')}</button></form><a class="link" href="#/">${h('have_account')}</a>`;
-  else form = `<h2>${h('login')}</h2><form data-do="login">${field(t('user'), '<input name="user" required dir="ltr" autocomplete="username">')}${pass('password', 'current-password')}<button class="primary">${h('login')}</button></form><a class="link" href="#/activate">${h('activate')}</a><a class="link" href="#/join">${h('join_section')}</a>`;
-  return `<section class="hero"><div class="wrap enter"><h1>ERU <em>ONE</em></h1><p class="tag">${h('tagline')}</p><p>${h('hero_lead')}</p></div></section>
-    <main class="wrap enter narrow">${card(form, 'lift')}<a class="btn wide" href="#/map">${icon('pin')}${h('map_open')}</a><h2 class="section-title">${h('how')}</h2><ol class="steps">${[['people', 1], ['qr', 2], ['bell', 3]].map(([i, n]) => `<li><span>${icon(i)}</span><div><strong>${h('step' + n)}</strong><p>${h('step' + n + 'd')}</p></div></li>`).join('')}</ol></main>`;
+  if (status.setup) form = `<h2>${h('setup')}</h2><form data-do="setup">${local ? input('name', 'required maxlength="80"', t('your_name'))
+    : `${input('key', 'required autocomplete="off" dir="ltr"', t('setup_key'))}${input('name', 'required maxlength="80"', t('your_name'))}${userField('staff_id')}${pass('new-password')}`}<button class="primary">${h('create')}</button></form>${local ? `<button class="quiet" data-do="reseed">${h('load_demo')}</button>` : ''}`;
+  else if (page === 'activate') form = `<h2>${h('activate')}</h2><form data-do="activate">${userField('user')}${field(t('act_code'), '<input name="code" required dir="ltr" autocomplete="one-time-code" maxlength="8">')}${pass('new-password')}<button class="primary">${h('activate')}</button></form><a class="link" href="#/">${h('login')}</a>`;
+  else {
+    const tabs = `<div class="tabs">${[['in', 'login'], ['new', 'new_account']].map(([v, k]) => `<button type="button" class="${S.mode === v ? 'on' : ''}" data-do="mode" data-v="${v}" aria-pressed="${S.mode === v}">${h(k)}</button>`).join('')}</div>`;
+    let body;
+    if (S.mode === 'new') body = ta
+      ? `<form data-do="tasignup">${input('name', 'required maxlength="80"', t('your_name'))}${userField('username')}${local ? '' : pass('new-password')}<button class="primary">${h('send')}</button></form>`
+      : `<form data-do="join">${input('code', 'required dir="ltr" maxlength="7" autocomplete="off"', t('section_code'))}${input('name', 'required maxlength="80"', t('your_name'))}${userField('student_id')}${local ? '' : pass('new-password')}<button class="primary">${h('send')}</button></form>`;
+    else if (local) body = `<button class="primary wide shine" data-do="demo" data-v="${S.role}">${h('try_it')}</button>
+      <details><summary>${h('other_account')}</summary>${S.api.accounts().filter(a => a.role === S.role).map(a => `<button class="account" data-do="as" data-id="${esc(a.id)}">${bdi(a.name)}<small>${bdi(a.id)}</small></button>`).join('')}<button class="quiet" data-do="erase">${h('erase')}</button></details>`;
+    else body = `<form data-do="login">${userField(ta ? 'username' : 'student_id')}${pass('current-password')}<button class="primary shine">${h('login')}</button></form>${ta ? '' : `<a class="link" href="#/activate">${h('have_code')}</a>`}`;
+    form = `<div class="roles">${tile('ta', 'ta', 'people')}${tile('student', 'student', 'cap')}</div>${tabs}<div class="swap">${body}</div>`;
+  }
+  const floats = ['cap', 'book', 'qr', 'chat', 'spark', 'check'].map((n, i) => `<i style="--i:${i}">${icon(n)}</i>`).join('');
+  return `<section class="hero"><div class="floats" aria-hidden="true">${floats}</div><div class="wrap enter"><h1>ERU <em>ONE</em></h1><p class="tag">${h('tagline')}</p></div></section>
+    <main class="wrap enter narrow">${card(form, 'lift')}${gameCard()}</main>`;
 }
 
 let turn = 0, lastPage = '';

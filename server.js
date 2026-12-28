@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, isAction, manages, emptyState, requestJoin, findSection, canSeeFile, AppError } from './public/core.js';
+import { run, isAction, manages, emptyState, requestJoin, requestTa, findSection, canSeeFile, AppError } from './public/core.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -92,6 +92,15 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
       if (!findSection(s, body.code)) return reply(400, { error: 'bad_join' }, { dirty: true });
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
       try { requestJoin(s, { code: body.code, id: body.user, name: body.name, pass: scrypt(body.password) }, now()); }
+      catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
+      return reply(200, { ok: true }, { dirty: true });
+    }
+    if (path === 'ta-signup') {
+      const key = `${ip}|signup`, f = s.failures[key], recent = f && now() - f.at < LOCK ? f.n : 0;
+      if (recent >= 10) return reply(429, { error: 'too_many' });
+      s.failures[key] = { n: recent + 1, at: f && recent ? f.at : now() };
+      if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
+      try { requestTa(s, { id: body.user, name: body.name, pass: scrypt(body.password) }, now()); }
       catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
       return reply(200, { ok: true }, { dirty: true });
     }

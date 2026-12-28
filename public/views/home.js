@@ -1,4 +1,5 @@
 import { S, on, t, h, day, stamp, iso, weekdays, call, go, card, title, empty, input, select, ring, bdi, esc, icon, isStaff, $ } from '../ui.js';
+import { gameCard } from '../game.js';
 
 const next = (courses, now) => {
   const d = new Date(now), hm = d.toTimeString().slice(0, 5);
@@ -40,7 +41,7 @@ export async function home() {
   const open = d.tasks.filter(x => !x.done), done = d.tasks.filter(x => x.done).slice(-3);
   W.tasks = card(`${title(h('my_tasks'), 'check')}<form data-do="task" class="row">${input('title', 'required maxlength="120"', t('new_task'))}${input('date', 'type="date"', t('due'))}<button class="primary" aria-label="${h('add')}">${icon('plus')}</button></form>
     ${[...open, ...done].map(x => `<div class="line ${x.done ? 'done' : ''}"><label class="check"><input type="checkbox" data-do="tick" data-id="${x.id}" ${x.done ? 'checked' : ''}> <span>${bdi(x.title)}${x.date ? `<small><bdi>${esc(x.date)}</bdi></small>` : ''}</span></label><button class="icon" data-do="droptask" data-id="${x.id}" aria-label="${h('remove')}">${icon('trash')}</button></div>`).join('')}`);
-  W.links = card(`${title(h('uni_links'), 'cap')}<div class="row">${[['LMS', 'lms'], ['SIS', 'sis']].map(([n, s]) => `<a class="btn" target="_blank" rel="noopener" href="https://${s}.eru.edu.eg/">${n}</a>`).join('')}<a class="btn" target="_blank" rel="noopener" href="https://eru.edu.eg/">eru.edu.eg</a></div><small>${h('links_note')}</small>`);
+  W.links = card(`${title(h('uni_links'), 'cap')}<div class="row">${[['LMS', 'lms'], ['SIS', 'sis']].map(([n, s]) => `<a class="btn" target="_blank" rel="noopener" href="https://${s}.eru.edu.eg/">${n}</a>`).join('')}<a class="btn" target="_blank" rel="noopener" href="https://eru.edu.eg/">eru.edu.eg</a></div>`);
 
   // The person's own order and hidden widgets.
   const pref = me.widgets.filter(w => W[w.id]);
@@ -61,7 +62,7 @@ export async function home() {
     return hidden.has(id) ? '' : W[id];
   }).join('');
   const creator = me.owner ? card(`<details ${d.courses.length ? '' : 'open'}><summary>${icon('plus')}${h('new_course')}</summary><form data-do="newcourse">${input('course_name', 'required maxlength="60"')}<div class="row">${select('faculty', ['ai', 'eng', 'med', 'dent', 'pharm', 'mgmt'].map(f => [f, t('f_' + f)]))}${input('term', 'maxlength="40"')}</div><button class="primary">${h('create')}</button></form></details>`) : '';
-  return `${hero}<div class="${S.editing ? 'editing' : 'board'}">${widgets}</div>${creator}<button class="quiet" data-do="customize">${icon('grid')}${h(S.editing ? 'finish' : 'customize')}</button>`;
+  return `${hero}<div class="${S.editing ? 'editing' : 'board'}">${widgets}${S.editing ? '' : gameCard()}</div>${creator}<button class="quiet" data-do="customize">${icon('grid')}${h(S.editing ? 'finish' : 'customize')}</button>`;
 }
 
 on.start = async b => { const r = await call('startSession', { course: b.dataset.course, section: b.dataset.section }); if (r) go('#/session/' + r.id); };

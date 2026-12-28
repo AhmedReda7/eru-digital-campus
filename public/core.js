@@ -373,7 +373,7 @@ const actions = {
 const queries = {
   me(s, u, _, now) {
     const unread = s.notes.filter(n => n.to === u.id && !n.read).length;
-    return { id: u.id, name: u.name, role: u.role, faculty: u.faculty, owner: !!u.owner, mute: !!u.mute, title: u.title || '', motivation: u.motivation !== false, widgets: u.widgets || [], now, unread: u.mute ? 0 : unread, chats: threadsOf(s, u).reduce((n, th) => n + unreadIn(s, u, th.id), 0), waiting: (() => { const p = queries.pending(s, u); return p.joins.length + p.makeups.length + s.requests.filter(r => r.status === 'open' && s.courses.some(c => c.id === r.course && teaches(c, u) && members(c, u).includes(r.student))).length; })() };
+    return { id: u.id, name: u.name, role: u.role, faculty: u.faculty, owner: !!u.owner, mute: !!u.mute, title: u.title || '', motivation: u.motivation !== false, widgets: u.widgets || [], now, unread: u.mute ? 0 : unread, chats: threadsOf(s, u).reduce((n, th) => n + unreadIn(s, u, th.id), 0), waiting: (() => { const p = queries.pending(s, u); return p.joins.length + p.makeups.length + p.signups.length + s.requests.filter(r => r.status === 'open' && s.courses.some(c => c.id === r.course && teaches(c, u) && members(c, u).includes(r.student))).length; })() };
   },
   home(s, u, _, now) {
     const student = u.role === 'student';
@@ -516,6 +516,20 @@ export function requestJoin(s, { code, id, name, pass }, now) {
   }
 }
 
+// A new assistant waits for the owner; an existing account is never touched.
+export function requestTa(s, { id, name, pass }, now) {
+  const uid = String(id ?? '').trim().toLowerCase(), who = String(name ?? '').trim().slice(0, 80);
+  if (!/^(?=.*[a-z])[a-z0-9._-]{3,32}$/.test(uid)) fail('bad_id');
+  if (!who) fail('empty');
+  if (user(s, uid)) fail('already');
+  s.signups ||= [];
+  if (s.signups.length >= 50) fail('too_many');
+  if (!s.signups.some(v => v.id === uid)) {
+    s.signups.push({ id: uid, name: who, pass: pass || null, at: now });
+    notify(s, s.users.filter(u => u.owner).map(u => u.id), 'n_signup', { name: who }, now);
+  }
+}
+
 // Quiz order differs per student but is stable for each one.
 const shuffled = (s, key, n) => Array.from({ length: n }, (_, i) => i).sort((a, b) => sign(s, `${key}.${a}`).localeCompare(sign(s, `${key}.${b}`)));
 const workFor = (s, u, id) => {
@@ -645,6 +659,15 @@ Object.assign(actions, {
     notify(s, [m.student], accept ? 'n_accepted' : 'n_rejected', {}, now);
     audit(s, u, 'makeup', { course: c.id, student: m.student }, now); return {};
   },
+  decideTa(s, u, { id, accept }, now) {
+    if (!u.owner) fail('forbidden');
+    const v = (s.signups || []).find(x => x.id === id) || fail('not_found');
+    s.signups = s.signups.filter(x => x !== v);
+    if (!accept) return {};
+    if (user(s, v.id)) fail('already');
+    s.users.push({ id: v.id, name: v.name, role: 'ta', faculty: '', ...(v.pass ? { pass: v.pass } : {}) });
+    audit(s, u, 'signup', { ta: v.id }, now); return {};
+  },
   decideJoin(s, u, { join, accept }, now) {
     need(u, 'ta'); const j = (s.joins || []).find(v => v.id === join) || fail('not_found'); const c = staffCourse(s, u, j.course);
     if (!mySections(c, u).includes(j.section)) fail('forbidden');
@@ -726,9 +749,10 @@ Object.assign(queries, {
       .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   },
   pending(s, u) {
-    if (u.role !== 'ta') return { joins: [], makeups: [] };
+    if (u.role !== 'ta') return { joins: [], makeups: [], signups: [] };
     const ok = (cid, sec) => mySections(course(s, cid), u).includes(sec);
     return {
+      signups: u.owner ? (s.signups || []).map(v => ({ id: v.id, name: v.name })) : [],
       joins: (s.joins || []).filter(j => ok(j.course, j.section)).map(j => ({ id: j.id, student: j.student, name: j.name, course: course(s, j.course).name, section: sectionById(course(s, j.course), j.section).name })),
       makeups: (s.makeups || []).filter(m => m.status === 'pending' && teaches(course(s, m.course), u) && (ok(m.course, s.sessions.find(x => x.id === m.session).section) || members(course(s, m.course), u).includes(m.student)))
         .map(m => ({ id: m.id, student: m.student, name: user(s, m.student).name, course: course(s, m.course).name, at: m.at, attended: sectionById(course(s, m.course), s.sessions.find(x => x.id === m.session).section).name })),

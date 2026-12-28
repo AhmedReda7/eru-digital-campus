@@ -1,12 +1,13 @@
 // Single-device preview: starts empty, keeps what you enter in this browser only, no passwords.
 import { boot } from './app.js';
-import { run, emptyState, requestJoin, canSeeFile } from './core.js';
+import { run, emptyState, requestJoin, requestTa, canSeeFile } from './core.js';
+import { seed } from './demo-seed.js';
 
-const KEY = 'eru-one-1';
+const KEY = 'eru-one-2';
 const fresh = () => emptyState('local-' + Math.random().toString(36).slice(2));
 let state, who = null;
 try { state = JSON.parse(localStorage.getItem(KEY)); who = localStorage.getItem(KEY + '-who'); } catch {}
-state ||= fresh();
+state ||= seed();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY + '-who', who || ''); } catch {} };
 
 boot({
@@ -16,6 +17,9 @@ boot({
   places: async () => structuredClone(state.places),
   setup: async ({ name }) => { who = 'owner'; state.users.push({ id: who, name: name.trim().slice(0, 80), role: 'ta', faculty: '', owner: true }); save(); },
   accounts: () => state.users,
+  seed: () => { state = seed(); who = null; save(); },
+  demo: async role => { const u = state.users.find(v => v.id === (role === 'ta' ? 'ta.demo' : '900001')); if (!u) return false; who = u.id; save(); return true; },
+  taSignup: async v => { const draft = structuredClone(state); requestTa(draft, { id: v.user, name: v.name }, Date.now()); state = draft; save(); },
   join: async v => { const draft = structuredClone(state); requestJoin(draft, { code: v.code, id: v.user, name: v.name }, Date.now()); state = draft; save(); },
   upload: async ({ name, data }) => {
     if (data.length > 700000) throw Object.assign(new Error('big_file'), { code: 'big_file' });

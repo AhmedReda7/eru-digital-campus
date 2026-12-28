@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { run, emptyState, requestJoin, sha256, studentToken, sessionCode, CODE_WINDOW } from '../public/core.js';
+import { run, emptyState, requestJoin, requestTa, sha256, studentToken, sessionCode, CODE_WINDOW } from '../public/core.js';
 import { seed } from './fixture.js';
 import { STRINGS } from '../public/i18n.js';
 import { csv } from '../public/util.js';
@@ -160,4 +160,14 @@ test('student and assistant: chat, work, quiz, office hours, make-up, late rule,
   at('ta.one', 'decideJoin', { join: at('ta.one', 'pending').joins[0].id, accept: true });
   assert.equal(s.users.find(u => u.id === '100009').pass, 'p');
   assert.throws(() => requestJoin(s, { code: 'NOPE', id: '1', name: 'n' }, t), { code: 'bad_join' });
+});
+
+test('a new assistant needs the owner; existing accounts are never replaced', () => {
+  const s = emptyState('k'); s.users.push({ id: 'own', name: 'O', role: 'ta', owner: true }, { id: 'ta.x', name: 'X', role: 'ta' });
+  assert.throws(() => requestTa(s, { id: 'own', name: 'n' }, 1), { code: 'already' });
+  assert.throws(() => requestTa(s, { id: '900001', name: 'n' }, 1), { code: 'bad_id' });
+  requestTa(s, { id: 'New.TA', name: 'N', pass: 'p' }, 1);
+  assert.throws(() => run(s, 'ta.x', 'decideTa', { id: 'new.ta', accept: true }, 1), { code: 'forbidden' });
+  run(s, 'own', 'decideTa', { id: 'new.ta', accept: true }, 1);
+  assert.equal(s.users.find(u => u.id === 'new.ta').role, 'ta');
 });
