@@ -46,10 +46,10 @@ export const sessionCode = (s, sid, w) => String(parseInt(sign(s, `c.${sid}.${w}
 const nid = (s, p) => p + (++s.seq);
 const user = (s, id) => s.users.find(u => u.id === id);
 const course = (s, id) => s.courses.find(c => c.id === id) || fail('not_found');
-const teaches = (c, u) => u.role === 'ta' && (u.owner || c.sections.some(x => x.ta === u.id));
+const teaches = (c, u) => u.role === 'ta' ? (!!u.owner || c.sections.some(x => x.ta === u.id)) : u.role === 'prof' && c.prof === u.id;
 const staffCourse = (s, u, cid) => { const c = course(s, cid); if (!teaches(c, u)) fail('forbidden'); return c; };
 // A TA acts only on their own sections; the owner on all of them.
-const mySections = (c, u) => c.sections.filter(x => u.owner || x.ta === u.id).map(x => x.id);
+const mySections = (c, u) => c.sections.filter(x => u.owner || x.ta === u.id || c.prof === u.id).map(x => x.id);
 const sectionOf = (c, sid) => c.sections.find(x => x.students.includes(sid));
 const members = (c, u) => c.sections.filter(x => mySections(c, u).includes(x.id)).flatMap(x => x.students);
 const need = (u, role) => { if (u.role !== role) fail('forbidden'); };
@@ -59,7 +59,7 @@ const text = (v, max = 300) => { const t = String(v ?? '').trim(); if (!t) fail(
 
 const sessionFor = (s, u, id) => {
   const x = s.sessions.find(v => v.id === id) || fail('not_found');
-  const c = staffCourse(s, u, x.course);
+  need(u, 'ta'); const c = staffCourse(s, u, x.course);
   if (!mySections(c, u).includes(x.section)) fail('forbidden');
   return [x, c];
 };
@@ -88,28 +88,50 @@ export function scoreOf(s, a, sid) {
 }
 const level = (c, n) => c.thresholds.filter(t => n >= t).length;
 const assessment = (s, u, id) => { const a = s.assessments.find(v => v.id === id) || fail('not_found'); return [a, staffCourse(s, u, a.course)]; };
+const toScore = (a, raw) => { const v = Number(String(raw ?? '').replace(',', '.')); return String(raw ?? '').trim() === '' || !Number.isFinite(v) || v < 0 || v > a.max ? null : v; };
+const released = (a, now) => a.published || (!!a.publishAt && a.publishAt <= now);
 function putScore(s, u, a, c, sid, raw, now) {
   if (a.type === 'attendance') fail('auto_item');
   if (!user(s, sid)) fail('unknown_id');
   if (!members(c, u).includes(sid)) fail('not_in_section');
-  const v = Number(String(raw).replace(',', '.'));
-  if (String(raw).trim() === '' || !Number.isFinite(v) || v < 0 || v > a.max) fail('bad_score');
+  const v = toScore(a, raw);
+  if (v === null) fail('bad_score');
   const old = a.scores[sid] ?? null;
-  a.scores[sid] = v;
-  if (old !== v) { audit(s, u, 'score', { item: a.id, student: sid, from: old, to: v }, now); if (a.published && old !== null) notify(s, [sid], 'n_changed', { item: a.name }, now); }
+  if (old !== v) {
+    // With a doctor on the course, released grades change only through them.
+    if (c.prof && u.role === 'ta' && released(a, now)) fail('locked');
+    if (a.submitted && u.role === 'ta') a.submitted = false;
+    a.scores[sid] = v;
+    audit(s, u, 'score', { course: c.id, item: a.id, student: sid, from: old, to: v }, now);
+    if (released(a, now) && old !== null) notify(s, [sid], 'n_changed', { item: a.name }, now);
+  }
   return { id: sid, name: user(s, sid).name, score: v, previous: old };
 }
+// What an import would do, row by row, without changing anything.
+function checkRows(s, u, a, c, rows) {
+  if (a.type === 'attendance') fail('auto_item');
+  if (!Array.isArray(rows) || rows.length > 2000) fail('bad_input');
+  const mine = members(c, u), seen = new Set();
+  return rows.map(([rawId, raw]) => {
+    const id = String(rawId ?? '').trim(), v = toScore(a, raw), old = a.scores[id] ?? null;
+    const state = seen.has(id) ? 'duplicate' : !user(s, id) ? 'unknown_id' : !mine.includes(id) ? 'not_in_section'
+      : v === null ? 'bad_score' : old === null ? 'new' : old === v ? 'same' : 'conflict';
+    seen.add(id);
+    return { id, name: user(s, id)?.role === 'student' && mine.includes(id) ? user(s, id).name : '', score: v ?? String(raw ?? ''), previous: mine.includes(id) ? old : null, state };
+  });
+}
+const KINDS_A = ['quiz', 'assignment', 'lab', 'practical', 'participation', 'project', 'midterm', 'final', 'custom', 'attendance'];
 
-export const emptyState = secret => ({ secret, seq: 0, users: [], courses: [], sessions: [], assessments: [], places: [], notes: [], requests: [], warnings: [], audit: [], logins: {}, failures: {} });
+export const emptyState = secret => ({ secret, seq: 0, users: [], courses: [], sessions: [], assessments: [], places: [], notes: [], news: [], tasks: [], requests: [], warnings: [], audit: [], logins: {}, failures: {} });
 const FACULTIES = ['ai', 'eng', 'med', 'dent', 'pharm', 'mgmt'], KINDS = ['building', 'hall', 'food', 'library', 'pharmacy', 'gate'];
 const owner = u => { if (!u.owner) fail('forbidden'); };
 // Returns the assistant account with this username, creating it when a name is given.
-function assistant(s, u, id, name) {
+function assistant(s, u, id, name, role = 'ta') {
   const key = String(id ?? '').trim().toLowerCase();
   if (!/^[a-z][a-z0-9._-]{2,19}$/.test(key)) fail('bad_staff_id');
   const found = user(s, key);
-  if (found) { if (found.role !== 'ta') fail('id_taken'); return found.id; }
-  owner(u); s.users.push({ id: key, name: text(name, 80), role: 'ta', faculty: '' }); return key;
+  if (found) { if (found.role !== role) fail('id_taken'); return found.id; }
+  owner(u); s.users.push({ id: key, name: text(name, 80), role, faculty: '' }); return key;
 }
 // Who may issue an activation code (also a password reset) for whom.
 export function manages(s, staffId, targetId) {
@@ -120,10 +142,15 @@ export function manages(s, staffId, targetId) {
 }
 
 const actions = {
-  createCourse(s, u, { name, faculty }) {
+  setProfessor(s, u, { course: cid, id, name }, now) {
+    owner(u); const c = course(s, cid);
+    c.prof = String(id ?? '').trim() ? assistant(s, u, id, name, 'prof') : '';
+    audit(s, u, 'professor', { course: cid, id: c.prof }, now); return {};
+  },
+  createCourse(s, u, { name, faculty, term }) {
     owner(u); if (!FACULTIES.includes(faculty)) fail('bad_input');
     const title = text(name, 60);
-    const c = { id: nid(s, 'c'), name: title, faculty, thresholds: [3, 6, 9], sections: [] };
+    const c = { id: nid(s, 'c'), name: title, faculty, term: String(term ?? '').trim().slice(0, 40), prof: '', thresholds: [3, 6, 9], sections: [] };
     s.courses.push(c); return { id: c.id };
   },
   addSection(s, u, { course: cid, name, room, day, time, taId, taName }) {
@@ -191,11 +218,13 @@ const actions = {
     for (const x of usable) x.tries[u.id] = (x.tries[u.id] || 0) + 1;
     return { wrong: true };
   },
-  addAssessment(s, u, { course: cid, name, max, type = 'manual', due, link }) {
+  addAssessment(s, u, { course: cid, name, max, type = 'manual', kind, date, due, link }) {
     staffCourse(s, u, cid); const m = Number(max);
-    if (!(m > 0 && m <= 1000) || !['manual', 'attendance'].includes(type)) fail('bad_input');
+    const k = type === 'attendance' ? 'attendance' : kind || 'custom';
+    if (!(m > 0 && m <= 1000) || !['manual', 'attendance'].includes(type) || !KINDS_A.includes(k)) fail('bad_input');
     if (link && !/^https:\/\//.test(link)) fail('bad_link');
-    const a = { id: nid(s, 'a'), course: cid, name: text(name, 60), max: m, type, published: false, scores: {}, due: due || '', link: link || '' };
+    for (const d of [date, due]) if (d && !/^\d{4}-\d\d-\d\d$/.test(d)) fail('bad_input');
+    const a = { id: nid(s, 'a'), course: cid, name: text(name, 60), max: m, type, kind: k, published: false, submitted: false, scores: {}, date: date || '', due: due || '', link: link || '' };
     s.assessments.push(a); return { id: a.id };
   },
   setScore(s, u, { item, student, score }, now) { const [a, c] = assessment(s, u, item); return putScore(s, u, a, c, String(student).trim(), score, now); },
@@ -208,12 +237,29 @@ const actions = {
     }
     return { done, errors };
   },
-  publish(s, u, { item, value }, now) {
+  importScores(s, u, { item, rows, overwrite }, now) {
+    const [a, c] = assessment(s, u, item); let done = 0, skipped = 0;
+    for (const r of checkRows(s, u, a, c, rows)) {
+      if (r.state === 'new' || (r.state === 'conflict' && overwrite === true)) { putScore(s, u, a, c, r.id, r.score, now); done++; } else skipped++;
+    }
+    audit(s, u, 'import_scores', { course: c.id, item: a.id, done, skipped }, now); return { done, skipped };
+  },
+  submitGrades(s, u, { item }, now) {
+    need(u, 'ta'); const [a, c] = assessment(s, u, item); if (!c.prof) fail('no_prof'); if (released(a, now)) fail('already');
+    a.submitted = true; notify(s, [c.prof], 'n_submitted', { item: a.name, course: c.name }, now);
+    audit(s, u, 'submit', { course: c.id, item: a.id }, now); return {};
+  },
+  publish(s, u, { item, value, at }, now) {
     const [a, c] = assessment(s, u, item);
+    if (c.prof && u.role !== 'prof') fail('prof_only');
     if (u.role === 'ta' && Object.keys(a.scores).some(i => !members(c, u).includes(i))) fail('forbidden');
-    const was = a.published; a.published = !!value;
-    if (a.published && !was) notify(s, c.sections.flatMap(x => x.students), 'n_published', { item: a.name, course: c.name }, now);
-    audit(s, u, a.published ? 'publish' : 'unpublish', { item: a.id }, now); return {};
+    const when = value && at ? Number(at) : 0;
+    if (when && !(when > now)) fail('bad_input');
+    const was = released(a, now);
+    a.publishAt = when; a.published = !!value && !when; a.submitted = false;
+    if (a.published && !was) { a.publishedAt = now; notify(s, c.sections.flatMap(x => x.students), 'n_published', { item: a.name, course: c.name }, now); }
+    if (!value) a.publishedAt = 0;
+    audit(s, u, value ? (when ? 'schedule' : 'publish') : 'unpublish', { course: c.id, item: a.id }, now); return {};
   },
   setThresholds(s, u, { course: cid, thresholds }) {
     const c = staffCourse(s, u, cid);
@@ -231,7 +277,7 @@ const actions = {
   },
   object(s, u, { item, message }, now) {
     need(u, 'student'); const a = s.assessments.find(v => v.id === item) || fail('not_found'); const c = course(s, a.course);
-    const sec = sectionOf(c, u.id); if (!sec || !a.published) fail('forbidden');
+    const sec = sectionOf(c, u.id); if (!sec || !released(a, now)) fail('forbidden');
     if (s.requests.some(r => r.kind === 'objection' && r.item === item && r.student === u.id && r.status === 'open')) fail('already');
     s.requests.push({ id: nid(s, 'r'), kind: 'objection', item, course: c.id, student: u.id, message: text(message), status: 'open', at: now, reply: '' });
     notify(s, [sec.ta], 'n_objection', { item: a.name, name: u.name }, now); return {};
@@ -254,7 +300,8 @@ const actions = {
   },
   announce(s, u, { course: cid, message }, now) {
     const c = staffCourse(s, u, cid); const m = text(message);
-    notify(s, members(c, u), 'n_announce', { course: c.name, message: m }, now); return { sent: members(c, u).length };
+    notify(s, members(c, u), 'n_announce', { course: c.name, message: m }, now);
+    (s.news ||= []).push({ course: cid, sections: mySections(c, u), message: m, by: u.name, at: now }); return { sent: members(c, u).length };
   },
   importRoster(s, u, { course: cid, section, csv }, now) {
     const c = staffCourse(s, u, cid); if (!mySections(c, u).includes(section)) fail('forbidden');
@@ -271,27 +318,70 @@ const actions = {
     audit(s, u, 'import', { course: cid, section, added }, now); return { added, errors };
   },
   readNotes(s, u) { s.notes.filter(n => n.to === u.id).forEach(n => n.read = true); return {}; },
-  setPrefs(s, u, { mute }) { user(s, u.id).mute = !!mute; return {}; },
+  setPrefs(s, u, { mute, title, motivation, widgets }) {
+    const me = user(s, u.id);
+    if (mute !== undefined) me.mute = !!mute;
+    if (title !== undefined) { if (!['', 'eng', 'doc'].includes(title)) fail('bad_input'); me.title = title; }
+    if (motivation !== undefined) me.motivation = !!motivation;
+    if (widgets !== undefined) {
+      if (!Array.isArray(widgets) || widgets.length > 20) fail('bad_input');
+      me.widgets = widgets.map(w => ({ id: String(w.id).slice(0, 20), hidden: !!w.hidden }));
+    }
+    return {};
+  },
+  addTask(s, u, { title, date }) {
+    if (date && !/^\d{4}-\d\d-\d\d$/.test(date)) fail('bad_input');
+    s.tasks ||= []; if (s.tasks.filter(t => t.by === u.id).length >= 200) fail('too_many');
+    s.tasks.push({ id: nid(s, 't'), by: u.id, title: text(title, 120), date: date || '', done: false }); return {};
+  },
+  toggleTask(s, u, { task }) { const t = (s.tasks || []).find(v => v.id === task && v.by === u.id) || fail('not_found'); t.done = !t.done; return {}; },
+  removeTask(s, u, { task }) { s.tasks = (s.tasks || []).filter(v => !(v.id === task && v.by === u.id)); return {}; },
 };
 
 const queries = {
   me(s, u, _, now) {
     const unread = s.notes.filter(n => n.to === u.id && !n.read).length;
-    return { id: u.id, name: u.name, role: u.role, faculty: u.faculty, owner: !!u.owner, mute: !!u.mute, unread: u.mute ? 0 : unread };
+    return { id: u.id, name: u.name, role: u.role, faculty: u.faculty, owner: !!u.owner, mute: !!u.mute, title: u.title || '', motivation: u.motivation !== false, widgets: u.widgets || [], now, unread: u.mute ? 0 : unread };
   },
-  home(s, u) {
-    const mine = s.courses.filter(c => u.role === 'student' ? sectionOf(c, u.id) : teaches(c, u));
+  home(s, u, _, now) {
+    const student = u.role === 'student';
+    const mine = s.courses.filter(c => student ? sectionOf(c, u.id) : teaches(c, u));
+    const attention = [], grades = [];
+    for (const c of mine) for (const a of s.assessments.filter(v => v.course === c.id)) {
+      if (student) { const score = released(a, now) ? scoreOf(s, a, u.id) : null; if (score !== null && a.type !== 'attendance') grades.push({ course: c.name, courseId: c.id, name: a.name, score, max: a.max, at: a.publishedAt || a.publishAt || 0 }); continue; }
+      if (released(a, now) || a.type === 'attendance') continue;
+      if (u.role === 'prof') { if (a.submitted) attention.push({ kind: 'approve', course: c.name, courseId: c.id, name: a.name }); continue; }
+      const n = members(c, u).filter(i => a.scores[i] === undefined).length;
+      if (n) attention.push({ kind: 'missing', course: c.name, courseId: c.id, name: a.name, n });
+    }
     return {
       courses: mine.map(c => {
-        const sec = u.role === 'student' ? sectionOf(c, u.id) : null;
-        const n = sec ? absences(s, c.id, u.id) : 0;
-        return { id: c.id, name: c.name, thresholds: c.thresholds, absences: n, level: level(c, n),
+        const sec = student ? sectionOf(c, u.id) : null;
+        const n = sec ? absences(s, c.id, u.id) : 0, att = sec ? attendance(s, c.id, u.id) : null;
+        return { id: c.id, name: c.name, term: c.term || '', prof: c.prof ? user(s, c.prof).name : '', profId: student ? '' : c.prof || '', thresholds: c.thresholds, absences: n, level: level(c, n),
+          pct: att?.total ? Math.round(100 * att.present / att.total) : null,
           sections: c.sections.filter(x => sec ? x === sec : mySections(c, u).includes(x.id))
-            .map(x => ({ id: x.id, name: x.name, room: x.room, day: x.day, time: x.time, count: x.students.length, open: s.sessions.find(v => v.course === c.id && v.section === x.id && v.open)?.id })) };
+            .map(x => ({ id: x.id, name: x.name, room: x.room, day: x.day, time: x.time, ta: user(s, x.ta)?.name || '', count: x.students.length, open: s.sessions.find(v => v.course === c.id && v.section === x.id && v.open)?.id })) };
       }),
-      requests: s.requests.filter(r => u.role === 'student' ? r.student === u.id : r.status === 'open' && mine.some(c => c.id === r.course && members(c, u).includes(r.student))).length,
-      deadlines: s.assessments.filter(a => a.due && mine.some(c => c.id === a.course)).map(a => ({ name: a.name, course: course(s, a.course).name, due: a.due, link: a.link })),
+      requests: s.requests.filter(r => student ? r.student === u.id && r.status === 'open' : r.status === 'open' && mine.some(c => c.id === r.course && members(c, u).includes(r.student))).length,
+      deadlines: s.assessments.filter(a => a.due && mine.some(c => c.id === a.course)).map(a => ({ name: a.name, course: course(s, a.course).name, due: a.due, link: a.link })).sort((a, b) => a.due.localeCompare(b.due)),
+      attention, grades: grades.sort((a, b) => b.at - a.at).slice(0, 5),
+      news: (s.news || []).filter(v => mine.some(c => c.id === v.course && (!student || v.sections.includes(sectionOf(c, u.id).id)))).slice(-4).reverse().map(v => ({ message: v.message, by: v.by, at: v.at, course: course(s, v.course).name })),
+      tasks: (s.tasks || []).filter(t => t.by === u.id).map(({ id, title, date, done }) => ({ id, title, date, done })),
     };
+  },
+  myGrades(s, u, _, now) {
+    need(u, 'student');
+    return s.courses.filter(c => sectionOf(c, u.id)).map(c => ({ id: c.id, name: c.name, term: c.term || '', items: s.assessments.filter(a => a.course === c.id).map(a => {
+      const out = released(a, now);
+      return { id: a.id, name: a.name, max: a.max, kind: a.kind || 'custom', published: out, at: out ? a.publishedAt || a.publishAt || 0 : 0, score: out ? scoreOf(s, a, u.id) : null };
+    }) }));
+  },
+  previewScores(s, u, { item, rows }) { const [a, c] = assessment(s, u, item); return checkRows(s, u, a, c, rows); },
+  history(s, u, { course: cid }) {
+    const c = staffCourse(s, u, cid), mine = members(c, u);
+    return s.audit.filter(e => e.course === cid && e.what !== 'professor' && (!e.student || mine.includes(e.student))).slice(-200).reverse()
+      .map(e => ({ at: e.at, what: e.what, by: user(s, e.by)?.name || e.by, item: s.assessments.find(a => a.id === e.item)?.name || '', student: e.student || '', from: e.from ?? null, to: e.to ?? null }));
   },
   myQr(s, u, _, now) { need(u, 'student'); return { token: studentToken(s, u.id, now), left: Math.ceil((QR_WINDOW - now % QR_WINDOW) / 1000) }; },
   session(s, u, { session }, now) {
@@ -300,11 +390,12 @@ const queries = {
       code: x.open ? sessionCode(s, x.id, Math.floor(now / CODE_WINDOW)) : '', left: Math.ceil((CODE_WINDOW - now % CODE_WINDOW) / 1000),
       students: roster(c, x).map(id => ({ id, name: user(s, id).name, status: x.records[id]?.status || '', how: x.records[id]?.how || '' })) };
   },
-  gradebook(s, u, { course: cid }) {
+  gradebook(s, u, { course: cid }, now) {
     const c = staffCourse(s, u, cid);
     const items = s.assessments.filter(a => a.course === cid);
     return { course: c.name, thresholds: c.thresholds,
-      items: items.map(a => ({ id: a.id, name: a.name, max: a.max, type: a.type, published: a.published })),
+      term: c.term || '', hasProf: !!c.prof,
+      items: items.map(a => ({ id: a.id, name: a.name, max: a.max, type: a.type, kind: a.kind || 'custom', date: a.date || '', published: released(a, now), publishAt: released(a, now) ? 0 : a.publishAt || 0, submitted: !!a.submitted })),
       students: members(c, u).map(id => ({ id, name: user(s, id).name, section: sectionOf(c, id).name, absences: absences(s, cid, id), scores: items.map(a => scoreOf(s, a, id)) })) };
   },
   warnings(s, u, { course: cid }) {
@@ -314,9 +405,9 @@ const queries = {
       return { id, name: user(s, id).name, absences: n, level: lv, approved: s.warnings.some(w => w.course === cid && w.student === id && w.level === lv) };
     }).filter(v => v.level).sort((a, b) => b.absences - a.absences) };
   },
-  myCourse(s, u, { course: cid }) {
+  myCourse(s, u, { course: cid }, now) {
     need(u, 'student'); const c = course(s, cid); if (!sectionOf(c, u.id)) fail('forbidden');
-    const items = s.assessments.filter(a => a.course === cid).map(a => ({ id: a.id, name: a.name, max: a.max, published: a.published, score: a.published ? scoreOf(s, a, u.id) : null }));
+    const items = s.assessments.filter(a => a.course === cid).map(a => ({ id: a.id, name: a.name, max: a.max, published: released(a, now), score: released(a, now) ? scoreOf(s, a, u.id) : null }));
     const n = absences(s, cid, u.id);
     return { course: c.name, thresholds: c.thresholds, absences: n, level: level(c, n), items,
       sessions: s.sessions.filter(x => x.course === cid && !x.open && x.records[u.id]).map(x => ({ id: x.id, at: x.at, status: x.records[u.id].status, asked: s.requests.some(r => r.session === x.id && r.student === u.id) })).reverse() };
@@ -330,7 +421,7 @@ const queries = {
   places(s) { return s.places; },
   people(s, u, { course: cid }) {
     const c = staffCourse(s, u, cid);
-    const who = [...members(c, u), ...(u.owner ? c.sections.map(x => x.ta).filter(i => i && i !== u.id) : [])];
+    const who = [...members(c, u), ...(u.owner ? [...c.sections.map(x => x.ta), c.prof].filter(i => i && i !== u.id) : [])];
     return [...new Set(who)].map(id => ({ id, name: user(s, id).name, role: user(s, id).role, section: sectionOf(c, id)?.name || '', active: !!user(s, id).pass }));
   },
 };

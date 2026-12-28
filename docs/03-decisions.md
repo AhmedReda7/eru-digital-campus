@@ -19,3 +19,5 @@
 | D-16 | 2026-12-27 | الحسابات للمعيدين والطلبة فقط (يحل محل D-10: الدكتور يستلم PDF أو Excel من المعيد) | صاحب المشروع |
 | D-17 | 2026-12-27 | خريطة تفاعلية متاحة لأي شخص دون تسجيل | صاحب المشروع |
 | D-18 | 2026-12-27 | رفع النسخة على المستودع العام ونشر الموقع على Vercel بقاعدة بيانات | صاحب المشروع |
+
+- D-19 (2026-12-28): product renamed ERU ONE; professor role returns (changes D-16); colors white, blue, red (replaces university navy); keep the current stack (see 09-eru-one.md).

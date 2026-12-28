@@ -7,5 +7,5 @@ async function post(path, body = {}) {
 }
 boot({
   status: () => post('status'), places: () => post('places').then(d => d.result), setup: v => post('setup', v), login: v => post('login', v), activate: v => post('activate', v), logout: () => post('logout'),
-  codes: ids => post('codes', { ids }).then(d => d.result), call: (name, args) => post('rpc', { name, args }).then(d => d.result),
+  password: v => post('password', v), codes: ids => post('codes', { ids }).then(d => d.result), call: (name, args) => post('rpc', { name, args }).then(d => d.result),
 });

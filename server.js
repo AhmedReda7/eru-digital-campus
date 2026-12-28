@@ -102,6 +102,15 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
     }
     if (path === 'logout') { delete s.logins[sid ? digest(sid) : '']; return reply(200, { ok: true }, { dirty: true, cookie: 'sid=; Max-Age=0; Path=/' }); }
     if (!user) return reply(401, { error: 'auth' });
+    if (path === 'password') {
+      const u = s.users.find(v => v.id === user), key = `${ip}|${user}`;
+      if (locked(s, key)) return reply(429, { error: 'too_many' });
+      if (!checks(String(body.old ?? ''), u.pass)) { failed(s, key); return reply(400, { error: 'login' }, { dirty: true }); }
+      if (!goodPassword(body.password)) return reply(400, { error: 'weak' });
+      u.pass = scrypt(body.password);
+      for (const [k, v] of Object.entries(s.logins)) if (v.user === user) delete s.logins[k];
+      return signIn(s, user, secure);
+    }
     if (path === 'codes') {
       const ids = Array.isArray(body.ids) ? body.ids.slice(0, 400).map(String) : [];
       if (!ids.length || !ids.every(i => manages(s, user, i))) return reply(403, { error: 'forbidden' });

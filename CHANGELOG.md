@@ -1,5 +1,12 @@
 # سجل التغييرات
 
+## 0.7.0 — ERU ONE, milestone 1
+- New name, blue/white/red design system, sidebar on desktop, bottom bar on phones, motion that respects reduced-motion.
+- Professor role: approves and publishes grades, scheduled publication, change log.
+- Grades center, calendar, personal tasks, arrangeable home page, settings and password change.
+- Excel (.xlsx) and CSV import with row-by-row review, Excel export, printable PDF reports.
+- Session QR that students scan with their phone, one-tap attendance list.
+
 ## 0.1 — 2026-12-27
 - وثائق المرحلة 0.
 

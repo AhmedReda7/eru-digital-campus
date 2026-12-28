@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { run, sha256, studentToken, sessionCode, CODE_WINDOW } from '../public/core.js';
+import { run, emptyState, sha256, studentToken, sessionCode, CODE_WINDOW } from '../public/core.js';
 import { seed } from './fixture.js';
 import { STRINGS } from '../public/i18n.js';
 import { csv } from '../public/util.js';
@@ -72,3 +72,30 @@ test('SIS import validates every row', () => {
   assert.equal(r.added, 1); assert.deepEqual(r.errors.map(e => e.code), ['duplicate', 'other_section', 'bad_id', 'empty']);
 });
 test('CSV neutralises formulas', () => assert.ok(csv([['=1+1', 'a"b']]).includes('"\'=1+1","a""b"')));
+
+test('professor approves grades; import never overwrites silently', () => {
+  const s = emptyState('k'); s.users.push({ id: 'own', name: 'O', role: 'ta', owner: true });
+  const t = Date.now(), c = run(s, 'own', 'createCourse', { name: 'C', faculty: 'ai', term: 'T' }, t).id;
+  const x = run(s, 'own', 'addSection', { course: c, name: 'S', room: 'R', day: 1, time: '09:00', taId: 'sec.ta', taName: 'T' }, t).id;
+  run(s, 'own', 'importRoster', { course: c, section: x, csv: '100001,A\n100002,B' }, t);
+  run(s, 'own', 'setProfessor', { course: c, id: 'dr.one', name: 'D' }, t);
+  const a = run(s, 'sec.ta', 'addAssessment', { course: c, name: 'Q1', max: 10, kind: 'quiz' }, t).id;
+  run(s, 'sec.ta', 'setScore', { item: a, student: '100001', score: 7 }, t);
+  const rows = [['100001', '9'], ['100002', '8'], ['100002', '8'], ['999999', '1'], ['100002', '11']];
+  assert.deepEqual(run(s, 'sec.ta', 'previewScores', { item: a, rows }, t).map(r => r.state), ['conflict', 'new', 'duplicate', 'unknown_id', 'duplicate']);
+  assert.deepEqual(run(s, 'sec.ta', 'importScores', { item: a, rows }, t), { done: 1, skipped: 4 });
+  assert.equal(run(s, '100001', 'myGrades', {}, t)[0].items[0].score, null);
+  assert.throws(() => run(s, 'sec.ta', 'publish', { item: a, value: true }, t), { code: 'prof_only' });
+  run(s, 'sec.ta', 'submitGrades', { item: a }, t);
+  assert.equal(run(s, 'dr.one', 'home', {}, t).attention[0].kind, 'approve');
+  assert.throws(() => run(s, 'dr.one', 'startSession', { course: c, section: x }, t), { code: 'forbidden' });
+  run(s, 'dr.one', 'publish', { item: a, value: true, at: t + 1000 }, t);
+  assert.equal(run(s, '100001', 'myGrades', {}, t)[0].items[0].published, false);
+  assert.equal(run(s, '100001', 'myGrades', {}, t + 2000)[0].items[0].score, 7);
+  assert.throws(() => run(s, 'sec.ta', 'setScore', { item: a, student: '100001', score: 10 }, t + 2000), { code: 'locked' });
+  run(s, 'dr.one', 'setScore', { item: a, student: '100001', score: 10 }, t + 2000);
+  assert.ok(run(s, 'dr.one', 'history', { course: c }, t).some(e => e.from === 7 && e.to === 10));
+  run(s, '100001', 'addTask', { title: 'x' }, t);
+  assert.throws(() => run(s, '100002', 'toggleTask', { task: s.tasks[0].id }, t), { code: 'not_found' });
+  assert.throws(() => run(s, '100001', 'history', { course: c }, t), { code: 'forbidden' });
+});

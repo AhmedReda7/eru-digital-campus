@@ -1,6 +1,6 @@
 {
-  "name": "eru-digital-campus",
-  "version": "0.4.0",
+  "name": "eru-one",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test tests/*.test.js",
-    "preview": "node build-demo.mjs"
+    "preview": "node build-demo.mjs",
+    "vendor": "esbuild vendor-xlsx.js --bundle --minify --format=iife --global-name=XLSXLite --outfile=public/vendor/xlsx.js"
   },
   "dependencies": {
     "jsqr": "^1.4.0",
@@ -22,6 +23,8 @@
     "@fontsource-variable/alexandria": "^6.0.1",
     "@fontsource/ibm-plex-sans": "^6.0.1",
     "@fontsource/ibm-plex-sans-arabic": "^6.0.0",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "read-excel-file": "^9.3.32",
+    "write-excel-file": "^4.1.23"
   }
 }

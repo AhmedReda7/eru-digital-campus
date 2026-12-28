@@ -2,7 +2,7 @@
 import { boot } from './app.js';
 import { run, emptyState } from './core.js';
 
-const KEY = 'eru-preview-2';
+const KEY = 'eru-one-1';
 const fresh = () => emptyState('local-' + Math.random().toString(36).slice(2));
 let state, who = null;
 try { state = JSON.parse(localStorage.getItem(KEY)); who = localStorage.getItem(KEY + '-who'); } catch {}
