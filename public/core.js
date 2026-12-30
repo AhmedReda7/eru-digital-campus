@@ -153,6 +153,28 @@ function checkRows(s, u, a, c, rows) {
 }
 const KINDS_A = ['quiz', 'assignment', 'lab', 'practical', 'participation', 'project', 'midterm', 'final', 'custom', 'attendance'];
 
+/* ---------- email: the sign-in name ---------- */
+export function cleanEmail(v) {
+  const e = String(v ?? '').trim().toLowerCase();
+  if (e.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) fail('bad_email');
+  return e;
+}
+// Taken by an account or by a request still waiting. `except` is the person it may already belong to.
+export function emailTaken(s, email, except) {
+  return s.users.some(v => v.email === email && v.id !== except)
+    || (s.joins || []).some(j => j.email === email && j.student !== except)
+    || (s.signups || []).some(v => v.email === email && v.id !== except);
+}
+// A username made from the email, for accounts that sign up with an email only.
+export function newId(s, email) {
+  let base = email.split('@')[0].replace(/[^a-z0-9._-]/g, '');
+  if (!/^[a-z]/.test(base)) base = 'ta.' + base;
+  base = base.slice(0, 16).padEnd(3, '0');
+  const used = id => s.users.some(v => v.id === id) || (s.signups || []).some(v => v.id === id);
+  let id = base, n = 2; while (used(id)) id = base + n++;
+  return id;
+}
+
 export const emptyState = secret => ({ secret, seq: 0, users: [], courses: [], sessions: [], assessments: [], places: [], notes: [], news: [], tasks: [], requests: [], warnings: [], audit: [], logins: {}, failures: {} });
 const FACULTIES = ['ai', 'eng', 'med', 'dent', 'pharm', 'mgmt'], KINDS = ['building', 'hall', 'food', 'library', 'pharmacy', 'gate'];
 const owner = u => { if (!u.owner) fail('forbidden'); };
@@ -373,7 +395,7 @@ const actions = {
 const queries = {
   me(s, u, _, now) {
     const unread = s.notes.filter(n => n.to === u.id && !n.read).length;
-    return { id: u.id, name: u.name, role: u.role, faculty: u.faculty, owner: !!u.owner, mute: !!u.mute, title: u.title || '', motivation: u.motivation !== false, widgets: u.widgets || [], now, unread: u.mute ? 0 : unread, chats: threadsOf(s, u).reduce((n, th) => n + unreadIn(s, u, th.id), 0), waiting: (() => { const p = queries.pending(s, u); return p.joins.length + p.makeups.length + p.signups.length + s.requests.filter(r => r.status === 'open' && s.courses.some(c => c.id === r.course && teaches(c, u) && members(c, u).includes(r.student))).length; })() };
+    return { id: u.id, name: u.name, email: u.email || '', role: u.role, faculty: u.faculty, owner: !!u.owner, mute: !!u.mute, title: u.title || '', motivation: u.motivation !== false, widgets: u.widgets || [], now, unread: u.mute ? 0 : unread, chats: threadsOf(s, u).reduce((n, th) => n + unreadIn(s, u, th.id), 0), waiting: (() => { const p = queries.pending(s, u); return p.joins.length + p.makeups.length + p.signups.length + s.requests.filter(r => r.status === 'open' && s.courses.some(c => c.id === r.course && teaches(c, u) && members(c, u).includes(r.student))).length; })() };
   },
   home(s, u, _, now) {
     const student = u.role === 'student';
@@ -455,6 +477,8 @@ const queries = {
   },
   notes(s, u) { return s.notes.filter(n => n.to === u.id).slice(-50).reverse(); },
   places(s) { return s.places; },
+  // The accounts the owner can give a section to.
+  assistants(s, u) { owner(u); return s.users.filter(v => v.role === 'ta').map(v => ({ id: v.id, name: v.name })); },
   people(s, u, { course: cid }) {
     const c = staffCourse(s, u, cid);
     const who = [...members(c, u), ...(u.owner ? [...c.sections.map(x => x.ta), c.prof].filter(i => i && i !== u.id) : [])];
@@ -502,30 +526,33 @@ export function findSection(s, code) {
   for (const c of s.courses) for (const sec of c.sections) if (sec.joinOpen !== false && joinCode(s, sec) === key) return { c, sec };
   return null;
 }
-export function requestJoin(s, { code, id, name, pass }, now) {
+export function requestJoin(s, { code, id, name, pass, email }, now) {
   const hit = findSection(s, code) || fail('bad_join');
   const sid = String(id ?? '').trim(), who = String(name ?? '').trim().slice(0, 80);
   if (!/^\d{4,12}$/.test(sid)) fail('bad_id');
   if (!who) fail('empty');
   if (user(s, sid) && user(s, sid).role !== 'student') fail('bad_id');
+  // A new password means a new registration; an account that has one signs in instead.
+  if (pass && user(s, sid)?.pass) fail('has_account');
+  const mail = email === undefined ? '' : cleanEmail(email);
+  if (mail && emailTaken(s, mail, sid)) fail('email_taken');
   s.joins ||= [];
   if (s.joins.filter(j => j.section === hit.sec.id).length >= 200) fail('too_many');
   if (!s.joins.some(j => j.section === hit.sec.id && j.student === sid)) {
-    s.joins.push({ id: nid(s, 'j'), course: hit.c.id, section: hit.sec.id, student: sid, name: who, pass: pass || null, at: now });
+    s.joins.push({ id: nid(s, 'j'), course: hit.c.id, section: hit.sec.id, student: sid, name: who, email: mail, pass: pass || null, at: now });
     notify(s, [hit.sec.ta], 'n_join', { name: who, course: hit.c.name }, now);
   }
 }
 
 // A new assistant waits for the owner; an existing account is never touched.
-export function requestTa(s, { id, name, pass }, now) {
-  const uid = String(id ?? '').trim().toLowerCase(), who = String(name ?? '').trim().slice(0, 80);
-  if (!/^(?=.*[a-z])[a-z0-9._-]{3,32}$/.test(uid)) fail('bad_id');
+export function requestTa(s, { name, email, pass }, now) {
+  const mail = cleanEmail(email), who = String(name ?? '').trim().slice(0, 80);
   if (!who) fail('empty');
-  if (user(s, uid)) fail('already');
+  if (s.users.some(v => v.email === mail) || (s.joins || []).some(j => j.email === mail)) fail('email_taken');
   s.signups ||= [];
   if (s.signups.length >= 50) fail('too_many');
-  if (!s.signups.some(v => v.id === uid)) {
-    s.signups.push({ id: uid, name: who, pass: pass || null, at: now });
+  if (!s.signups.some(v => v.email === mail)) {
+    s.signups.push({ id: newId(s, mail), name: who, email: mail, pass: pass || null, at: now });
     notify(s, s.users.filter(u => u.owner).map(u => u.id), 'n_signup', { name: who }, now);
   }
 }
@@ -665,7 +692,7 @@ Object.assign(actions, {
     s.signups = s.signups.filter(x => x !== v);
     if (!accept) return {};
     if (user(s, v.id)) fail('already');
-    s.users.push({ id: v.id, name: v.name, role: 'ta', faculty: '', ...(v.pass ? { pass: v.pass } : {}) });
+    s.users.push({ id: v.id, name: v.name, role: 'ta', faculty: '', email: v.email, ...(v.pass ? { pass: v.pass } : {}) });
     audit(s, u, 'signup', { ta: v.id }, now); return {};
   },
   decideJoin(s, u, { join, accept }, now) {
@@ -673,12 +700,14 @@ Object.assign(actions, {
     if (!mySections(c, u).includes(j.section)) fail('forbidden');
     s.joins = s.joins.filter(v => v !== j);
     if (!accept) return {};
-    if (sectionOf(c, j.student)) fail('other_section');
+    // A student from an imported list registers into the section they are already in.
+    const has = sectionOf(c, j.student);
+    if (has && has.id !== j.section) fail('other_section');
     let who = user(s, j.student);
     if (!who) { who = { id: j.student, name: j.name, role: 'student', faculty: c.faculty }; s.users.push(who); }
     // Never replace the password of an existing account.
-    if (j.pass && !who.pass) who.pass = j.pass;
-    sectionById(c, j.section).students.push(j.student);
+    if (j.pass && !who.pass) { who.pass = j.pass; if (j.email) who.email = j.email; }
+    if (!has) sectionById(c, j.section).students.push(j.student);
     audit(s, u, 'join', { course: c.id, student: j.student }, now); return {};
   },
   joinSection(s, u, { code }, now) { need(u, 'student'); const hit = findSection(s, code) || fail('bad_join'); if (sectionOf(hit.c, u.id)) fail('already'); requestJoin(s, { code, id: u.id, name: u.name }, now); return {}; },
@@ -752,8 +781,8 @@ Object.assign(queries, {
     if (u.role !== 'ta') return { joins: [], makeups: [], signups: [] };
     const ok = (cid, sec) => mySections(course(s, cid), u).includes(sec);
     return {
-      signups: u.owner ? (s.signups || []).map(v => ({ id: v.id, name: v.name })) : [],
-      joins: (s.joins || []).filter(j => ok(j.course, j.section)).map(j => ({ id: j.id, student: j.student, name: j.name, course: course(s, j.course).name, section: sectionById(course(s, j.course), j.section).name })),
+      signups: u.owner ? (s.signups || []).map(v => ({ id: v.id, name: v.name, email: v.email || '' })) : [],
+      joins: (s.joins || []).filter(j => ok(j.course, j.section)).map(j => ({ id: j.id, student: j.student, name: j.name, listed: user(s, j.student)?.name || '', email: j.email || '', course: course(s, j.course).name, section: sectionById(course(s, j.course), j.section).name })),
       makeups: (s.makeups || []).filter(m => m.status === 'pending' && teaches(course(s, m.course), u) && (ok(m.course, s.sessions.find(x => x.id === m.session).section) || members(course(s, m.course), u).includes(m.student)))
         .map(m => ({ id: m.id, student: m.student, name: user(s, m.student).name, course: course(s, m.course).name, at: m.at, attended: sectionById(course(s, m.course), s.sessions.find(x => x.id === m.session).section).name })),
     };

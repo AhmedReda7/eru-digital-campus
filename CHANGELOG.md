@@ -1,5 +1,12 @@
 # سجل التغييرات
 
+## 0.9.0 — Simpler, sign-in by email
+- The first screen is email and password; creating an account (student or assistant) is one tap away. A short opening animation plays once per visit, and not at all with reduced motion.
+- Shorter pages: one large next step, big buttons, empty sections hidden. Three places only: home, chats, account. Rarely used forms stay folded.
+- Email is the sign-in name. It is not verified and no mail is sent. A forgotten password is reset with a new code.
+- A student from an imported list can register with the section code; the assistant sees the name listed for that ID before approving.
+- Removed from the screen: rearranging the home page.
+
 ## 0.8.0 — Student and assistant
 - Private chat and section chat (polling every 4s), attachments up to 2 MB, read ticks.
 - Assignments turned in on the site, auto-graded quizzes, office-hour booking.

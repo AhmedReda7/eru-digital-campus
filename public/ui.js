@@ -19,6 +19,8 @@ export const stamp = ms => new Date(ms).toLocaleString(locale(), { day: 'numeric
 export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const weekdays = () => t('days').split(',');
 export const go = hash => { if (location.hash === hash) S.render(); else location.hash = hash; };
+// Back to the first screen with exactly one redraw: a second one would wipe what is being typed.
+export const restart = () => go(location.hash.length > 2 ? '#/' : location.hash);
 export const isStaff = () => S.me.role !== 'student';
 
 export function toast(msg, bad) {
@@ -34,6 +36,8 @@ export async function call(name, args) {
 
 export const card = (body, cls = '', id = '') => `<section class="card ${cls}"${id ? ` id="${id}"` : ''}>${body}</section>`;
 export const title = (text, iconName) => `<h2>${iconName ? icon(iconName) : ''}<span>${text}</span></h2>`;
+// A section that stays folded until it is needed.
+export const fold = (key, label, iconName, body, open) => card(`<details data-fold="${key}" ${open || S.open?.has(key) ? 'open' : ''}><summary>${icon(iconName)}${label}</summary>${body}</details>`, 'fold noprint');
 export const empty = (key = 'empty_list', name = 'spark') => `<div class="empty"><span>${icon(name)}</span><p>${h(key)}</p></div>`;
 export const head = (text, sub = '', actions = '') => `<div class="page-head"><div><h1>${text}</h1>${sub ? `<p class="muted">${sub}</p>` : ''}</div>${actions ? `<div class="row noprint">${actions}</div>` : ''}</div>`;
 export const field = (label, html) => `<label>${esc(label)}${html}</label>`;

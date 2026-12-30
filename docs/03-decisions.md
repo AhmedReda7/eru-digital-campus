@@ -20,4 +20,5 @@
 | D-17 | 2026-12-27 | خريطة تفاعلية متاحة لأي شخص دون تسجيل | صاحب المشروع |
 | D-18 | 2026-12-27 | رفع النسخة على المستودع العام ونشر الموقع على Vercel بقاعدة بيانات | صاحب المشروع |
 
+- D-20 (2026-12-30): sign-in is by email and password, and the site is simplified (owner's request). The email is not verified because no mail service is set up.
 - D-19 (2026-12-28): product renamed ERU ONE; professor role returns (changes D-16); colors white, blue, red (replaces university navy); keep the current stack (see 09-eru-one.md).

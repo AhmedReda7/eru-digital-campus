@@ -1,4 +1,4 @@
-import { S, on, t, h, day, stamp, call, ask, toast, card, title, empty, head, ring, statusChip, bdi, esc, icon, qrSvg, input, $ } from '../ui.js';
+import { S, on, t, h, day, stamp, call, go, ask, toast, card, title, empty, head, ring, statusChip, bdi, esc, icon, qrSvg, input, $ } from '../ui.js';
 
 export async function grades() {
   const list = await call('myGrades'); if (!list) return '';
@@ -33,8 +33,14 @@ export async function myqr() {
 
 // Reached by scanning the QR on the assistant's screen.
 export async function checkin(code) {
-  return `${head(h('checkin'))}${S.me.role === 'student' ? card(`<form data-do="checkin">${input('code', `inputmode="numeric" maxlength="6" required value="${esc(code || '')}"`)}<button class="primary">${h('record')}</button></form>`, 'narrow') : card(empty('students_only', 'qr'))}`;
+  return `${head(h('checkin'))}${S.me.role === 'student' ? card(`<form data-do="checkin">${input('code', `inputmode="numeric" maxlength="6" required value="${esc(code || '')}"`)}<button class="primary wide">${h('record')}</button></form><a class="btn" href="#/myqr">${icon('qr')}${h('myqr')}</a>`, 'narrow') : card(empty('students_only', 'qr'))}`;
 }
 
 on.object = async b => { const m = await ask(t('why'), true); if (m && await call('object', { item: b.dataset.item, message: m })) toast(t('sent')); };
 on.excuse = async b => { const m = await ask(t('why'), true); if (m && await call('excuse', { session: b.dataset.session, message: m })) { toast(t('sent')); S.render(); } };
+on.checkin = async f => {
+  const r = await call('selfCheckIn', { code: f.code.value.trim() });
+  if (!r) return;
+  if (r.wrong) return toast(t('wrong_code'), true);
+  S.flash = t(r.pending ? 'makeup_sent' : 'checked', r); go('#/');
+};

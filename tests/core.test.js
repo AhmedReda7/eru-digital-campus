@@ -160,14 +160,27 @@ test('student and assistant: chat, work, quiz, office hours, make-up, late rule,
   at('ta.one', 'decideJoin', { join: at('ta.one', 'pending').joins[0].id, accept: true });
   assert.equal(s.users.find(u => u.id === '100009').pass, 'p');
   assert.throws(() => requestJoin(s, { code: 'NOPE', id: '1', name: 'n' }, t), { code: 'bad_join' });
+  // A student from the imported list registers into their own section with an email.
+  requestJoin(s, { code: join, id: '100002', name: 'Not B', email: ' B@Demo.test ', pass: 'q' }, t);
+  const ask = at('ta.one', 'pending').joins[0];
+  assert.deepEqual([ask.listed, ask.name, ask.email], ['B', 'Not B', 'b@demo.test']);
+  at('ta.one', 'decideJoin', { join: ask.id, accept: true });
+  const b = s.users.find(u => u.id === '100002');
+  assert.deepEqual([b.name, b.pass, b.email], ['B', 'q', 'b@demo.test']);
+  // One email, one account; an account with a password is never registered again.
+  assert.throws(() => requestJoin(s, { code: join, id: '100010', name: 'n', email: 'b@demo.test', pass: 'r' }, t), { code: 'email_taken' });
+  assert.throws(() => requestJoin(s, { code: join, id: '100002', name: 'n', email: 'x@demo.test', pass: 'r' }, t), { code: 'has_account' });
+  assert.throws(() => requestJoin(s, { code: join, id: '100011', name: 'n', email: 'nope', pass: 'r' }, t), { code: 'bad_email' });
 });
 
-test('a new assistant needs the owner; existing accounts are never replaced', () => {
-  const s = emptyState('k'); s.users.push({ id: 'own', name: 'O', role: 'ta', owner: true }, { id: 'ta.x', name: 'X', role: 'ta' });
-  assert.throws(() => requestTa(s, { id: 'own', name: 'n' }, 1), { code: 'already' });
-  assert.throws(() => requestTa(s, { id: '900001', name: 'n' }, 1), { code: 'bad_id' });
-  requestTa(s, { id: 'New.TA', name: 'N', pass: 'p' }, 1);
-  assert.throws(() => run(s, 'ta.x', 'decideTa', { id: 'new.ta', accept: true }, 1), { code: 'forbidden' });
-  run(s, 'own', 'decideTa', { id: 'new.ta', accept: true }, 1);
-  assert.equal(s.users.find(u => u.id === 'new.ta').role, 'ta');
+test('a new assistant needs the owner; one email, one account', () => {
+  const s = emptyState('k'); s.users.push({ id: 'own', name: 'O', role: 'ta', owner: true, email: 'own@demo.test' }, { id: 'ta.x', name: 'X', role: 'ta' });
+  assert.throws(() => requestTa(s, { name: 'n', email: 'not-an-email' }, 1), { code: 'bad_email' });
+  assert.throws(() => requestTa(s, { name: 'n', email: ' OWN@Demo.test ' }, 1), { code: 'email_taken' });
+  requestTa(s, { name: 'N', email: 'New.TA@demo.test', pass: 'p' }, 1);
+  const { id } = s.signups[0];
+  assert.throws(() => run(s, 'ta.x', 'decideTa', { id, accept: true }, 1), { code: 'forbidden' });
+  run(s, 'own', 'decideTa', { id, accept: true }, 1);
+  const u = s.users.find(v => v.id === id);
+  assert.deepEqual([u.role, u.email, u.pass], ['ta', 'new.ta@demo.test', 'p']);
 });

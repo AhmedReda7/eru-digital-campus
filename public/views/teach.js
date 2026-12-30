@@ -1,4 +1,4 @@
-import { S, on, app, t, h, day, stamp, call, go, ask, toast, oops, store, card, title, empty, head, field, input, select, statusChip, bdi, esc, icon, qrSvg, scanner, stopCamera, exportRows, exportButtons, readRows, $, $$ } from '../ui.js';
+import { S, on, app, t, h, day, stamp, call, go, ask, toast, oops, store, card, fold, title, empty, head, field, input, select, statusChip, bdi, esc, icon, qrSvg, scanner, stopCamera, exportRows, exportButtons, readRows, $, $$ } from '../ui.js';
 
 const KINDS = ['quiz', 'assignment', 'lab', 'practical', 'participation', 'project', 'midterm', 'final', 'custom'];
 const errors = list => list.map(x => `${x.id}: ${t('e_' + x.code)}`).join(' · ');
@@ -12,7 +12,7 @@ export async function session(sid) {
     if (d.code && d.code !== shown && $('#codeqr') && !S.api.local) { shown = d.code; $('#codeqr').innerHTML = qrSvg(`${location.origin}${location.pathname}#/checkin/${d.code}`); }
     $('#count').textContent = t('count', { n: marked, total: d.students.length });
     $('#progress').style.setProperty('--p', d.students.length ? 100 * marked / d.students.length : 0);
-    $('#live').innerHTML = d.students.map(s => `<div class="line"><span>${bdi(s.name)}<small>${bdi(s.id)}</small></span>${statusChip(s.status)}${d.open
+    $('#live').innerHTML = d.students.map(s => `<div class="line"><span>${bdi(s.name)}<small>${bdi(s.id)} ${!d.open || s.status === 'excused' ? statusChip(s.status) : ''}</small></span>${d.open
       ? `<span class="seg">${['present', 'late', 'absent'].map(v => `<button data-do="tap" data-id="${esc(s.id)}" data-v="${v}" class="${s.status === v ? 's-' + v : ''}" aria-pressed="${s.status === v}" title="${h(v)}">${h(v + '_short')}</button>`).join('')}</span><select data-mark="${esc(s.id)}" aria-label="${esc(s.name)}"><option value="">⋯</option><option value="excused">${h('excused')}</option>${s.status ? `<option value="undo">${h('undo')}</option>` : ''}</select>` : ''}</div>`).join('');
   };
   const d = await call('session', { session: sid }); if (!d) return '';
@@ -32,11 +32,11 @@ export async function session(sid) {
   on.paper = async f => { const r = await call('markMany', { session: sid, ids: f.ids.value }); if (r) { toast(t('bulk_done', { n: r.done })); $('#bad').textContent = errors(r.errors); if (!r.errors.length) f.reset(); live(); } };
   on.close = async () => { if (!await ask(t('close_confirm'))) return; const r = await call('closeSession', { session: sid }); if (r) { stopCamera(); S.flash = t('closed_done', { n: r.absent }); go('#/'); } };
   return `${head(bdi(d.course), bdi(d.section + ' · ' + d.room))}
-  <div class="board">${S.api.limited ? '' : card(`${title(h('m_scan'), 'qr')}<button class="primary wide" data-do="scan">${h('scan')}</button><div id="video"></div>`)}
-  ${card(`${title(h('code_title'), 'eye')}<div id="codeqr" class="qr small"></div><p class="code" id="code"></p><p class="muted" id="left"></p>`, 'center')}
-  ${card(`${title(h('by_id'), 'check')}<form data-do="byid" class="row">${field('ID', '<input name="student" inputmode="numeric" required autocomplete="off">')}${select('status', ['present', 'late', 'excused'].map(v => [v, t(v)]), t('type'))}<button class="primary">${h('record')}</button></form>
-    <details><summary>${h('paste_ids')}</summary><form data-do="paper"><textarea name="ids" rows="4" required aria-label="ID"></textarea><button>${h('record')}</button><p class="alert" id="bad"></p></form></details>`)}</div>
+  ${card(`${title(h('code_title'), 'eye')}<p class="code" id="code"></p><p class="muted" id="left"></p><div id="codeqr" class="qr small"></div>`, 'center')}
+  ${S.api.limited ? '' : `<button class="primary wide" data-do="scan">${icon('qr')}${h('scan')}</button><div id="video"></div>`}
   ${card(`<h2 id="count"></h2><div class="progress" id="progress"></div><div id="live"></div>`)}
+  ${fold('byid', h('by_id'), 'plus', `<form data-do="byid" class="row">${field('ID', '<input name="student" inputmode="numeric" required autocomplete="off">')}${select('status', ['present', 'late', 'excused'].map(v => [v, t(v)]), t('type'))}<button class="primary">${h('record')}</button></form>`)}
+  ${fold('paper', h('paste_ids'), 'sheet', `<form data-do="paper"><textarea name="ids" rows="4" required aria-label="ID"></textarea><button>${h('record')}</button><p class="alert" id="bad"></p></form>`)}
   <button class="danger wide" data-do="close">${h('close')}</button>`;
 }
 
@@ -112,17 +112,22 @@ export async function gradebook(cid) {
     return `<div class="dist"><div class="bars" dir="ltr">${bands.map((n, b) => `<i style="--h:${top ? n / top : 0}" title="${b * 20}–${(b + 1) * 20}%: ${n}"><b>${n}</b></i>`).join('')}</div><small>${h('stats', { avg, min: Math.min(...vals), max: Math.max(...vals), n: vals.length })}</small></div>`;
   };
   const items = d.items.map((i, k) => `<div class="block"><div class="line"><span><bdi>${esc(i.name)} /${i.max}</bdi><small>${h('k_' + i.kind)}${i.type === 'manual' ? ' · ' + h('missing', { n: d.students.filter(s => s.scores[k] === null).length }) : ''}${i.publishAt ? ' · ' + esc(stamp(i.publishAt)) : ''}</small></span><span class="chip st-${state(i)}">${h(state(i))}</span></div>
-    ${dist(i)}<div class="row">${controls(i)}<a class="btn" href="#/report/${cid}/${i.id}">${icon('print')}${h('report')}</a></div></div>`).join('');
+    <div class="row">${controls(i)}</div>
+    <details class="inline" data-fold="stats-${i.id}" ${S.open.has('stats-' + i.id) ? 'open' : ''}><summary>${h('stats_report')}</summary>${dist(i)}<div class="row"><a class="btn" href="#/report/${cid}/${i.id}">${icon('print')}${h('report')}</a></div></details></div>`).join('');
 
-  return `${head(h('gradebook'), bdi([d.course, d.term].filter(Boolean).join(' · ')), `<a class="btn" href="#/report/${cid}/all">${icon('print')}${h('report')}</a><a class="btn" href="#/history/${cid}">${h('change_log')}</a>`)}
-  <div class="board">${manual.length ? card(`${title(h('enter'), 'check')}<form data-do="enter" class="row">${itemSelect()}${field('ID', '<input name="student" inputmode="numeric" autocomplete="off">')}${input('score', 'inputmode="decimal" autocomplete="off"')}<button class="primary">${h('save')}</button></form>
+  const enterTools = `<form data-do="enter" class="row">${itemSelect()}${field('ID', '<input name="student" inputmode="numeric" autocomplete="off">')}${input('score', 'inputmode="decimal" autocomplete="off"')}<button class="primary">${h('save')}</button></form>
     ${S.api.limited ? '' : `<button data-do="scanscore">${icon('qr')}${h('scan_score')}</button><div id="video"></div>`}
-    <details><summary>${h('paste_scores')}</summary><form data-do="paste">${itemSelect()}<textarea name="lines" rows="5" dir="ltr" required aria-label="ID, score"></textarea><button>${h('preview_rows')}</button></form></details>`, 'noprint') : ''}
-  ${manual.length ? card(`${title(h('import_excel'), 'sheet')}<div id="import">${itemSelect()}<input type="file" id="file" accept=".xlsx,.csv,.txt" aria-label="Excel / CSV"></div><div id="columns"></div><p class="muted">${h('import_hint')}</p>`, 'noprint') : ''}</div>
+    <details><summary>${h('paste_scores')}</summary><form data-do="paste">${itemSelect()}<textarea name="lines" rows="5" dir="ltr" required aria-label="ID, score"></textarea><button>${h('preview_rows')}</button></form></details>`;
+  const newItem = `<form data-do="newitem"><div class="row">${select('kind', [...KINDS, 'attendance'].map(k => [k, t('k_' + k)]), t('type'))}${input('item_name', 'required maxlength="60"')}${input('max', 'type="number" min="1" max="1000" step="0.5" required')}</div><div class="row">${input('date', 'type="date"', t('item_date'))}${input('due', 'type="date"')}</div>${input('link', 'type="url" dir="ltr"')}<button class="primary">${h('add')}</button></form>`;
+  return `${head(h('gradebook'), bdi([d.course, d.term].filter(Boolean).join(' · ')))}
+  ${d.items.length ? card(`${title(h('items'), 'chart')}${items}`) : ''}
+  ${d.items.length ? card(`<div class="row noprint"><input id="q" placeholder="${h('search')}" aria-label="${h('search')}">${exportButtons()}</div><p class="muted noprint">${h('table_hint')}</p><div class="scroll"><table id="book"><thead><tr><th>ID</th><th>${h('name')}</th><th>${h('section')}</th>${d.items.map(i => `<th><bdi>${esc(i.name)} /${i.max}</bdi></th>`).join('')}<th>${h('total')}</th></tr></thead>
+    <tbody>${d.students.map(s => `<tr><td>${esc(s.id)}</td><td>${bdi(s.name)}</td><td>${bdi(s.section)}</td>${s.scores.map((v, k) => d.items[k].type === 'manual' && !(d.hasProf && !prof && d.items[k].published) ? `<td><input data-score="${esc(s.id)}" data-item="${d.items[k].id}" value="${v ?? ''}" inputmode="decimal" aria-label="${esc(s.name + ' ' + d.items[k].name)}"></td>` : `<td>${v ?? '—'}</td>`).join('')}<td><b>${total(s)}</b></td></tr>`).join('')}</tbody></table></div>`) : ''}
+  ${manual.length ? fold('enter', h('enter'), 'check', enterTools) : ''}
+  ${manual.length ? fold('import', h('import_excel'), 'sheet', `<div id="import">${itemSelect()}<input type="file" id="file" accept=".xlsx,.csv,.txt" aria-label="Excel / CSV"></div><div id="columns"></div><p class="muted">${h('import_hint')}</p>`) : ''}
   ${manual.length ? '<div id="preview" class="card preview"></div>' : ''}
-  ${card(`${title(h('items'), 'chart')}${items || empty('no_items', 'chart')}<details ${d.items.length ? '' : 'open'}><summary>${icon('plus')}${h('new_item')}</summary><form data-do="newitem"><div class="row">${select('kind', [...KINDS, 'attendance'].map(k => [k, t('k_' + k)]), t('type'))}${input('item_name', 'required maxlength="60"')}${input('max', 'type="number" min="1" max="1000" step="0.5" required')}</div><div class="row">${input('date', 'type="date"', t('item_date'))}${input('due', 'type="date"')}</div>${input('link', 'type="url" dir="ltr"')}<button class="primary">${h('add')}</button></form></details>`)}
-  ${card(`<div class="row noprint"><input id="q" placeholder="${h('search')}" aria-label="${h('search')}">${exportButtons()}</div><p class="muted noprint">${h('table_hint')}</p><div class="scroll"><table id="book"><thead><tr><th>ID</th><th>${h('name')}</th><th>${h('section')}</th>${d.items.map(i => `<th><bdi>${esc(i.name)} /${i.max}</bdi></th>`).join('')}<th>${h('total')}</th></tr></thead>
-    <tbody>${d.students.map(s => `<tr><td>${esc(s.id)}</td><td>${bdi(s.name)}</td><td>${bdi(s.section)}</td>${s.scores.map((v, k) => d.items[k].type === 'manual' && !(d.hasProf && !prof && d.items[k].published) ? `<td><input data-score="${esc(s.id)}" data-item="${d.items[k].id}" value="${v ?? ''}" inputmode="decimal" aria-label="${esc(s.name + ' ' + d.items[k].name)}"></td>` : `<td>${v ?? '—'}</td>`).join('')}<td><b>${total(s)}</b></td></tr>`).join('')}</tbody></table></div>`)}`;
+  ${fold('newitem', h('new_item'), 'plus', newItem, !d.items.length)}
+  <div class="row noprint"><a class="btn" href="#/report/${cid}/all">${icon('print')}${h('report')}</a><a class="btn" href="#/history/${cid}">${h('change_log')}</a></div>`;
 }
 
 export async function history(cid) {
@@ -134,11 +139,10 @@ export async function warnings(cid) {
   const d = await call('warnings', { course: cid }); if (!d) return '';
   on.approve = async b => { if (await call('approveWarning', { course: cid, student: b.dataset.student })) S.render(); };
   on.limits = async f => { if (await call('setThresholds', { course: cid, thresholds: f.thresholds.value })) S.render(); };
-  const groups = d.thresholds.map((n, i) => i + 1).map(lv => {
-    const list = d.students.filter(s => s.level === lv);
-    return card(`<h2>${h('warning_n', { n: lv })} (${list.length})</h2>${list.map(s => `<div class="line"><span>${bdi(s.name)}<small>${bdi(s.id)} · ${h('absences', { n: s.absences })}</small></span>${s.approved ? `<span class="chip s-present">${h('approved')}</span>` : `<button data-do="approve" data-student="${esc(s.id)}">${h('approve')}</button>`}</div>`).join('') || empty()}<a class="btn" href="#/report/${cid}/w${lv}">${icon('print')}${h('report')}</a>`);
-  }).join('');
-  return `${head(h('warnings'), bdi(d.course), `<a class="btn" href="#/report/${cid}/att">${icon('print')}${h('attendance_report')}</a>`)}${card(`<form data-do="limits" class="row">${input('thresholds', `value="${d.thresholds.join(', ')}" dir="ltr"`)}<button>${h('save')}</button></form>`)}<div class="board">${groups}</div>`;
+  // Only levels somebody has reached are shown; the limits themselves stay folded.
+  const groups = d.thresholds.map((n, i) => ({ lv: i + 1, list: d.students.filter(s => s.level === i + 1) })).filter(x => x.list.length).map(({ lv, list }) =>
+    card(`<h2>${h('warning_n', { n: lv })} (${list.length})</h2>${list.map(s => `<div class="line"><span>${bdi(s.name)}<small>${bdi(s.id)} · ${h('absences', { n: s.absences })}</small></span>${s.approved ? `<span class="chip s-present">${h('approved')}</span>` : `<button data-do="approve" data-student="${esc(s.id)}">${h('approve')}</button>`}</div>`).join('')}<a class="btn" href="#/report/${cid}/w${lv}">${icon('print')}${h('report')}</a>`)).join('');
+  return `${head(h('warnings'), bdi(d.course), `<a class="btn" href="#/report/${cid}/att">${icon('print')}${h('attendance_report')}</a>`)}<div class="board">${groups || card(empty('no_warnings', 'check'))}</div>${fold('limits', h('thresholds'), 'spark', `<form data-do="limits" class="row">${input('thresholds', `value="${d.thresholds.join(', ')}" dir="ltr" aria-label="${h('thresholds')}"`, '')}<button>${h('save')}</button></form>`)}`;
 }
 
 export async function manage(cid) {
@@ -156,19 +160,25 @@ export async function manage(cid) {
   on.code = b => showCodes([b.dataset.id]);
   on.drop = async b => { const who = people.find(x => x.id === b.dataset.id); if (await ask(t('remove_confirm', who)) && await call('removeStudent', { course: cid, student: who.id })) S.render(); };
   on.announce = async f => { if (await call('announce', { course: cid, message: f.message.value })) { toast(t('sent')); f.reset(); } };
-  on.newsection = async f => { if (await call('addSection', { course: cid, name: f.section_name.value, room: f.room.value, day: f.day.value, time: f.time.value, taId: f.ta_id.value, taName: f.ta_name.value })) S.render(); };
+  on.newsection = async f => { if (await call('addSection', { course: cid, name: f.section_name.value, room: f.room.value, day: f.day.value, time: f.time.value, taId: f.ta_id.value === S.me.id ? '' : f.ta_id.value })) S.render(); };
   on.joinopen = async b => { await call('sectionCode', { course: cid, section: b.dataset.id, open: b.checked }); };
   on.renew = async b => { if (await ask(t('renew_confirm')) && await call('sectionCode', { course: cid, section: b.dataset.id, renew: true })) S.render(); };
   on.laterule = async f => { if (await call('setLateRule', { course: cid, late: f.late.value })) toast(t('saved_ok')); };
   const codes = S.me.role === 'ta' ? await Promise.all(c.sections.map(async x => ({ id: x.id, name: x.name, ...(await call('sectionCode', { course: cid, section: x.id })) }))) : [];
   on.import = async f => { const r = await call('importRoster', { course: cid, section: f.section.value, csv: f.csv.value }); if (!r) return; if (r.errors.length) { toast(t('bulk_done', { n: r.added })); $('#bad').textContent = errors(r.errors); } else { S.flash = t('bulk_done', { n: r.added }); S.render(); } };
   on.after = () => { const file = $('#roster'); if (file) file.onchange = async () => { if (!file.files[0]) return; try { $('textarea[name=csv]').value = (await readRows(file.files[0])).map(r => r.filter(Boolean).join(',')).join('\n'); } catch { toast(t('e_bad_file'), true); } }; };
-  return `${head(bdi(c.name), bdi(c.term))}<div class="board">
-  ${S.me.role === 'ta' && c.sections.length ? card(`${title(h('join_codes'), 'qr')}<p class="muted">${h('join_codes_hint')}</p>${codes.map(x => `<div class="line"><span>${bdi(x.name)}<small class="mono">${esc(x.code)}</small></span><label class="check"><input type="checkbox" data-do="joinopen" data-id="${x.id}" ${x.open ? 'checked' : ''}> <span>${h('open_s')}</span></label><button data-do="renew" data-id="${x.id}">${h('renew')}</button></div>`).join('')}`) : ''}
-  ${S.me.role === 'ta' ? card(`${title(h('late_rule'), 'gear')}<form data-do="laterule" class="row">${select('late', [[0, t('late_present')], ...[1, 2, 3, 4, 5].map(n => [n, t('late_n', { n })])], t('late_rule'), c.late)}<button class="primary">${h('save')}</button></form>`) : ''}
-  ${S.me.owner ? card(`<details ${c.sections.length ? '' : 'open'}><summary>${icon('plus')}${h('new_section')}</summary><form data-do="newsection">${input('section_name', 'required maxlength="40"')}${input('room', 'required maxlength="40"')}<div class="row">${select('day', t('days').split(',').map((n, i) => [i, n]))}${input('time', 'type="time" required')}</div><div class="row">${input('ta_id', 'dir="ltr" autocomplete="off"')}${input('ta_name', 'autocomplete="off"')}</div><button class="primary">${h('create')}</button></form></details>`) : ''}
-  ${c.sections.length ? card(`${title(h('import'), 'sheet')}<form data-do="import">${select('section', c.sections.map(x => [x.id, x.name]))}<input type="file" id="roster" accept=".xlsx,.csv,.txt" aria-label="Excel / CSV"><textarea name="csv" rows="5" dir="ltr" placeholder="id,name" required aria-label="CSV"></textarea><button class="primary">${h('add')}</button><p class="alert" id="bad"></p></form>`) : card(empty('need_section', 'people'))}
-  ${c.sections.length ? card(`${title(h('announce'), 'bell')}<form data-do="announce">${field(t('message'), '<textarea name="message" rows="3" maxlength="300" required></textarea>')}<button class="primary">${h('send')}</button></form>`) : ''}</div>
-  ${card(`${title(h('people'), 'people')}${people.map(x => `<div class="line"><span>${bdi(x.name)}<small>${bdi(x.id)} · ${h(x.role)}${x.section ? ' · ' + bdi(x.section) : ''}</small></span>${x.role === 'student' ? `<a class="icon btn" href="#/report/${cid}/s-${esc(x.id)}" aria-label="${h('report')}">${icon('print')}</a>` : ''}${S.api.local ? '' : `<span class="chip ${x.active ? 's-present' : 's-late'}">${h(x.active ? 'active' : 'inactive')}</span><button data-do="code" data-id="${esc(x.id)}">${h('one_code')}</button>`}${x.role === 'student' ? `<button class="danger" data-do="drop" data-id="${esc(x.id)}">${h('remove')}</button>` : ''}</div>`).join('') || empty('empty_list', 'people')}${S.api.local || !people.length ? '' : `<button class="primary noprint" data-do="codes">${h('make_codes')}</button>`}`)}
-  <div id="codes"></div>`;
+  const tas = S.me.owner ? await call('assistants') || [] : [];
+  const joinCard = S.me.role === 'ta' && c.sections.length ? card(`${title(h('join_codes'), 'qr')}<p class="muted">${h('join_codes_hint')}</p>${codes.map(x => `<div class="line"><span>${bdi(x.name)}<small class="mono">${esc(x.code)}</small></span><label class="check"><input type="checkbox" data-do="joinopen" data-id="${x.id}" ${x.open ? 'checked' : ''}> <span>${h('open_s')}</span></label><button data-do="renew" data-id="${x.id}">${h('renew')}</button></div>`).join('')}`) : '';
+  const person = x => `<div class="line"><span>${bdi(x.name)}<small>${bdi(x.id)}${x.role === 'student' ? '' : ' · ' + h(x.role)}${x.section ? ' · ' + bdi(x.section) : ''}${!S.api.local && !x.active ? ' · ' + h('inactive') : ''}</small></span>${S.api.local ? '' : `<button data-do="code" data-id="${esc(x.id)}">${h('one_code')}</button>`}${x.role === 'student' ? `<a class="icon btn" href="#/report/${cid}/s-${esc(x.id)}" aria-label="${h('report')}">${icon('print')}</a><button class="icon" data-do="drop" data-id="${esc(x.id)}" aria-label="${h('remove')}">${icon('trash')}</button>` : ''}</div>`;
+  const newSection = `<form data-do="newsection">${input('section_name', 'required maxlength="40"')}${input('room', 'required maxlength="40"')}<div class="row">${select('day', t('days').split(',').map((n, i) => [i, n]))}${input('time', 'type="time" required')}</div>${select('ta_id', [[S.me.id, `${S.me.name} (${t('you')})`], ...tas.filter(x => x.id !== S.me.id).map(x => [x.id, x.name])], t('ta'))}<button class="primary">${h('create')}</button></form>`;
+  const roster = `<form data-do="import">${select('section', c.sections.map(x => [x.id, x.name]))}<input type="file" id="roster" accept=".xlsx,.csv,.txt" aria-label="Excel / CSV"><textarea name="csv" rows="5" dir="ltr" placeholder="id,name" required aria-label="CSV"></textarea><button class="primary">${h('add')}</button><p class="alert" id="bad"></p></form>`;
+  return `${head(bdi(c.name), bdi(c.term))}
+  ${joinCard}
+  ${c.sections.length ? '' : card(empty('need_section', 'people'))}
+  ${card(`${title(h('students'), 'people')}${people.map(person).join('') || empty('empty_list', 'people')}${S.api.local || !people.length ? '' : `<button class="primary noprint" data-do="codes">${h('make_codes')}</button>`}`)}
+  <div id="codes"></div>
+  ${c.sections.length ? fold('import', h('import'), 'sheet', roster) : ''}
+  ${c.sections.length ? fold('announce', h('announce'), 'bell', `<form data-do="announce">${field(t('message'), '<textarea name="message" rows="3" maxlength="300" required></textarea>')}<button class="primary">${h('send')}</button></form>`) : ''}
+  ${S.me.owner ? fold('section', h('new_section'), 'plus', newSection, !c.sections.length) : ''}
+  ${S.me.role === 'ta' ? fold('late', h('late_rule'), 'gear', `<form data-do="laterule" class="row">${select('late', [[0, t('late_present')], ...[1, 2, 3, 4, 5].map(n => [n, t('late_n', { n })])], t('late_rule'), c.late)}<button class="primary">${h('save')}</button></form>`) : ''}`;
 }

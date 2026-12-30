@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, isAction, manages, emptyState, requestJoin, requestTa, findSection, canSeeFile, AppError } from './public/core.js';
+import { run, isAction, manages, emptyState, requestJoin, requestTa, findSection, canSeeFile, cleanEmail, emailTaken, newId, AppError } from './public/core.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -91,7 +91,7 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
       s.failures[key] = { n: recent + 1, at: f && recent ? f.at : now() };
       if (!findSection(s, body.code)) return reply(400, { error: 'bad_join' }, { dirty: true });
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
-      try { requestJoin(s, { code: body.code, id: body.user, name: body.name, pass: scrypt(body.password) }, now()); }
+      try { requestJoin(s, { code: body.code, id: body.user, name: body.name, email: String(body.email ?? ''), pass: scrypt(body.password) }, now()); }
       catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
       return reply(200, { ok: true }, { dirty: true });
     }
@@ -100,7 +100,7 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
       if (recent >= 10) return reply(429, { error: 'too_many' });
       s.failures[key] = { n: recent + 1, at: f && recent ? f.at : now() };
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
-      try { requestTa(s, { id: body.user, name: body.name, pass: scrypt(body.password) }, now()); }
+      try { requestTa(s, { name: body.name, email: body.email, pass: scrypt(body.password) }, now()); }
       catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
       return reply(200, { ok: true }, { dirty: true });
     }
@@ -109,26 +109,34 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
       if (s.users.length) return reply(403, { error: 'forbidden' });
       if (locked(s, key)) return reply(429, { error: 'too_many' });
       if (!setupKey || digest(String(body.key ?? '')) !== digest(setupKey)) { failed(s, key); return reply(401, { error: 'bad_key' }, { dirty: true }); }
-      const id = String(body.user ?? '').trim().toLowerCase(), name = String(body.name ?? '').trim();
-      if (!/^[a-z][a-z0-9._-]{2,19}$/.test(id)) return reply(400, { error: 'bad_staff_id' });
-      if (!name || !goodPassword(body.password)) return reply(400, { error: 'weak' });
-      s.users.push({ id, name: name.slice(0, 80), role: 'ta', faculty: '', owner: true, pass: scrypt(body.password) });
+      const email = cleanEmail(body.email), name = String(body.name ?? '').trim();
+      if (!name) return reply(400, { error: 'empty' });
+      if (!goodPassword(body.password)) return reply(400, { error: 'weak' });
+      const id = newId(s, email);
+      s.users.push({ id, name: name.slice(0, 80), role: 'ta', faculty: '', email, owner: true, pass: scrypt(body.password) });
       return signIn(s, id, secure);
     }
     if (path === 'login' || path === 'activate') {
-      const id = String(body.user ?? '').trim().toLowerCase(), key = `${ip}|${id}`, all = `*|${id}`;
+      const who = String((path === 'login' ? body.email : body.user) ?? '').trim().toLowerCase(), key = `${ip}|${who}`, all = `*|${who}`;
       if (locked(s, key) || s.failures[all]?.n >= 30 && now() - s.failures[all].at < LOCK) return reply(429, { error: 'too_many' });
-      const u = s.users.find(v => v.id === id);
-      const ok = path === 'login' ? checks(String(body.password ?? ''), u?.pass)
+      const password = String(body.password ?? '');
+      const u = s.users.find(v => path === 'login' ? !!who && v.email === who : v.id === who);
+      const ok = path === 'login' ? checks(password, u?.pass)
         : !!u?.code && u.code.until > now() && u.code.hash === digest(String(body.code ?? '').trim().toUpperCase());
-      if (!ok) { failed(s, key); failed(s, all); return reply(401, { error: path === 'login' ? 'login' : 'bad_code' }, { dirty: true }); }
+      if (!ok) {
+        // Someone still waiting for approval gets told so, but only with their own password.
+        if (path === 'login' && !u && [...(s.joins || []), ...(s.signups || [])].some(v => v.email === who && checks(password, v.pass))) return reply(403, { error: 'pending' });
+        failed(s, key); failed(s, all); return reply(401, { error: path === 'login' ? 'login' : 'bad_code' }, { dirty: true });
+      }
       if (path === 'activate') {
-        if (!goodPassword(body.password)) return reply(400, { error: 'weak' });
-        u.pass = scrypt(body.password); delete u.code;
-        for (const [k, v] of Object.entries(s.logins)) if (v.user === id) delete s.logins[k];
+        const email = cleanEmail(body.email);
+        if (emailTaken(s, email, u.id)) return reply(400, { error: 'email_taken' });
+        if (!goodPassword(password)) return reply(400, { error: 'weak' });
+        u.email = email; u.pass = scrypt(password); delete u.code;
+        for (const [k, v] of Object.entries(s.logins)) if (v.user === u.id) delete s.logins[k];
       }
       delete s.failures[key]; delete s.failures[all];
-      return signIn(s, id, secure);
+      return signIn(s, u.id, secure);
     }
     if (path === 'logout') { delete s.logins[sid ? digest(sid) : '']; return reply(200, { ok: true }, { dirty: true, cookie: 'sid=; Max-Age=0; Path=/' }); }
     if (!user) return reply(401, { error: 'auth' });
