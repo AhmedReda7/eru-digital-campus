@@ -1,4 +1,4 @@
-// The opening: a student shows her code, the assistant scans it, and the code's own squares
+// The opening: a student shows his code, the assistant scans it, and the code's own squares
 // fly off to write the university's name where the sign-in page keeps it.
 // Once per visit; a tap skips it; not shown when the phone asks for less motion.
 import { STAGE, SCENE_END, FLOOR, CODE, clamp, span, lerp, inOut, curve, drawScene, drawFloor, codeAt, card } from './scene.js';
@@ -9,7 +9,7 @@ const CODE_INK = [16, 19, 31];
 
 export function intro() {
   let seen = false;
-  try { seen = !!sessionStorage.getItem('eru-intro-3'); sessionStorage.setItem('eru-intro-3', '1'); } catch {}
+  try { seen = !!sessionStorage.getItem('eru-intro-4'); sessionStorage.setItem('eru-intro-4', '1'); } catch {}
   if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
   const root = document.documentElement;

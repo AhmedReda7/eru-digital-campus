@@ -86,20 +86,27 @@ function face(g, { look, blink, joy }) {
   } else line(g, `M${dx - 9} 25 Q${dx} 32.5 ${dx + 9} 25`, INK, 3);
 }
 
-// ---------- the student: a rose headscarf, a mustard jumper, a backpack strap ----------
-const STUDENT = { skin: '#efb991', sleeve: '#f29c2b' };
+// ---------- the student: curly hair, a mustard hoodie, a backpack on both shoulders ----------
+const STUDENT = { skin: '#eab08a', sleeve: '#f29c2b' };
+// Curls along the top and sides of the head, as [x, y, radius].
+const CURLS = [[-36, -17, 9], [37, -18, 9], [-34, -32, 12], [35, -33, 12], [-23, -45, 14], [24, -45, 14], [-7, -52, 15], [10, -52, 15], [-18, -33, 10], [-2, -37, 11], [15, -35, 10], [28, -28, 8]];
 function student(g, mood) {
-  shape(g, 'M-80 240 C-80 152 -68 100 -34 84 C-14 76 14 76 34 84 C68 100 80 152 80 240 Z', shade(g, -60, 80, 70, 220, '#ffd873', '#ffa42e'));
-  shape(g, 'M40 90 C66 106 80 152 80 240 L54 240 C56 176 52 122 40 90 Z', 'rgba(120,50,0,.12)');
-  line(g, 'M50 100 C62 134 62 176 58 240', '#6d46e8', 12);
-  line(g, 'M50 100 C62 134 62 176 58 240', 'rgba(255,255,255,.25)', 3);
-  shape(g, 'M0 -64 C37 -64 59 -36 59 0 C59 26 55 46 64 66 C71 82 73 94 66 101 C46 110 24 113 0 115 C-28 113 -52 108 -69 97 C-71 84 -65 72 -61 58 C-56 40 -59 24 -59 0 C-59 -36 -37 -64 0 -64 Z', shade(g, -55, -55, 55, 110, '#ff80ab', '#d42f6c'));
-  oval(g, 0, 4, 37, 43, STUDENT.skin);
+  shape(g, 'M-44 96 C-58 62 -34 46 0 46 C34 46 58 62 44 96 Z', '#e88a1a');          // the hood, behind the neck
+  shape(g, 'M-80 240 C-80 148 -68 94 -34 76 C-14 68 14 68 34 76 C68 94 80 148 80 240 Z', shade(g, -60, 70, 70, 220, '#ffd36a', '#ff9f2b'));
+  shape(g, 'M40 82 C66 100 80 150 80 240 L54 240 C56 172 52 116 40 82 Z', 'rgba(120,50,0,.12)');
+  for (const d of ['M-50 92 C-62 130 -62 176 -58 240', 'M50 92 C62 130 62 176 58 240']) { line(g, d, '#6d46e8', 12); line(g, d, 'rgba(255,255,255,.25)', 3); }
+  rounded(g, -13, 30, 26, 46, 11, '#d2956f');
+  shape(g, 'M-21 72 C-14 91 14 91 21 72 C12 66 -12 66 -21 72 Z', '#f7f8fc');       // a white shirt at the neck
+  line(g, 'M-24 72 C-17 95 17 95 24 72', '#e88a1a', 5.5);
+  line(g, 'M-10 90 C-13 106 -11 118 -13 132', '#fff', 3); line(g, 'M10 90 C13 106 11 118 13 132', '#fff', 3);
+  rounded(g, -15.5, 129, 5, 10, 2.5, '#fff'); rounded(g, 10.5, 129, 5, 10, 2.5, '#fff');
+  line(g, 'M-34 196 L-22 168 H22 L34 196', 'rgba(130,60,0,.28)', 3);
+  oval(g, -38, 7, 8, 10.5, STUDENT.skin); oval(g, 38, 7, 8, 10.5, STUDENT.skin);
+  oval(g, 0, 3, 38, 44, STUDENT.skin);
   face(g, mood);
-  shape(g, 'M-37.5 0 C-40 -52 40 -52 37.5 0 C32 -26 17 -36 0 -36 C-17 -36 -32 -26 -37.5 0 Z', '#ab2257');
-  line(g, 'M-50 34 C-45 72 -18 93 28 95', 'rgba(105,0,45,.3)', 3.2);
-  line(g, 'M47 40 C49 62 43 78 31 89', 'rgba(105,0,45,.22)', 3);
-  line(g, 'M-42 -36 C-31 -52 -12 -58 8 -56', 'rgba(255,255,255,.38)', 5);
+  shape(g, 'M-40 -2 C-48 -42 -24 -60 0 -60 C24 -60 48 -42 40 -2 C37 -20 30 -28 18 -28 C6 -23 -8 -31 -21 -27 C-31 -23 -37 -14 -40 -2 Z', '#241815');
+  for (const [x, y, r] of CURLS) oval(g, x, y, r, r, '#241815');
+  for (const [x, y, r] of CURLS.slice(2, 8)) { g.beginPath(); g.arc(x, y, r * .55, 3.6, 5.2); g.strokeStyle = 'rgba(255,255,255,.17)'; g.lineWidth = 2.6; g.lineCap = 'round'; g.stroke(); }
 }
 
 // ---------- the assistant: glasses, a navy jacket and the staff card on its lanyard ----------
@@ -138,7 +145,7 @@ export function code(g, x, y, size, color) {
   g.fillStyle = color;
   for (const [cx, cy] of CODE.cells) g.fillRect(x + cx * m, y + cy * m, m + .25, m + .25);
 }
-// Her phone, screen towards us. `screen: false` leaves only the white card, for when the code flies off it.
+// The student's phone, screen towards us. `screen: false` leaves only the white card, for when the code flies off it.
 export function card(g, x, y, scale, { screen = true } = {}) {
   g.save(); g.translate(x, y); g.scale(scale, scale);
   rounded(g, -30, -50, 60, 100, 12, '#141826');
@@ -147,7 +154,7 @@ export function card(g, x, y, scale, { screen = true } = {}) {
   if (screen) { code(g, -23, -23, 46, '#10131f'); rounded(g, -13, 33, 26, 4, 2, '#c9cedd'); }
   g.restore();
 }
-// His phone, seen from the back.
+// The assistant's phone, seen from the back.
 function scanner(g, x, y, turn) {
   g.save(); g.translate(x, y); g.rotate(turn);
   rounded(g, -23, -41, 46, 82, 11, shade(g, -23, -41, 23, 41, '#5a6178', '#171b29'));
@@ -158,7 +165,7 @@ function scanner(g, x, y, turn) {
 // Three fingers curl over one edge of a phone and the thumb rests on the other.
 const fingers = (g, edge, y, width, side, skin) => { for (let i = 0; i < 3; i++) rounded(g, edge - (side > 0 ? 9 : 6), y + i * 9.4, 15, 8.6, 4.3, skin); rounded(g, edge - side * width - (side > 0 ? 3 : 7), y - 2, 10, 24, 5, skin); };
 
-// Where her code is at a moment: in her hand at first, then large in the middle.
+// Where the student's code is at a moment: in hand at first, then large in the middle.
 export function codeAt(t) {
   const p = inOut(span(t, 2.9, SCENE_END));
   const show = back(span(t, .85, 1.35));
@@ -172,7 +179,7 @@ export function drawFloor(g, x, y, w, h, theme) {
   part(0, 1 / 3, theme.fill); part(1 / 3, 2 / 3, theme.blue); part(2 / 3, 1, theme.red);
 }
 
-// The whole story, from two people popping up to her code filling the middle.
+// The whole story, from two people popping up to the student's code filling the middle.
 export function drawScene(g, t, theme) {
   const leave = inOut(span(t, 2.9, SCENE_END));
   const show = back(span(t, .85, 1.35)), aim = back(span(t, 1.05, 1.55));
@@ -191,13 +198,13 @@ export function drawScene(g, t, theme) {
   g.save(); g.translate(tx, ty); g.rotate(.035 * meet + .05 * Math.sin(Math.PI * span(t, 2.35, 2.8)));
   tutor(g, { look: meet, blink: blink(.95) + blink(2.85), joy });
   g.restore();
-  const hisHand = mix([150, 486], [146, 346], aim), hisElbow = mix([188, 470], [186, 398], aim);
-  const hisPhone = [hisHand[0] + 1, hisHand[1] - 46 + sunk], turn = lerp(-.5, .14, aim);
+  const tutorHand = mix([150, 486], [146, 346], aim), tutorElbow = mix([188, 470], [186, 398], aim);
+  const tutorPhone = [tutorHand[0] + 1, tutorHand[1] - 46 + sunk], turn = lerp(-.5, .14, aim);
   if (aim > 0) {
-    sleeve(g, [tx + 58, ty + 98], [hisElbow[0], hisElbow[1] + sunk], [hisHand[0] - 3, hisHand[1] + 9 + sunk], 36, 21, shade(g, 140, 320, 190, 400, '#2c48ab', TUTOR.sleeve));
-    oval(g, hisHand[0] - 1, hisHand[1] + sunk, 15, 14, TUTOR.skin);
-    scanner(g, hisPhone[0], hisPhone[1], turn);
-    g.save(); g.translate(hisPhone[0], hisPhone[1]); g.rotate(turn); fingers(g, -23, 8, 46, -1, TUTOR.skin); g.restore();
+    sleeve(g, [tx + 58, ty + 98], [tutorElbow[0], tutorElbow[1] + sunk], [tutorHand[0] - 3, tutorHand[1] + 9 + sunk], 36, 21, shade(g, 140, 320, 190, 400, '#2c48ab', TUTOR.sleeve));
+    oval(g, tutorHand[0] - 1, tutorHand[1] + sunk, 15, 14, TUTOR.skin);
+    scanner(g, tutorPhone[0], tutorPhone[1], turn);
+    g.save(); g.translate(tutorPhone[0], tutorPhone[1]); g.rotate(turn); fingers(g, -23, 8, 46, -1, TUTOR.skin); g.restore();
   }
 
   // the student
@@ -206,11 +213,11 @@ export function drawScene(g, t, theme) {
   student(g, { look: -meet, blink: blink(.8) + blink(1.95), joy });
   g.restore();
   const phone = codeAt(t);
-  const herHand = mix([268, 486], [252, 350], show), herElbow = mix([216, 470], [208, 404], show);
+  const studentHand = mix([268, 486], [252, 350], show), studentElbow = mix([216, 470], [208, 404], show);
   const handY = -hop * .5 + sunk;
   if (show > 0) {
-    sleeve(g, [sx - 54, sy + 100], [herElbow[0], herElbow[1] + handY], [herHand[0] - 2, herHand[1] + 8 + handY], 35, 20, shade(g, 200, 320, 260, 410, '#ffbc49', STUDENT.sleeve));
-    oval(g, herHand[0] - 3, herHand[1] - 2 + handY, 15, 13.5, STUDENT.skin);
+    sleeve(g, [sx - 54, sy + 100], [studentElbow[0], studentElbow[1] + handY], [studentHand[0] - 2, studentHand[1] + 8 + handY], 35, 20, shade(g, 200, 320, 260, 410, '#ffbc49', STUDENT.sleeve));
+    oval(g, studentHand[0] - 3, studentHand[1] - 2 + handY, 15, 13.5, STUDENT.skin);
     if (!leave) {
       card(g, phone.x, phone.y - hop * .5, phone.scale);
       fingers(g, phone.x + 30 * phone.scale, phone.y + 18 - hop * .5, 60 * phone.scale, 1, STUDENT.skin);
@@ -224,7 +231,7 @@ export function drawScene(g, t, theme) {
   const beam = span(t, 1.5, 1.65) * (1 - span(t, 2.2, 2.32));
   const box = phone.box, lift = hop * .5;
   fade(g, beam, () => {
-    const lens = [hisPhone[0] + 10, hisPhone[1] - 24];
+    const lens = [tutorPhone[0] + 10, tutorPhone[1] - 24];
     const light = g.createLinearGradient(lens[0], 0, box.x + box.size, 0);
     light.addColorStop(0, 'rgba(70,160,255,.75)'); light.addColorStop(1, 'rgba(70,200,255,.12)');
     g.beginPath(); g.moveTo(...lens); g.lineTo(box.x + box.size + 5, box.y - 9); g.lineTo(box.x + box.size + 5, box.y + box.size + 9); g.closePath(); g.fillStyle = light; g.fill();
@@ -235,7 +242,7 @@ export function drawScene(g, t, theme) {
     line(g, `M${l} ${top + 13}V${top}H${l + 13} M${r - 13} ${top}H${r}V${top + 13} M${r} ${bottom - 13}V${bottom}H${r - 13} M${l + 13} ${bottom}H${l}V${bottom - 13}`, '#21d46e', 4);
   });
 
-  // accepted: a tick between them, a ring, confetti, and her bonus
+  // accepted: a tick between them, a ring, confetti, and the student's bonus
   const ok = span(t, 2.22, 2.6), after = 1 - span(t, 2.9, 3.15);
   if (ok > 0) fade(g, after, () => {
     const cx = 195, cy = 188, spread = out(span(t, 2.25, 2.95));
