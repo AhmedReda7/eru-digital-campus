@@ -4,31 +4,27 @@ import { existsSync, readFileSync } from 'node:fs';
 import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, isAction, manages, emptyState, requestJoin, requestTa, findSection, canSeeFile, cleanEmail, emailTaken, newId, AppError } from './public/core.js';
+import webpush from 'web-push';
+import { run, isAction, emptyState, signUp, cleanEmail, digits, sheetData, dueReminders, AppError } from './public/core.js';
+import { translate, reminder } from './public/i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 export const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
-  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; frame-ancestors 'none'" };
-const DAY = 864e5, LOCK = 15 * 60_000, MAX_FILE = 2 * 1024 * 1024;
+  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'" };
+const LOCK = 15 * 60_000, SESSION = 14 * 864e5;
 const digest = v => createHash('sha256').update(v).digest('hex');
 const scrypt = (pw, salt = randomBytes(16).toString('hex')) => ({ salt, hash: scryptSync(pw, salt, 32).toString('hex') });
 const checks = (pw, p) => !!p && timingSafeEqual(Buffer.from(scrypt(pw, p.salt).hash, 'hex'), Buffer.from(p.hash, 'hex'));
-const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const newCode = () => Array.from({ length: 8 }, () => ABC[randomInt(ABC.length)]).join('');
+const same = (a, b) => digest(String(a ?? '')) === digest(String(b ?? ''));
 
 /* ---------- storage: tx(fn) runs fn on a copy and keeps it only if fn asks to ---------- */
 export function fileStore(file) {
   let state = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : emptyState(randomBytes(32).toString('hex'));
   let queue = Promise.resolve();
-  const memory = new Map(), dir = file && join(dirname(file), 'uploads');
-  const blobs = {
-    async put(id, data) { if (!dir) return void memory.set(id, data); await mkdir(dir, { recursive: true }); await writeFile(join(dir, id), data); },
-    async get(id) { return dir ? readFile(join(dir, id), 'utf8') : memory.get(id); },
-  };
   return { tx(fn) {
     const job = queue.then(async () => {
-      const draft = structuredClone(state), out = await fn(draft, blobs);
+      const draft = structuredClone(state), out = await fn(draft);
       if (out.dirty) {
         state = draft;
         if (file) { await mkdir(dirname(file), { recursive: true }); await writeFile(file + '.tmp', JSON.stringify(state)); await rename(file + '.tmp', file); }
@@ -47,18 +43,13 @@ export function pgStore(connect) {
       ready ||= (async () => {
         await db.query('create table if not exists app_state (id int primary key, doc jsonb not null)');
         await db.query('alter table app_state enable row level security');
-        await db.query('create table if not exists app_files (id text primary key, data text not null)');
-        await db.query('alter table app_files enable row level security');
         await db.query('insert into app_state values (1, $1) on conflict do nothing', [JSON.stringify(emptyState(randomBytes(32).toString('hex')))]);
       })().catch(e => { ready = null; throw e; });
       await ready;
       await db.query('begin');
       try {
         const state = (await db.query('select doc from app_state where id = 1 for update')).rows[0].doc;
-        const out = await fn(state, {
-          put: (id, data) => db.query('insert into app_files values ($1, $2)', [id, data]),
-          get: async id => (await db.query('select data from app_files where id = $1', [id])).rows[0]?.data,
-        });
+        const out = await fn(state);
         if (out.dirty) await db.query('update app_state set doc = $1 where id = 1', [JSON.stringify(state)]);
         await db.query('commit'); return out;
       } catch (e) { await db.query('rollback'); throw e; }
@@ -66,114 +57,174 @@ export function pgStore(connect) {
   } };
 }
 
+/* ---------- outside services ---------- */
+// The Apps Script in google/eru-one-bridge.gs: it writes the course sheets and sends the reset mails.
+export function googleBridge(url, key, send = fetch) {
+  return { key, async call(payload) {
+    const r = await send(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, key }), signal: AbortSignal.timeout(25_000) });
+    const data = await r.json();
+    if (data.error) throw new Error(data.error);
+    return data;
+  } };
+}
+const sendPush = (vapid, site) => (sub, payload) => webpush.sendNotification(sub, payload, { vapidDetails: { subject: site, publicKey: vapid.publicKey, privateKey: vapid.privateKey }, TTL: 900, timeout: 8000 });
+// The server posts to whatever address a subscription names, so only the browsers' own push services are accepted.
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/];
+export function pushTarget(sub) {
+  let url;
+  try { url = new URL(String(sub?.endpoint)); } catch { return null; }
+  if (url.protocol !== 'https:' || url.port || String(sub.endpoint).length > 700 || !PUSH_HOSTS.some(r => r.test(url.hostname))) return null;
+  const { p256dh, auth } = sub.keys || {};
+  if (![p256dh, auth].every(v => typeof v === 'string' && /^[A-Za-z0-9_+/=-]{10,200}$/.test(v))) return null;
+  return { endpoint: url.href, keys: { p256dh, auth } };
+}
+
 /* ---------- API ---------- */
-export function createHandler({ store, setupKey, now = () => Date.now() }) {
+// openTa: whether assistant accounts may be created when no TA_CODE is set. Only for a machine you run yourself.
+export function createHandler({ store, bridge = null, taCode = '', openTa = true, now = () => Date.now(), push = sendPush, site = 'https://eru-campus.vercel.app' }) {
   const reply = (status, body, extra = {}) => ({ status, body, ...extra });
-  const locked = (s, key) => s.failures[key]?.n >= 5 && now() - s.failures[key].at < LOCK;
-  const failed = (s, key) => { const f = s.failures[key]; s.failures[key] = { n: (f && now() - f.at < LOCK ? f.n : 0) + 1, at: now() }; };
+  // Attempts counted over 15 minutes.
+  const hits = (s, key) => { const f = s.failures[key]; return f && now() - f.at < LOCK ? f.n : 0; };
+  const hit = (s, key) => { const n = hits(s, key); s.failures[key] = { n: n + 1, at: n ? s.failures[key].at : now() }; };
+  const goodPassword = pw => typeof pw === 'string' && pw.length >= 8 && pw.length <= 100;
+  const words = lang => (key, vars) => translate(lang, key, vars);
+
   function signIn(s, user, secure) {
     const token = randomBytes(24).toString('hex');
     for (const [k, v] of Object.entries(s.logins)) if (v.until < now()) delete s.logins[k];
-    s.logins[digest(token)] = { user, until: now() + 8 * 3600_000 };
-    return reply(200, { ok: true }, { dirty: true, cookie: `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${secure ? '; Secure' : ''}` });
+    for (const [k, v] of Object.entries(s.failures)) if (now() - v.at > LOCK) delete s.failures[k];
+    for (const [k, v] of Object.entries(s.resets)) if (v.until < now()) delete s.resets[k];
+    if (s.audit.length > 500) s.audit = s.audit.slice(-500);
+    s.logins[digest(token)] = { user, until: now() + SESSION };
+    return reply(200, { ok: true }, { dirty: true, cookie: `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION / 1000}${secure ? '; Secure' : ''}` });
   }
-  const goodPassword = pw => typeof pw === 'string' && pw.length >= 8 && pw.length <= 100;
+  async function writeSheet(data) {
+    const r = await bridge.call({ action: 'sync', ...data });
+    await store.tx(s => {
+      const c = s.courses.find(x => x.id === data.course);
+      if (!c) return {};
+      c.sheet = { url: r.url, failed: r.failed || [], at: now() };
+      c.syncedRev = Math.max(c.syncedRev, data.rev);
+      return { dirty: true };
+    });
+    return r;
+  }
 
-  async function route(s, blobs, path, body, sid, ip, secure) {
-    const me = s.logins[sid ? digest(sid) : ''];
-    const user = me && me.until >= now() ? me.user : null;
-    if (path === 'status') return reply(200, { setup: s.users.length === 0 });
-    if (path === 'places') return reply(200, { result: s.places }); // The campus map is public.
-    if (path === 'join') {
-      const key = `${ip}|join`, f = s.failures[key], recent = f && now() - f.at < LOCK ? f.n : 0;
-      // Counts every attempt, so codes cannot be guessed and lists cannot be flooded.
-      if (recent >= 60) return reply(429, { error: 'too_many' });
-      s.failures[key] = { n: recent + 1, at: f && recent ? f.at : now() };
-      if (!findSection(s, body.code)) return reply(400, { error: 'bad_join' }, { dirty: true });
+  // Sends the reminders that are due and brings any sheet that fell behind up to date.
+  function tick(s) {
+    const vapid = s.vapid, jobs = [];
+    for (const r of vapid ? dueReminders(s, now()) : []) {
+      const u = s.users.find(x => x.id === r.user), note = JSON.stringify(reminder(u.lang, r));
+      for (const sub of u.push) jobs.push({ sub, note });
+    }
+    const behind = bridge ? s.courses.filter(c => c.rev !== c.syncedRev && c.students.length).slice(0, 5).map(c => sheetData(s, c, words(c.lang))) : [];
+    return reply(200, { ok: true }, { dirty: true, after: async () => {
+      const send = jobs.length ? push(vapid, site) : null;
+      const results = await Promise.allSettled(jobs.map(j => send(j.sub, j.note)));
+      const gone = new Set(jobs.filter((j, i) => [404, 410].includes(results[i].reason?.statusCode)).map(j => j.sub.endpoint));
+      if (gone.size) await store.tx(st => { for (const u of st.users) u.push = (u.push || []).filter(x => !gone.has(x.endpoint)); return { dirty: true }; });
+      let synced = 0;
+      for (const data of behind) try { await writeSheet(data); synced++; } catch (e) { console.error('sheet', e.message); }
+      return reply(200, { ok: true, sent: results.filter(r => r.status === 'fulfilled').length, synced });
+    } });
+  }
+
+  function route(s, path, body, sid, ip, secure) {
+    const login = s.logins[sid ? digest(sid) : ''];
+    const me = login && login.until >= now() ? s.users.find(u => u.id === login.user) : null;
+    if (path === 'status') return reply(200, { mail: !!bridge, taCode: !!taCode, taClosed: !taCode && !openTa });
+    if (path === 'tick') return bridge && same(body.key, bridge.key) ? tick(s) : reply(403, { error: 'forbidden' });
+    if (path === 'signup') {
+      const key = `${ip}|signup`;
+      // A whole class may sign up from one campus address, so the limit is generous.
+      if (hits(s, key) >= 200) return reply(429, { error: 'too_many' });
+      hit(s, key);
+      if (body.role === 'ta' && !taCode && !openTa) return reply(400, { error: 'ta_closed' }, { dirty: true });
+      if (body.role === 'ta' && taCode && !same(body.taCode, taCode)) return reply(400, { error: 'bad_ta_code' }, { dirty: true });
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
-      try { requestJoin(s, { code: body.code, id: body.user, name: body.name, email: String(body.email ?? ''), pass: scrypt(body.password) }, now()); }
+      try { return signIn(s, signUp(s, { role: body.role, name: body.name, email: body.email, studentId: body.studentId, lang: body.lang, pass: scrypt(body.password) }), secure); }
       catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
-      return reply(200, { ok: true }, { dirty: true });
     }
-    if (path === 'ta-signup') {
-      const key = `${ip}|signup`, f = s.failures[key], recent = f && now() - f.at < LOCK ? f.n : 0;
-      if (recent >= 10) return reply(429, { error: 'too_many' });
-      s.failures[key] = { n: recent + 1, at: f && recent ? f.at : now() };
-      if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
-      try { requestTa(s, { name: body.name, email: body.email, pass: scrypt(body.password) }, now()); }
-      catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
-      return reply(200, { ok: true }, { dirty: true });
-    }
-    if (path === 'setup') {
-      const key = `${ip}|setup`;
-      if (s.users.length) return reply(403, { error: 'forbidden' });
-      if (locked(s, key)) return reply(429, { error: 'too_many' });
-      if (!setupKey || digest(String(body.key ?? '')) !== digest(setupKey)) { failed(s, key); return reply(401, { error: 'bad_key' }, { dirty: true }); }
-      const email = cleanEmail(body.email), name = String(body.name ?? '').trim();
-      if (!name) return reply(400, { error: 'empty' });
-      if (!goodPassword(body.password)) return reply(400, { error: 'weak' });
-      const id = newId(s, email);
-      s.users.push({ id, name: name.slice(0, 80), role: 'ta', faculty: '', email, owner: true, pass: scrypt(body.password) });
-      return signIn(s, id, secure);
-    }
-    if (path === 'login' || path === 'activate') {
-      const who = String((path === 'login' ? body.email : body.user) ?? '').trim().toLowerCase(), key = `${ip}|${who}`, all = `*|${who}`;
-      if (locked(s, key) || s.failures[all]?.n >= 30 && now() - s.failures[all].at < LOCK) return reply(429, { error: 'too_many' });
-      const password = String(body.password ?? '');
-      const u = s.users.find(v => path === 'login' ? !!who && v.email === who : v.id === who);
-      const ok = path === 'login' ? checks(password, u?.pass)
-        : !!u?.code && u.code.until > now() && u.code.hash === digest(String(body.code ?? '').trim().toUpperCase());
-      if (!ok) {
-        // Someone still waiting for approval gets told so, but only with their own password.
-        if (path === 'login' && !u && [...(s.joins || []), ...(s.signups || [])].some(v => v.email === who && checks(password, v.pass))) return reply(403, { error: 'pending' });
-        failed(s, key); failed(s, all); return reply(401, { error: path === 'login' ? 'login' : 'bad_code' }, { dirty: true });
-      }
-      if (path === 'activate') {
-        const email = cleanEmail(body.email);
-        if (emailTaken(s, email, u.id)) return reply(400, { error: 'email_taken' });
-        if (!goodPassword(password)) return reply(400, { error: 'weak' });
-        u.email = email; u.pass = scrypt(password); delete u.code;
-        for (const [k, v] of Object.entries(s.logins)) if (v.user === u.id) delete s.logins[k];
-      }
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (path === 'login') {
+      const key = `${ip}|${email}`, all = `*|${email}`;
+      if (hits(s, key) >= 5 || hits(s, all) >= 30) return reply(429, { error: 'too_many' });
+      const u = email && s.users.find(v => v.email === email);
+      if (!u || !checks(String(body.password ?? ''), u.pass)) { hit(s, key); hit(s, all); return reply(401, { error: 'login' }, { dirty: true }); }
       delete s.failures[key]; delete s.failures[all];
       return signIn(s, u.id, secure);
     }
-    if (path === 'logout') { delete s.logins[sid ? digest(sid) : '']; return reply(200, { ok: true }, { dirty: true, cookie: 'sid=; Max-Age=0; Path=/' }); }
-    if (!user) return reply(401, { error: 'auth' });
-    if (path === 'password') {
-      const u = s.users.find(v => v.id === user), key = `${ip}|${user}`;
-      if (locked(s, key)) return reply(429, { error: 'too_many' });
-      if (!checks(String(body.old ?? ''), u.pass)) { failed(s, key); return reply(400, { error: 'login' }, { dirty: true }); }
+    if (path === 'forgot') {
+      if (!bridge) return reply(400, { error: 'no_mail' });
+      cleanEmail(email);
+      if (hits(s, `${ip}|forgot`) >= 30) return reply(429, { error: 'too_many' });
+      hit(s, `${ip}|forgot`);
+      const u = s.users.find(v => v.email === email), key = `*|forgot|${email}`;
+      // The answer is the same whether or not the address has an account.
+      if (!u || hits(s, key) >= 3) return reply(200, { ok: true }, { dirty: true });
+      hit(s, key);
+      const code = String(randomInt(1_000_000)).padStart(6, '0');
+      s.resets[email] = { hash: digest(code), until: now() + LOCK, tries: 0 };
+      return reply(200, { ok: true }, { dirty: true, after: async () => {
+        try { await bridge.call({ action: 'mail', to: email, subject: translate(u.lang, 'mail_subject'), text: translate(u.lang, 'mail_text', { code }) }); }
+        catch (e) { console.error('mail', e.message); }
+        return {};
+      } });
+    }
+    if (path === 'reset') {
+      const key = `${ip}|reset`, r = s.resets[email];
+      if (hits(s, key) >= 40) return reply(429, { error: 'too_many' });
+      if (!r || r.until < now() || r.tries >= 5 || !same(digest(digits(body.code).trim()), r.hash)) {
+        hit(s, key); if (r) r.tries++;
+        return reply(401, { error: 'bad_code' }, { dirty: true });
+      }
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' });
+      const u = s.users.find(v => v.email === email);
+      if (!u) return reply(401, { error: 'bad_code' });
       u.pass = scrypt(body.password);
-      for (const [k, v] of Object.entries(s.logins)) if (v.user === user) delete s.logins[k];
-      return signIn(s, user, secure);
+      delete s.resets[email]; delete s.failures[`${ip}|${email}`]; delete s.failures[`*|${email}`];
+      for (const [k, v] of Object.entries(s.logins)) if (v.user === u.id) delete s.logins[k];
+      return signIn(s, u.id, secure);
     }
-    if (path === 'upload') {
-      const data = String(body.data ?? ''), name = String(body.name ?? '').replace(/[\\/\u0000-\u001f<>:"|?*]/g, '_').slice(-80);
-      const size = Math.floor(data.length * 3 / 4);
-      if (!name || !/^[A-Za-z0-9+/]+=*$/.test(data) || size > MAX_FILE) return reply(400, { error: 'big_file' });
-      s.files ||= {};
-      if (Object.values(s.files).filter(f => f.by === user && f.at > now() - DAY).length >= 30) return reply(429, { error: 'too_many' });
-      const id = randomBytes(12).toString('hex');
-      await blobs.put(id, data); s.files[id] = { name, size, by: user, at: now() };
-      return reply(200, { result: { id, name, size } }, { dirty: true });
+    if (path === 'logout') {
+      if (me && body.endpoint) me.push = me.push.filter(x => x.endpoint !== body.endpoint); // this phone stops ringing for them
+      delete s.logins[sid ? digest(sid) : ''];
+      return reply(200, { ok: true }, { dirty: true, cookie: 'sid=; Max-Age=0; Path=/' });
     }
-    if (path === 'file') {
-      const id = String(body.id ?? '');
-      if (!canSeeFile(s, user, id)) return reply(403, { error: 'forbidden' });
-      return reply(200, { result: { name: s.files[id].name, data: await blobs.get(id) } });
-    }
-    if (path === 'codes') {
-      const ids = Array.isArray(body.ids) ? body.ids.slice(0, 400).map(String) : [];
-      if (!ids.length || !ids.every(i => manages(s, user, i))) return reply(403, { error: 'forbidden' });
-      const result = ids.map(id => { const u = s.users.find(v => v.id === id), code = newCode(); u.code = { hash: digest(code), until: now() + 14 * DAY }; return { id, name: u.name, code }; });
-      s.audit.push({ at: now(), by: user, what: 'codes', count: ids.length });
-      return reply(200, { result }, { dirty: true });
-    }
+    if (!me) return reply(401, { error: 'auth' });
     if (path === 'rpc') {
-      const result = run(s, user, String(body.name), body.args || {}, now());
-      return reply(200, { result }, { dirty: isAction(body.name) });
+      const name = String(body.name), key = `${me.id}|join`;
+      if (name === 'joinCourse' && hits(s, key) >= 8) return reply(429, { error: 'too_many' });
+      try { return reply(200, { result: run(s, me.id, name, body.args, now()) }, { dirty: isAction(name) }); }
+      catch (e) {
+        if (name === 'joinCourse' && e.code === 'bad_code') { hit(s, key); return reply(400, { error: 'bad_code' }, { dirty: true }); }
+        throw e;
+      }
+    }
+    if (path === 'push-key') {
+      const made = !s.vapid;
+      s.vapid ||= webpush.generateVAPIDKeys();
+      return reply(200, { result: s.vapid.publicKey }, { dirty: made });
+    }
+    if (path === 'push') {
+      const target = pushTarget(body.sub);
+      if (!target) return reply(400, { error: 'bad_input' });
+      // A phone belongs to whoever is signed in on it now.
+      for (const u of s.users) u.push = (u.push || []).filter(x => x.endpoint !== target.endpoint);
+      me.push = [target, ...me.push].slice(0, 5);
+      me.notify = true;
+      return reply(200, { ok: true }, { dirty: true });
+    }
+    if (path === 'sync') {
+      const c = s.courses.find(x => x.id === body.course);
+      if (!c || me.role !== 'ta' || !c.tas.includes(me.id)) return reply(403, { error: 'forbidden' });
+      if (!bridge) return reply(200, { result: { off: true } });
+      if (!c.students.length || c.rev === c.syncedRev) return reply(200, { result: c.sheet || {} });
+      const data = sheetData(s, c, words(c.lang));
+      return reply(200, {}, { after: async () => {
+        try { const r = await writeSheet(data); return reply(200, { result: { url: r.url, failed: r.failed || [] } }); }
+        catch (e) { console.error('sheet', e.message); return reply(502, { error: 'sheet_failed' }); }
+      } });
     }
     return reply(404, { error: 'not_found' });
   }
@@ -186,11 +237,14 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
       // JSON-only POSTs plus SameSite=Strict cookies block cross-site requests.
       if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) return send(405, { error: 'bad_input' });
       let body = req.body;
-      if (body === undefined) { let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > (path === 'upload' ? MAX_FILE * 1.4 : 200_000)) return send(413, { error: 'bad_input' }); } body = JSON.parse(raw || '{}'); }
+      if (body === undefined) { let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 200_000) return send(413, { error: 'bad_input' }); } body = JSON.parse(raw || '{}'); }
+      body = body && typeof body === 'object' ? body : {};
       const sid = /(?:^|; )sid=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
       const hosted = !!process.env.VERCEL;
       const ip = hosted ? String(req.headers['x-forwarded-for']).split(',')[0] : req.socket.remoteAddress;
-      const out = await store.tx((s, blobs) => route(s, blobs, path, body, sid, ip, hosted));
+      let out = await store.tx(s => route(s, path, body, sid, ip, hosted));
+      // Calls to outside services happen after the data is saved and unlocked.
+      if (out.after) out = { ...out, ...await out.after() };
       send(out.status, out.body, out.cookie ? { 'set-cookie': out.cookie } : {});
     } catch (e) {
       if (e instanceof AppError) return send(e.code === 'forbidden' ? 403 : 400, { error: e.code });
@@ -198,6 +252,8 @@ export function createHandler({ store, setupKey, now = () => Date.now() }) {
     }
   };
 }
+
+export const fromEnv = env => ({ bridge: env.SHEETS_URL && env.SHEETS_KEY ? googleBridge(env.SHEETS_URL, env.SHEETS_KEY) : null, taCode: env.TA_CODE || '', openTa: !env.VERCEL, ...(env.SITE_URL ? { site: env.SITE_URL } : {}) });
 
 export function createApp(options) {
   const api = createHandler(options);
@@ -215,8 +271,6 @@ export function createApp(options) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const setupKey = process.env.SETUP_KEY || randomBytes(9).toString('base64url');
   const port = Number(process.env.PORT) || 3000, host = process.env.HOST || '127.0.0.1';
-  createApp({ store: fileStore(join(root, '..', 'data', 'state.json')), setupKey }).listen(port, host, () =>
-    console.log(`http://${host}:${port}\nFirst-time setup key: ${process.env.SETUP_KEY ? '(from SETUP_KEY)' : setupKey}`));
+  createApp({ store: fileStore(join(root, '..', 'data', 'state-2.json')), ...fromEnv(process.env) }).listen(port, host, () => console.log(`http://${host}:${port}`));
 }

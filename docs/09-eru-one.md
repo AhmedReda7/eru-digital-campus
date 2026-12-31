@@ -1,29 +1,25 @@
-# ERU ONE — architecture and roadmap
+# ERU ONE — architecture and scope
 
 ## Architecture
 Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build step for the site.
-`public/core.js` holds all rules and permissions and runs on the server and in the preview.
-`public/views/` has one file per area. Decision D-19: keep this stack instead of rewriting in
-Next.js: the existing code is tested, small and fast on phones. Revisit when the data moves from
-one JSON row to tables (needed before wider use).
 
-## Roadmap
-| # | Milestone | State |
-|---|---|---|
-| 1 | Identity, roles, attendance, grades, Excel, PDF, calendar, dashboards | built, tested locally |
-| 2 | Campus map: verified places, search, walking routes, floor/room directions | next |
-| 3 | Course discussions, Q&A and messaging, with moderation and reporting | planned |
-| 4 | Web push and email reminders | planned |
-| 5 | AI assistant limited to what the signed-in user may see | planned |
-| 6 | Real tables, backups, monitoring, security review before real student data | required before launch |
+| Part | Files |
+|---|---|
+| Rules and permissions, shared by server and preview | `public/core.js` |
+| Server: accounts, sessions, limits, sheets, password mail, reminders | `server.js`, `api/index.js` |
+| Screens | `public/app.js`, `public/views/` |
+| Google side: sheets, mail, the five-minute clock | `google/eru-one-bridge.gs` |
+| Single-file preview with trial data | `preview/`, `build-demo.mjs` |
 
-## Not built yet
-Route navigation inside the app (directions open OpenStreetMap), indoor maps, menus, messaging,
-AI, push or email, LMS/SIS integration (no authorised API known), student clubs, lost and found,
-question bank, TA onboarding mode, attendance import from a file.
+Decision D-19: keep this stack; it is tested, small and fast on phones.
+
+## Scope
+Only what README.md lists (decision D-21). Anything else waits for the owner to ask.
+
+## Before real student data
+Written university approval, real database tables instead of one JSON row, backups, monitoring and a
+security review.
 
 ## Needed from outside
-- Database and `SETUP_KEY` in Vercel.
-- Written university approval before any real student data.
-- Verified places (rooms, cafeterias, menus) from people on campus.
-- IT: whether LMS (Moodle) web services or a SIS export can be authorised.
+- `DATABASE_URL`, `TA_CODE`, `SHEETS_URL` and `SHEETS_KEY` in Vercel.
+- The Apps Script, deployed once from a Google account kept for the site.

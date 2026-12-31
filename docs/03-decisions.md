@@ -22,3 +22,7 @@
 
 - D-20 (2026-12-30): sign-in is by email and password, and the site is simplified (owner's request). The email is not verified because no mail service is set up.
 - D-19 (2026-12-28): product renamed ERU ONE; professor role returns (changes D-16); colors white, blue, red (replaces university navy); keep the current stack (see 09-eru-one.md).
+- D-21 (2026-12-31): the scope is only the features in the owner's latest list, for assistants and students. The interactive map is cancelled for now (replaces D-17 and the roadmap in 09-eru-one.md).
+- D-22 (2026-12-31, Claude): one Google Sheet per course, written by an Apps Script web app the owner deploys once. The site holds no Google credentials.
+- D-23 (2026-12-31, Claude, told to the owner): a student sees grades only after an assistant confirms the account, because the ID typed at sign-up is not proven.
+- D-24 (2026-12-31, Claude, told to the owner): on the hosted site, assistant sign-up needs `TA_CODE`.

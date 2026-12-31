@@ -1,5 +1,15 @@
 # سجل التغييرات
 
+## 1.0.0 — Only the assistant and the student, rebuilt
+- Rebuilt from the owner's new list. Nothing outside it remains.
+- Assistant: weekly timetable with four editable periods (section, office hours, quality hours); courses with a student list and free grade items; one Google Sheet per course, shared between its assistants; attendance by ID or QR (attendance, bonus, minus); other grades by ID; optional WhatsApp group and username.
+- Student: timetable of sections and lectures, a fixed QR code, own grades per course.
+- Phone reminders for filled periods, and switching them off. Password reset by an emailed code.
+- New phone-app design: bottom tabs, sheets and pickers inside the site, animation, dark mode, Arabic, English and Russian.
+- Grades show only after an assistant confirms the student's account. On the hosted site, assistant accounts need `TA_CODE`.
+- Removed: chats, assignments, quizzes, office-hour booking, the professor role, campus map, imports, PDF reports and the game.
+- Trial data moved to `preview/`, outside the served site.
+
 ## 0.9.0 — Simpler, sign-in by email
 - The first screen is email and password; creating an account (student or assistant) is one tap away. A short opening animation plays once per visit, and not at all with reduced motion.
 - Shorter pages: one large next step, big buttons, empty sections hidden. Three places only: home, chats, account. Rarely used forms stay folded.

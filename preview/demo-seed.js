@@ -1,0 +1,50 @@
+// Trial data for the single-device preview only. The server never loads this file.
+// To remove it later: delete this file and its two uses in preview/demo.js.
+import { run, emptyState, signUp, sha256, DAYS } from '../public/core.js';
+
+// Made-up sign-ins for the two trial people. They work only in this preview.
+export const TRIAL = { ta: { email: 'ta@demo.test', pass: 'trial-ta-2026' }, student: { email: 'student@demo.test', pass: 'trial-st-2026' } };
+export const hashed = (password, salt = Math.random().toString(36).slice(2)) => ({ salt, sha: sha256(salt + password) });
+
+export function seed(now = Date.now()) {
+  const s = emptyState('local-' + Math.random().toString(36).slice(2));
+  const person = (role, name, email, password, studentId) => signUp(s, { role, name, email, studentId, lang: 'ar', pass: hashed(password) });
+  const ta = person('ta', 'أحمد (معيد تجريبي)', TRIAL.ta.email, TRIAL.ta.pass);
+  const second = person('ta', 'منى (معيدة تجريبية)', 'mona@demo.test', Math.random().toString(36));
+  const student = person('student', 'مريم (طالبة تجريبية)', TRIAL.student.email, TRIAL.student.pass, '900002');
+  const at = (user, name, args) => run(s, user, name, args, now);
+
+  const names = ['أحمد سامي', 'مريم عادل', 'يوسف خالد', 'سارة محمود', 'عمر حسن', 'نور طارق', 'كريم وائل', 'ملك أشرف', 'زياد هاني', 'فرح إيهاب'];
+  const list = names.map((n, i) => `${900001 + i}\t${n} (تجريبي)`).join('\n');
+  const courseNames = ['هياكل البيانات (تجريبي)', 'رسومات الحاسب (تجريبي)'];
+  const courses = courseNames.map((name, k) => {
+    const id = at(ta, 'createCourse', { name, groupLink: k ? '' : 'https://chat.whatsapp.com/TrialGroupLink', whatsapp: k ? '' : 'eru.trial.ta' }).id;
+    at(ta, 'addStudents', { course: id, text: list });
+    return id;
+  });
+  at(second, 'joinCourse', { code: at(ta, 'course', { course: courses[0] }).code });
+  for (const [course, items] of [[courses[0], [['كويز 1', 10], ['كويز 2', 10], ['أسايمنت', 10], ['ميدتيرم', 20]]], [courses[1], [['كويز 1', 10], ['كويز عملى', 10]]]]) {
+    for (const [name, max] of items) at(ta, 'saveItem', { course, name, max });
+  }
+  const scored = at(ta, 'course', { course: courses[0] }).items;
+  names.forEach((_, i) => {
+    const id = String(900001 + i);
+    for (let week = 1; week <= 4; week++) if ((i + week) % 6) at(ta, 'attend', { course: courses[0], week, student: id });
+    if (i % 3 === 1) at(ta, 'adjust', { course: courses[0], week: 4, student: id, kind: 'bonus', amount: 1 + (i % 2) });
+    if (i % 5 === 4) at(ta, 'adjust', { course: courses[0], week: 3, student: id, kind: 'minus' });
+    at(ta, 'score', { course: courses[0], item: scored[0].id, student: id, score: 10 - (i % 4) });
+    if (i < 7) at(ta, 'score', { course: courses[0], item: scored[1].id, student: id, score: 7 + (i % 3) });
+  });
+  at(ta, 'confirm', { course: courses[0], student: 'all' });
+
+  const slot = (user, day, period, kind, course = '', building = '', lab = '') => at(user, 'saveSlot', { day, period, kind, course, building, lab });
+  const [c1, c2] = courseNames;
+  DAYS.forEach((day, i) => {
+    slot(ta, day, 'p1', i % 2 ? 'office' : 'section', c1, 'B', '3');
+    if (i % 3 !== 2) slot(ta, day, 'p2', 'section', i % 2 ? c1 : c2, 'A', '1');
+    if (i % 2 === 0) slot(ta, day, 'p4', i % 4 ? 'quality' : 'office');
+    slot(student, day, 'p1', i % 2 ? 'section' : 'lecture', i % 2 ? c1 : c2, 'B', i % 2 ? '3' : '');
+    if (i % 3 !== 1) slot(student, day, 'p2', 'section', c1, 'A', '1');
+  });
+  return s;
+}

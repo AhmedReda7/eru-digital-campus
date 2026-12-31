@@ -1,186 +1,212 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { run, emptyState, requestJoin, requestTa, sha256, studentToken, sessionCode, CODE_WINDOW } from '../public/core.js';
-import { seed } from './fixture.js';
-import { STRINGS } from '../public/i18n.js';
-import { csv } from '../public/util.js';
+import * as core from '../public/core.js';
+import { STRINGS, reminder } from '../public/i18n.js';
 
-const T = 1_800_000_000_000;
-const setup = () => { const s = seed('k', T); return { s, at: (u, n, a, now = T) => run(s, u, n, a, now) }; };
+const { run, emptyState, signUp, sha256, qrToken, joinCode, parseStudents, cleanWhatsapp, sheetData, dueReminders, wallClock } = core;
 const code = c => e => e.code === c;
-const open = at => at('ta1', 'startSession', { course: 'c1', section: 'x1' }).id;
+const T = Date.UTC(2026, 11, 31, 8, 20); // Thursday 10:20 in Cairo
 
-test('sha256 matches node', () => { for (const v of ['', 'abc', 'أهلا '.repeat(50)]) assert.equal(sha256(v), createHash('sha256').update(v).digest('hex')); });
-test('every string exists in all three languages with the same placeholders', () => {
-  const vars = v => (v.match(/\{\w+\}/g) || []).sort().join();
-  for (const l of ['en', 'ru']) { assert.deepEqual(Object.keys(STRINGS[l]), Object.keys(STRINGS.ar)); for (const [k, v] of Object.entries(STRINGS.ar)) { assert.ok(STRINGS[l][k], k); assert.equal(vars(STRINGS[l][k]), vars(v), k); } }
-});
-test('QR scan marks once, rejects old, forged and foreign codes', () => {
-  const { s, at } = setup(), sid = open(at);
-  const token = studentToken(s, '220001', T);
-  assert.equal(at('ta1', 'scan', { session: sid, token }).duplicate, false);
-  assert.equal(at('ta1', 'scan', { session: sid, token }).duplicate, true);
-  assert.throws(() => at('ta1', 'scan', { session: sid, token }, T + 120_000), code('expired_qr'));
-  assert.throws(() => at('ta1', 'scan', { session: sid, token: token.replace('220001', '220002') }), code('bad_qr'));
-  assert.equal(at('ta1', 'scan', { session: sid, token: studentToken(s, '220020', T) }).pending, true);
-  assert.throws(() => at('ta1', 'markId', { session: sid, student: '999999' }), code('unknown_id'));
-});
-test('students cannot do staff work or see others', () => {
-  const { at } = setup();
-  assert.throws(() => at('220001', 'gradebook', { course: 'c1' }), code('forbidden'));
-  assert.throws(() => at('220001', 'startSession', { course: 'c1', section: 'x1' }), code('forbidden'));
-  assert.throws(() => at('220001', 'setScore', { item: 'g2', student: '220001', score: 10 }), code('forbidden'));
-  assert.throws(() => at('220020', 'myCourse', { course: 'c2' }), code('forbidden'));
-  assert.equal(at('220001', 'myCourse', { course: 'c1' }).items.find(i => i.id === 'g3').score, null);
-});
-test('self check-in: rotating code, limited tries', () => {
-  const { s, at } = setup(), sid = open(at), good = sessionCode(s, sid, Math.floor(T / CODE_WINDOW));
-  assert.equal(at('220020', 'selfCheckIn', { code: good }).pending, true);
-  assert.ok(at('220001', 'selfCheckIn', { code: good }).course);
-  for (let i = 0; i < 5; i++) assert.equal(at('220002', 'selfCheckIn', { code: 'nope' }).wrong, true);
-  assert.throws(() => at('220002', 'selfCheckIn', { code: good }), code('too_many'));
-});
-test('closing marks absentees; warnings need human approval; excuse removes the absence', () => {
-  const { at } = setup(), sid = open(at);
-  at('ta1', 'markMany', { session: sid, ids: '220001\n220002' });
-  assert.equal(at('ta1', 'closeSession', { session: sid }).absent, 10);
-  assert.throws(() => at('ta1', 'markId', { session: sid, student: '220003' }), code('closed'));
-  const w = at('ta1', 'warnings', { course: 'c1' }).students.find(v => v.id === '220005');
-  assert.deepEqual([w.absences, w.level, w.approved], [3, 1, false]);
-  at('ta1', 'approveWarning', { course: 'c1', student: '220005' });
-  assert.throws(() => at('ta1', 'approveWarning', { course: 'c1', student: '220001' }), code('not_eligible'));
-  at('220005', 'excuse', { session: sid, message: 'سبب' });
-  const r = at('ta1', 'requests').find(v => v.student === '220005');
-  at('ta1', 'answer', { request: r.id, accept: true });
-  assert.equal(at('220005', 'myCourse', { course: 'c1' }).absences, 2);
-});
-test('grades stay hidden until published; bad input is reported', () => {
-  const { at } = setup();
-  const r = at('ta1', 'pasteScores', { item: 'g3', lines: '220001\t9\n220002 11\nxxx 3\n220003,7.5\n220004' });
-  assert.equal(r.done, 2); assert.deepEqual(r.errors.map(e => e.code), ['bad_score', 'unknown_id', 'bad_score']);
-  at('ta1', 'publish', { item: 'g3', value: true });
-  assert.equal(at('220001', 'myCourse', { course: 'c1' }).items.find(i => i.id === 'g3').score, 9);
-  assert.ok(at('220001', 'notes').some(n => n.key === 'n_published'));
-  at('220001', 'object', { item: 'g3', message: 'x' });
-  assert.throws(() => at('220001', 'object', { item: 'g3', message: 'x' }), code('already'));
-  assert.throws(() => at('ta1', 'setScore', { item: 'g1', student: '220001', score: 1 }), code('auto_item'));
-});
-test('SIS import validates every row', () => {
-  const { at } = setup();
-  const r = at('ta1', 'importRoster', { course: 'c1', section: 'x1', csv: 'id,name\n330001,طالب جديد\n220001,x\n220015,y\nab,z\n330002,' });
-  assert.equal(r.added, 1); assert.deepEqual(r.errors.map(e => e.code), ['duplicate', 'other_section', 'bad_id', 'empty']);
-});
-test('CSV neutralises formulas', () => assert.ok(csv([['=1+1', 'a"b']]).includes('"\'=1+1","a""b"')));
+function setup() {
+  const s = emptyState('secret');
+  const person = (role, name, email, studentId) => signUp(s, { role, name, email, studentId, pass: {} });
+  const ta = person('ta', 'Ahmed', 'ta@eru.test'), other = person('ta', 'Mona', 'mona@eru.test');
+  const stu = person('student', 'Mariam', 'm@eru.test', '900001');
+  const at = (user, name, args) => run(s, user, name, args, T);
+  const course = at(ta, 'createCourse', { name: 'DS', groupLink: 'chat.whatsapp.com/Abc123', whatsapp: '01012345678' }).id;
+  at(ta, 'addStudents', { course, text: '900001 Mariam Adel\n900002 Youssef' });
+  at(ta, 'saveItem', { course, name: 'Quiz 1', max: '10' });
+  const view = () => at(ta, 'course', { course });
+  return { s, at, ta, other, stu, course, person, view, item: view().items[0].id };
+}
 
-test('professor approves grades; import never overwrites silently', () => {
-  const s = emptyState('k'); s.users.push({ id: 'own', name: 'O', role: 'ta', owner: true });
-  const t = Date.now(), c = run(s, 'own', 'createCourse', { name: 'C', faculty: 'ai', term: 'T' }, t).id;
-  const x = run(s, 'own', 'addSection', { course: c, name: 'S', room: 'R', day: 1, time: '09:00', taId: 'sec.ta', taName: 'T' }, t).id;
-  run(s, 'own', 'importRoster', { course: c, section: x, csv: '100001,A\n100002,B' }, t);
-  run(s, 'own', 'setProfessor', { course: c, id: 'dr.one', name: 'D' }, t);
-  const a = run(s, 'sec.ta', 'addAssessment', { course: c, name: 'Q1', max: 10, kind: 'quiz' }, t).id;
-  run(s, 'sec.ta', 'setScore', { item: a, student: '100001', score: 7 }, t);
-  const rows = [['100001', '9'], ['100002', '8'], ['100002', '8'], ['999999', '1'], ['100002', '11']];
-  assert.deepEqual(run(s, 'sec.ta', 'previewScores', { item: a, rows }, t).map(r => r.state), ['conflict', 'new', 'duplicate', 'unknown_id', 'duplicate']);
-  assert.deepEqual(run(s, 'sec.ta', 'importScores', { item: a, rows }, t), { done: 1, skipped: 4 });
-  assert.equal(run(s, '100001', 'myGrades', {}, t)[0].items[0].score, null);
-  assert.throws(() => run(s, 'sec.ta', 'publish', { item: a, value: true }, t), { code: 'prof_only' });
-  run(s, 'sec.ta', 'submitGrades', { item: a }, t);
-  assert.equal(run(s, 'dr.one', 'home', {}, t).attention[0].kind, 'approve');
-  assert.throws(() => run(s, 'dr.one', 'startSession', { course: c, section: x }, t), { code: 'forbidden' });
-  run(s, 'dr.one', 'publish', { item: a, value: true, at: t + 1000 }, t);
-  assert.equal(run(s, '100001', 'myGrades', {}, t)[0].items[0].published, false);
-  assert.equal(run(s, '100001', 'myGrades', {}, t + 2000)[0].items[0].score, 7);
-  assert.throws(() => run(s, 'sec.ta', 'setScore', { item: a, student: '100001', score: 10 }, t + 2000), { code: 'locked' });
-  run(s, 'dr.one', 'setScore', { item: a, student: '100001', score: 10 }, t + 2000);
-  assert.ok(run(s, 'dr.one', 'history', { course: c }, t).some(e => e.from === 7 && e.to === 10));
-  run(s, '100001', 'addTask', { title: 'x' }, t);
-  assert.throws(() => run(s, '100002', 'toggleTask', { task: s.tasks[0].id }, t), { code: 'not_found' });
-  assert.throws(() => run(s, '100001', 'history', { course: c }, t), { code: 'forbidden' });
+test('sha256 matches node', () => { for (const v of ['', 'abc', 'أهلا '.repeat(40)]) assert.equal(sha256(v), createHash('sha256').update(v).digest('hex')); });
+
+test('every word exists in all three languages with the same blanks', () => {
+  const blanks = v => (v.match(/\{\w+\}/g) || []).sort().join();
+  for (const l of ['en', 'ru']) {
+    assert.deepEqual(Object.keys(STRINGS[l]).sort(), Object.keys(STRINGS.ar).sort());
+    for (const [k, v] of Object.entries(STRINGS.ar)) assert.equal(blanks(STRINGS[l][k]), blanks(v), `${l} ${k}`);
+  }
 });
 
-test('student and assistant: chat, work, quiz, office hours, make-up, late rule, join', () => {
-  const s = emptyState('k'); s.users.push({ id: 'own', name: 'O', role: 'ta', owner: true });
-  const t = Date.UTC(2027, 0, 3, 9), at = (u, n, a, now = t) => run(s, u, n, a, now);
-  const c = at('own', 'createCourse', { name: 'C', faculty: 'ai' }).id;
-  const x = at('own', 'addSection', { course: c, name: 'A', room: 'R', day: 1, time: '09:00', taId: 'ta.one', taName: 'One' }).id;
-  const y = at('own', 'addSection', { course: c, name: 'B', room: 'R', day: 2, time: '09:00', taId: 'ta.two', taName: 'Two' }).id;
-  at('own', 'importRoster', { course: c, section: x, csv: '100001,A\n100002,B' });
-  at('own', 'importRoster', { course: c, section: y, csv: '100003,C' });
-  // Chat is private to the student and their own assistant.
-  const dm = `d:${c}:100001`;
-  at('100001', 'send', { thread: dm, message: 'hi' });
-  assert.equal(at('ta.one', 'me').chats, 1);
-  for (const who of ['100002', 'ta.two']) assert.throws(() => at(who, 'thread', { thread: dm }), { code: 'forbidden' });
-  at('ta.one', 'markRead', { thread: dm }, t + 1);
-  assert.equal(at('100001', 'thread', { thread: dm }).messages[0].seen, true);
-  at('ta.one', 'chatMode', { thread: `g:${c}:${x}`, taOnly: true });
-  assert.throws(() => at('100001', 'send', { thread: `g:${c}:${x}`, message: 'x' }), { code: 'ta_only' });
-  // Assignment.
-  const hw = at('ta.one', 'createWork', { course: c, mode: 'assignment', name: 'HW', max: 10, close: t + 1000 }).id;
-  at('100001', 'submitWork', { item: hw, message: 'done' });
-  assert.throws(() => at('100002', 'submitWork', { item: hw, message: 'late' }, t + 5000), { code: 'deadline' });
-  at('ta.one', 'grade', { item: hw, student: '100001', score: 9, feedback: 'good' });
-  assert.equal(at('100001', 'assignment', { item: hw }).score, null);
-  // Quiz: the answers never reach the student before the end.
-  const q = at('ta.one', 'createWork', { course: c, mode: 'quiz', name: 'Q', max: 10, close: t + 3600000, minutes: 10, questions: [{ text: '1', options: ['a', 'b'], correct: 1 }, { text: '2', options: ['a', 'b'], correct: 0 }] }).id;
-  at('100001', 'startQuiz', { item: q });
-  const view = at('100001', 'quiz', { item: q });
-  assert.equal(view.state, 'running'); assert.ok(view.questions.every(v => v.correct === undefined));
-  at('100001', 'answerQuiz', { item: q, answers: [1, 1] });
-  assert.throws(() => at('100001', 'answerQuiz', { item: q, answers: [1, 0] }), { code: 'already' });
-  assert.equal(at('ta.one', 'quiz', { item: q }).students[0].score, 5);
-  at('100002', 'startQuiz', { item: q });
-  assert.throws(() => at('100002', 'answerQuiz', { item: q, answers: [1, 0] }, t + 11 * 60000), { code: 'deadline' });
-  // Office hours.
-  at('ta.one', 'addSlots', { date: '2027-01-05', time: '10:00', minutes: 15, count: 2, place: 'Office' });
-  const slots = at('100001', 'slots'); assert.equal(slots.length, 2);
-  at('100001', 'bookSlot', { slot: slots[0].id });
-  assert.throws(() => at('100002', 'bookSlot', { slot: slots[0].id }), { code: 'taken' });
-  assert.equal(at('100002', 'slots').length, 1);
-  assert.equal(at('100003', 'slots').length, 0);
-  // Make-up: attending section B counts only after approval.
-  const sb = at('ta.two', 'startSession', { course: c, section: y }).id;
-  assert.equal(at('ta.two', 'markId', { session: sb, student: '100001' }).pending, true);
-  const sa = at('ta.one', 'startSession', { course: c, section: x }).id;
-  at('ta.one', 'closeSession', { session: sa });
-  assert.equal(at('100001', 'myCourse', { course: c }).absences, 1);
-  at('ta.one', 'decideMakeup', { makeup: at('ta.one', 'pending').makeups[0].id, accept: true });
-  assert.equal(at('100001', 'myCourse', { course: c }).absences, 0);
-  // Every two lates make one absence.
-  at('own', 'setLateRule', { course: c, late: 2 });
-  for (const n of [1, 2]) { const id = at('ta.one', 'startSession', { course: c, section: x }, t + n * 7 * 864e5).id; at('ta.one', 'markId', { session: id, student: '100002', status: 'late' }); at('ta.one', 'closeSession', { session: id }, t + n * 7 * 864e5); }
-  assert.equal(at('100002', 'myCourse', { course: c }).absences, 2);
-  // Join by code never takes over an existing password.
-  const { code: join } = at('ta.one', 'sectionCode', { course: c, section: x });
-  assert.throws(() => at('ta.two', 'sectionCode', { course: c, section: x }), { code: 'forbidden' });
-  s.users.find(u => u.id === '100003').pass = 'kept';
-  requestJoin(s, { code: join, id: '100009', name: 'New', pass: 'p' }, t);
-  at('ta.one', 'decideJoin', { join: at('ta.one', 'pending').joins[0].id, accept: true });
-  assert.equal(s.users.find(u => u.id === '100009').pass, 'p');
-  assert.throws(() => requestJoin(s, { code: 'NOPE', id: '1', name: 'n' }, t), { code: 'bad_join' });
-  // A student from the imported list registers into their own section with an email.
-  requestJoin(s, { code: join, id: '100002', name: 'Not B', email: ' B@Demo.test ', pass: 'q' }, t);
-  const ask = at('ta.one', 'pending').joins[0];
-  assert.deepEqual([ask.listed, ask.name, ask.email], ['B', 'Not B', 'b@demo.test']);
-  at('ta.one', 'decideJoin', { join: ask.id, accept: true });
-  const b = s.users.find(u => u.id === '100002');
-  assert.deepEqual([b.name, b.pass, b.email], ['B', 'q', 'b@demo.test']);
-  // One email, one account; an account with a password is never registered again.
-  assert.throws(() => requestJoin(s, { code: join, id: '100010', name: 'n', email: 'b@demo.test', pass: 'r' }, t), { code: 'email_taken' });
-  assert.throws(() => requestJoin(s, { code: join, id: '100002', name: 'n', email: 'x@demo.test', pass: 'r' }, t), { code: 'has_account' });
-  assert.throws(() => requestJoin(s, { code: join, id: '100011', name: 'n', email: 'nope', pass: 'r' }, t), { code: 'bad_email' });
+test('student lists are read in either order, with Arabic digits, and bad lines are reported', () => {
+  const r = parseStudents('900001 Ahmed Ali\nMona Sami\t900002\n٣، 900003, Omar\nno id here\n900004');
+  assert.deepEqual(r.list, [{ id: '900001', name: 'Ahmed Ali' }, { id: '900002', name: 'Mona Sami' }, { id: '900003', name: 'Omar' }]);
+  assert.deepEqual(r.bad, ['no id here', '900004']);
 });
 
-test('a new assistant needs the owner; one email, one account', () => {
-  const s = emptyState('k'); s.users.push({ id: 'own', name: 'O', role: 'ta', owner: true, email: 'own@demo.test' }, { id: 'ta.x', name: 'X', role: 'ta' });
-  assert.throws(() => requestTa(s, { name: 'n', email: 'not-an-email' }, 1), { code: 'bad_email' });
-  assert.throws(() => requestTa(s, { name: 'n', email: ' OWN@Demo.test ' }, 1), { code: 'email_taken' });
-  requestTa(s, { name: 'N', email: 'New.TA@demo.test', pass: 'p' }, 1);
-  const { id } = s.signups[0];
-  assert.throws(() => run(s, 'ta.x', 'decideTa', { id, accept: true }, 1), { code: 'forbidden' });
-  run(s, 'own', 'decideTa', { id, accept: true }, 1);
-  const u = s.users.find(v => v.id === id);
-  assert.deepEqual([u.role, u.email, u.pass], ['ta', 'new.ta@demo.test', 'p']);
+test('WhatsApp accepts a username or a number, and only real group links', () => {
+  assert.equal(cleanWhatsapp('@Eng.Ahmed_7'), 'eng.ahmed_7');
+  assert.equal(cleanWhatsapp('010 1234 5678'), '201012345678');
+  assert.equal(cleanWhatsapp('https://wa.me/+201012345678'), '201012345678');
+  assert.equal(cleanWhatsapp(''), '');
+  for (const bad of ['ab', 'a b c', '12', 'x"><script>']) assert.throws(() => cleanWhatsapp(bad), code('bad_whatsapp'), bad);
+  const { at, ta, course, view } = setup();
+  assert.equal(view().groupLink, 'https://chat.whatsapp.com/Abc123');
+  for (const link of ['https://evil.example/x', 'javascript:alert(1)', 'https://chat.whatsapp.com.evil.test/a']) assert.throws(() => at(ta, 'saveCourse', { course, name: 'DS', groupLink: link }), code('bad_group'), link);
+});
+
+test('accounts: one per email and one per student ID', () => {
+  const { s, person } = setup();
+  assert.throws(() => person('ta', 'x', 'TA@eru.test'), code('email_taken'));
+  assert.throws(() => person('student', 'x', 'z@eru.test', '900001'), code('id_taken'));
+  assert.throws(() => person('admin', 'x', 'z@eru.test'), code('bad_input'));
+  assert.throws(() => person('student', 'x', 'bad'), code('bad_email'));
+  assert.equal(s.users.length, 3);
+});
+
+test('timetable: each role has its own kinds, periods can be edited, empty boxes are cleared', () => {
+  const { at, ta, stu } = setup();
+  assert.deepEqual(at(ta, 'me').periods.map(p => `${p.from}-${p.to}`), ['09:00-10:30', '10:30-12:00', '12:00-12:30', '12:30-15:00']);
+  at(ta, 'saveSlot', { day: 6, period: 'p1', kind: 'section', course: 'DS', building: 'B', lab: '3' });
+  at(ta, 'saveSlot', { day: 6, period: 'p2', kind: 'office' });
+  assert.throws(() => at(ta, 'saveSlot', { day: 6, period: 'p3', kind: 'lecture', course: 'x' }), code('bad_input'));
+  assert.throws(() => at(stu, 'saveSlot', { day: 6, period: 'p1', kind: 'office' }), code('bad_input'));
+  assert.throws(() => at(ta, 'saveSlot', { day: 5, period: 'p1', kind: 'office' }), code('bad_input')); // Friday
+  at(stu, 'saveSlot', { day: 0, period: 'p1', kind: 'lecture', course: 'AI' });
+  assert.deepEqual(at(ta, 'me').schedule['6:p1'], { kind: 'section', course: 'DS', building: 'B', lab: '3' });
+  const p = at(ta, 'me').periods;
+  assert.throws(() => at(ta, 'savePeriods', { periods: [p[0], { ...p[1], from: '10:00' }] }), code('overlap'));
+  assert.throws(() => at(ta, 'savePeriods', { periods: [{ from: '12:00', to: '11:00' }] }), code('bad_time'));
+  at(ta, 'savePeriods', { periods: [{ ...p[0], to: '10:00' }, { from: '15:00', to: '16:00' }] });
+  const me = at(ta, 'me');
+  assert.equal(me.periods.length, 2);
+  assert.deepEqual(Object.keys(me.schedule), ['6:p1']); // p2 went with its period
+  at(ta, 'saveSlot', { day: 6, period: 'p1', kind: '' });
+  assert.deepEqual(at(ta, 'me').schedule, {});
+});
+
+test('a course is reached only by its assistants; a colleague joins with the code', () => {
+  const { s, at, ta, other, stu, course, view, item } = setup();
+  for (const [who, name, args] of [[other, 'course', { course }], [other, 'attend', { course, week: 1, student: '900001' }], [other, 'score', { course, item, student: '900001', score: 1 }], [other, 'addStudents', { course, text: '1234 x' }], [other, 'scan', { course, token: 'x' }], [other, 'unlink', { course, student: '900001' }]]) assert.throws(() => at(who, name, args), code('forbidden'), name);
+  for (const [name, args] of [['createCourse', { name: 'x' }], ['joinCourse', { code: view().code }], ['attend', { course, week: 1, student: '900001' }], ['score', { course, item, student: '900001', score: 10 }], ['confirm', { course, student: '900001' }], ['removeStudent', { course, student: '900002' }]]) assert.throws(() => at(stu, name, args), code('forbidden'), name);
+  assert.throws(() => at(other, 'joinCourse', { code: 'nope' }), code('bad_code'));
+  at(other, 'joinCourse', { code: view().code.toLowerCase() });
+  assert.equal(view().tas.length, 2);
+  assert.equal(at(other, 'course', { course }).whatsapp, ''); // each assistant has their own contact
+  assert.equal(joinCode(s, s.courses[0]), view().code);
+  assert.throws(() => at(ta, 'constructor', {}), code('bad_input'));
+});
+
+test('a student sees only their own grades, and only after an assistant confirms them', () => {
+  const { at, ta, stu, course, view, item, person } = setup();
+  at(ta, 'score', { course, item, student: '900001', score: '٨٫٥' });
+  at(ta, 'score', { course, item, student: '900002', score: 3 });
+  let mine = at(stu, 'course', { course });
+  assert.equal(mine.confirmed, false);
+  assert.equal(mine.items, undefined);
+  assert.equal(mine.weeks, undefined);
+  assert.equal(view().students[0].status, 'waiting');
+  assert.equal(view().students[0].email, 'm@eru.test');
+  at(ta, 'confirm', { course, student: '900001' });
+  mine = at(stu, 'course', { course });
+  assert.deepEqual(mine.items, [{ name: 'Quiz 1', max: 10, score: 8.5 }]);
+  assert.equal(JSON.stringify(mine).includes('Youssef'), false);
+  assert.equal(mine.tas[0].whatsapp, '201012345678');
+  const stranger = person('student', 'Nour', 'n@eru.test', '900009');
+  assert.throws(() => at(stranger, 'course', { course }), code('forbidden'));
+  assert.deepEqual(at(stranger, 'courses'), []);
+});
+
+test('the QR code is fixed, cannot be forged, and scanning it confirms the account', () => {
+  const { s, at, ta, stu, course, view } = setup();
+  const token = at(stu, 'me').qr;
+  assert.equal(token, qrToken(s, '900001'));
+  assert.deepEqual(at(ta, 'scan', { course, token }), { id: '900001', inCourse: true, name: 'Mariam Adel' });
+  for (const bad of [token.replace('900001', '900002'), 'ERU.900001.0000000000000000', 'hello', token + '.x']) assert.throws(() => at(ta, 'scan', { course, token: bad }), code('bad_qr'), bad);
+  assert.equal(view().students[0].status, 'waiting');
+  at(ta, 'attend', { course, week: 2, student: '900001', via: 'qr' });
+  assert.equal(view().students[0].status, 'ok');
+  assert.equal(at(stu, 'course', { course }).attended, 1);
+  assert.equal(at(stu, 'me').qr, token);
+});
+
+test('attendance, bonus and minus by week', () => {
+  const { at, ta, course, view } = setup();
+  const who = { course, week: 3, student: '900001' };
+  at(ta, 'attend', who);
+  at(ta, 'attend', who);
+  at(ta, 'adjust', { ...who, kind: 'bonus', amount: 2 });
+  at(ta, 'adjust', { ...who, kind: 'minus' });
+  assert.deepEqual(view().students[0].weeks, { 3: { present: true, bonus: 2, minus: 1 } });
+  at(ta, 'adjust', { ...who, kind: 'minus', amount: -5 });
+  assert.equal(view().students[0].weeks[3].minus, 0);
+  at(ta, 'attend', { ...who, present: false });
+  assert.equal(view().students[0].weeks[3].present, false);
+  for (const bad of [{ week: 0 }, { week: 17 }, { week: '3' }]) assert.throws(() => at(ta, 'attend', { ...who, ...bad }), code('bad_input'));
+  assert.throws(() => at(ta, 'adjust', { ...who, kind: 'extra' }), code('bad_input'));
+  assert.throws(() => at(ta, 'adjust', { ...who, kind: 'bonus', amount: 500 }), code('bad_input'));
+  assert.throws(() => at(ta, 'attend', { ...who, student: '123456' }), code('not_in_course'));
+});
+
+test('grade items and scores are checked', () => {
+  const { at, ta, course, view, item } = setup();
+  const put = score => at(ta, 'score', { course, item, student: '900001', score });
+  for (const bad of ['', 'x', -1, 11, '1e3', Infinity]) assert.throws(() => put(bad), code('bad_score'), String(bad));
+  put('10');
+  assert.throws(() => at(ta, 'saveItem', { course, item, name: 'Quiz 1', max: 5 }), code('max_low'));
+  assert.throws(() => at(ta, 'saveItem', { course, name: 'quiz 1' }), code('item_exists'));
+  assert.throws(() => at(ta, 'saveItem', { course, name: 'P', max: 'abc' }), code('bad_max'));
+  at(ta, 'saveItem', { course, name: 'Project' });
+  assert.equal(view().items[1].max, null);
+  at(ta, 'removeItem', { course, item });
+  assert.deepEqual(view().students[0].scores, {});
+});
+
+test('removing a student or an account', () => {
+  const { s, at, ta, other, stu, course, view, item, person } = setup();
+  at(ta, 'attend', { course, week: 1, student: '900001', via: 'qr' });
+  at(ta, 'score', { course, item, student: '900001', score: 7 });
+  // A second assistant cannot delete an account the first has confirmed.
+  const second = at(other, 'createCourse', { name: 'X' }).id;
+  at(other, 'addStudents', { course: second, text: '900001 M' });
+  assert.equal(at(other, 'unlink', { course: second, student: '900001' }).kept, true);
+  assert.ok(s.users.some(u => u.id === stu));
+  assert.equal(at(ta, 'unlink', { course, student: '900001' }).kept, false);
+  assert.throws(() => at(stu, 'me'), code('auth'));
+  assert.equal(view().students[0].status, 'none');
+  assert.equal(view().students[0].scores[item], 7); // the grades stay
+  person('student', 'Mariam', 'again@eru.test', '900001');
+  at(ta, 'removeStudent', { course, student: '900001' });
+  assert.deepEqual(view().students.map(p => p.id), ['900002']);
+  assert.equal(s.courses[0].scores[item]['900001'], undefined);
+  assert.equal(s.courses[0].att['900001'], undefined);
+});
+
+test('the sheet has both tabs, the assistants as editors, and no formulas', () => {
+  const { s, at, ta, other, course, view, item } = setup();
+  at(other, 'joinCourse', { code: view().code });
+  at(ta, 'addStudents', { course, text: '900003 =HYPERLINK' });
+  at(ta, 'attend', { course, week: 1, student: '900001' });
+  at(ta, 'adjust', { course, week: 1, student: '900001', kind: 'bonus', amount: 2 });
+  at(ta, 'score', { course, item, student: '900001', score: 9 });
+  const d = sheetData(s, s.courses[0], k => k);
+  assert.deepEqual(d.editors, ['ta@eru.test', 'mona@eru.test']);
+  assert.deepEqual(d.tabs.map(x => x.name), ['grades', 'attendance']);
+  assert.deepEqual(d.tabs[0].header, ['ID', 'name', 'Quiz 1 (10)', 'total']);
+  assert.deepEqual(d.tabs[0].rows[0], ['900001', 'Mariam Adel', 9, 9]);
+  assert.equal(d.tabs[0].rows[2][1], "'=HYPERLINK");
+  assert.equal(d.tabs[1].header.length, 2 + 16 + 4);
+  assert.deepEqual(d.tabs[1].rows[0].slice(-4), [1, 2, 0, 3]);
+  for (const tab of d.tabs) for (const row of tab.rows) assert.equal(row.length, tab.header.length);
+});
+
+test('reminders ring once before a filled period, in Cairo time, and never for empty ones', () => {
+  const { s, at, ta, stu } = setup();
+  assert.deepEqual(wallClock(T), { date: '2026-12-31', day: 4, minutes: 10 * 60 + 20 });
+  at(ta, 'saveSlot', { day: 4, period: 'p2', kind: 'section', course: 'DS', building: 'B', lab: '3' });
+  at(stu, 'saveSlot', { day: 4, period: 'p2', kind: 'lecture', course: 'AI' });
+  const user = id => s.users.find(u => u.id === id);
+  assert.deepEqual(dueReminders(s, T), []); // notifications off, no phone
+  for (const id of [ta, stu]) { user(id).notify = true; user(id).push = [{ endpoint: 'x' }]; }
+  user(stu).notify = false;
+  assert.deepEqual(dueReminders(s, T - 5 * 60_000), []); // 15 minutes early
+  const due = dueReminders(s, T);
+  assert.deepEqual(due.map(d => [d.user, d.from, d.left]), [[ta, '10:30', 10]]);
+  assert.deepEqual(dueReminders(s, T + 5 * 60_000), []); // already rung
+  assert.equal(reminder('en', due[0]).title, 'Section DS in 10 minutes');
+  assert.match(reminder('ar', due[0]).body, /10:30 ص · مبنى B · لاب 3/);
+  assert.equal(reminder('ru', { ...due[0], left: 0 }).title, 'Семинар DS сейчас');
 });

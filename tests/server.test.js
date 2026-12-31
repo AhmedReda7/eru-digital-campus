@@ -1,81 +1,160 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { createApp, fileStore, pgStore } from '../server.js';
+import { createApp, fileStore, pgStore, pushTarget, fromEnv } from '../server.js';
 
 const pglite = () => { const db = new PGlite(); let q = Promise.resolve(); return pgStore(async () => { let release; const prev = q; q = new Promise(r => release = r); await prev; return { query: (s, p) => db.query(s, p), release }; }); };
+const password = () => 'pw-' + Math.random().toString(36).slice(2);
 
-for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglite]]) test(`${label}: empty start, setup, roster, activation, permissions`, async t => {
-  const pw = () => 'test-' + Math.random().toString(36).slice(2), setupKey = pw(), mine = pw(), theirs = pw();
-  const server = createApp({ store: make(), setupKey }); await new Promise(r => server.listen(0, '127.0.0.1', r));
+async function start(t, options) {
+  const server = createApp(options); await new Promise(r => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
-  const post = async (path, body = {}, cookie = '', type = 'application/json') => { const r = await fetch(`${base}/api/${path}`, { method: 'POST', headers: { 'content-type': type, cookie }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0], raw: r.headers.get('set-cookie') }; };
-  assert.equal((await post('status')).body.setup, true);
-  assert.deepEqual((await post('places')).body.result, []);
-  const boss = 'owner.one@demo.test', first = 'first@demo.test', second = 'second@demo.test';
-  assert.equal((await post('setup', { key: 'no', email: boss, name: 'n', password: mine })).status, 401);
-  assert.equal((await post('setup', { key: setupKey, email: boss, name: 'n', password: 'short' })).body.error, 'weak');
-  assert.equal((await post('setup', { key: setupKey, email: 'owner', name: 'n', password: mine })).body.error, 'bad_email');
-  const own = await post('setup', { key: setupKey, email: boss, name: 'n', password: mine });
-  assert.match(own.raw, /HttpOnly; SameSite=Strict/);
-  assert.equal((await post('setup', { key: setupKey, email: 'other@demo.test', name: 'n', password: mine })).status, 403);
-  assert.equal((await post('login', { email: ' OWNER.one@demo.test ', password: mine })).status, 200);
-  const rpc = async (cookie, name, args) => post('rpc', { name, args }, cookie);
-  assert.deepEqual((await rpc(own.cookie, 'home')).body.result.courses, []);
-  const c = (await rpc(own.cookie, 'createCourse', { name: 'C', faculty: 'ai' })).body.result.id;
-  const x = (await rpc(own.cookie, 'addSection', { course: c, name: 'S', room: 'R', day: 1, time: '09:00' })).body.result.id;
-  await rpc(own.cookie, 'importRoster', { course: c, section: x, csv: '100001,A\n100002,B' });
-  assert.equal((await post('login', { email: first, password: mine })).status, 401);
-  const codes = (await post('codes', { ids: ['100001', '100002'] }, own.cookie)).body.result;
-  assert.equal((await post('activate', { user: '100001', code: codes[1].code, email: first, password: theirs })).status, 401);
-  assert.equal((await post('activate', { user: '100001', code: codes[0].code, email: boss, password: theirs })).body.error, 'email_taken');
-  const st = await post('activate', { user: '100001', code: codes[0].code.toLowerCase(), email: first, password: theirs });
-  assert.equal(st.status, 200);
-  assert.equal((await post('activate', { user: '100001', code: codes[0].code, email: first, password: theirs })).status, 401);
-  assert.equal((await post('login', { email: first, password: theirs })).status, 200);
-  assert.equal((await post('login', { user: '100001', password: theirs })).status, 401);
-  assert.equal((await post('codes', { ids: ['100002'] }, st.cookie)).status, 403);
-  assert.equal((await post('codes', { ids: [(await rpc(own.cookie, 'me')).body.result.id] }, own.cookie)).status, 403);
-  assert.equal((await rpc(st.cookie, 'createCourse', { name: 'z', faculty: 'ai' })).status, 403);
-  assert.equal((await rpc(st.cookie, 'people', { course: c })).status, 403);
-  assert.equal((await rpc(st.cookie, 'constructor')).status, 400);
-  const pin = { kind: 'gate', name: 'G', lat: 30.143, lng: 31.718 };
-  assert.equal((await rpc(st.cookie, 'addPlace', pin)).status, 403);
-  assert.equal((await rpc(own.cookie, 'addPlace', { ...pin, lat: 0 })).body.error, 'pick_point');
-  assert.equal((await rpc(own.cookie, 'addPlace', pin)).status, 200);
-  assert.equal((await post('places')).body.result.length, 1);
-  assert.equal((await post('x?p=places')).body.result.length, 1);
-  assert.equal((await post('rpc', { name: 'me' }, st.cookie, 'text/plain')).status, 405);
+  const post = async (path, body = {}, cookie = '', type = 'application/json') => {
+    const r = await fetch(`${base}/api/${path}`, { method: 'POST', headers: { 'content-type': type, cookie }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0], raw: r.headers.get('set-cookie') };
+  };
+  const rpc = (cookie, name, args) => post('rpc', { name, args }, cookie);
+  return { base, post, rpc };
+}
+
+// Stands in for the Apps Script.
+function fakeBridge() {
+  const calls = [];
+  return { calls, key: 'bridge-key', broken: false, async call(payload) {
+    calls.push(payload);
+    if (this.broken) throw new Error('down');
+    return payload.action === 'sync' ? { url: 'https://docs.google.com/spreadsheets/d/' + payload.course, failed: [] } : { ok: true };
+  } };
+}
+
+for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglite]]) test(`${label}: accounts, permissions and sessions`, async t => {
+  const { base, post, rpc } = await start(t, { store: make(), taCode: 'only-tas' });
+  assert.deepEqual((await post('status')).body, { mail: false, taCode: true, taClosed: false });
+  const taPw = password(), stPw = password();
+  const ta = { role: 'ta', name: 'Ahmed', email: 'ta@eru.test', password: taPw };
+  assert.equal((await post('signup', ta)).body.error, 'bad_ta_code');
+  assert.equal((await post('signup', { ...ta, taCode: 'only-tas', password: 'short' })).body.error, 'weak');
+  const made = await post('signup', { ...ta, taCode: 'only-tas' });
+  assert.match(made.raw, /HttpOnly; SameSite=Strict/);
+  assert.equal((await post('signup', { ...ta, taCode: 'only-tas', email: 'TA@eru.test' })).body.error, 'email_taken');
+  const stu = await post('signup', { role: 'student', name: 'Mariam', studentId: '900001', email: 'm@eru.test', password: stPw });
+  assert.equal(stu.status, 200);
+
+  const course = (await rpc(made.cookie, 'createCourse', { name: 'DS' })).body.result.id;
+  await rpc(made.cookie, 'addStudents', { course, text: '900001 Mariam' });
+  assert.equal((await rpc(stu.cookie, 'course', { course })).body.result.confirmed, false);
+  assert.equal((await rpc(stu.cookie, 'createCourse', { name: 'x' })).status, 403);
+  assert.equal((await rpc(stu.cookie, 'attend', { course, week: 1, student: '900001' })).status, 403);
+  assert.equal((await rpc(stu.cookie, 'constructor')).status, 400);
+  assert.equal((await rpc('', 'me')).status, 401);
+  assert.equal((await post('rpc', { name: 'me' }, made.cookie, 'text/plain')).status, 405);
+  assert.deepEqual((await post('sync', { course }, made.cookie)).body.result, { off: true });
+  assert.equal((await post('sync', { course }, stu.cookie)).status, 403);
+  assert.equal((await post('forgot', { email: 'ta@eru.test' })).body.error, 'no_mail');
+  assert.equal((await post('tick', { key: 'anything' })).status, 403);
+
+  assert.equal((await post('login', { email: ' TA@eru.test ', password: taPw })).status, 200);
+  for (let i = 0; i < 5; i++) assert.equal((await post('login', { email: 'm@eru.test', password: 'wrong-pass' })).status, 401);
+  assert.equal((await post('login', { email: 'm@eru.test', password: stPw })).status, 429);
   for (const p of ['/..%2fserver.js', '/%2e%2e/package.json']) assert.equal((await fetch(base + p)).status, 404, p);
-  for (let i = 0; i < 5; i++) await post('login', { email: second, password: 'wrong-pass' });
-  assert.equal((await post('login', { email: second, password: 'wrong-pass' })).status, 429);
-  // Files are visible only to people who may see where they are used; joining needs a real code.
-  const up = (await post('upload', { name: 'a/../b.txt', data: Buffer.from('hello').toString('base64') }, st.cookie)).body.result;
-  assert.equal(up.name, 'a_.._b.txt');
-  assert.equal(Buffer.from((await post('file', { id: up.id }, st.cookie)).body.result.data, 'base64').toString(), 'hello');
-  assert.equal((await post('file', { id: up.id }, own.cookie)).status, 403);
-  await rpc(st.cookie, 'send', { thread: `d:${c}:100001`, message: '', file: up.id });
-  assert.equal((await post('file', { id: up.id }, own.cookie)).status, 200);
-  assert.equal((await post('upload', { name: 'x', data: 'A'.repeat(2_850_000) }, st.cookie)).body.error, 'big_file');
-  const newer = 'new.student@demo.test';
-  assert.equal((await post('join', { code: 'WRONG00', user: '100007', name: 'n', email: newer, password: theirs })).body.error, 'bad_join');
-  const code = (await rpc(own.cookie, 'sectionCode', { course: c, section: x })).body.result.code;
-  assert.equal((await post('join', { code, user: '100007', name: 'n', password: theirs })).body.error, 'bad_email');
-  assert.equal((await post('join', { code, user: '100007', name: 'n', email: first, password: theirs })).body.error, 'email_taken');
-  assert.equal((await post('join', { code, user: '100001', name: 'n', email: newer, password: theirs })).body.error, 'has_account');
-  assert.equal((await post('join', { code, user: '100007', name: 'n', email: newer, password: theirs })).status, 200);
-  // Waiting for approval is told only to someone who knows the password.
-  assert.equal((await post('login', { email: newer, password: theirs })).body.error, 'pending');
-  assert.equal((await post('login', { email: newer, password: mine })).body.error, 'login');
-  await rpc(own.cookie, 'decideJoin', { join: (await rpc(own.cookie, 'pending')).body.result.joins[0].id, accept: true });
-  assert.equal((await post('login', { email: newer, password: theirs })).status, 200);
-  // A new assistant waits for the owner.
-  const helper = 'helper@demo.test';
-  assert.equal((await post('ta-signup', { name: 'H', email: helper, password: theirs })).status, 200);
-  assert.equal((await post('login', { email: helper, password: theirs })).body.error, 'pending');
-  await rpc(own.cookie, 'decideTa', { id: (await rpc(own.cookie, 'pending')).body.result.signups[0].id, accept: true });
-  assert.equal((await post('login', { email: helper, password: theirs })).status, 200);
-  await post('logout', {}, st.cookie);
-  assert.equal((await rpc(st.cookie, 'me')).status, 401);
+  const page = await fetch(base + '/');
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.equal((await fetch(base + '/sw.js')).status, 200);
+
+  await post('logout', {}, stu.cookie);
+  assert.equal((await rpc(stu.cookie, 'me')).status, 401);
+});
+
+test('on the hosted site assistant accounts stay closed until a code is set', async t => {
+  assert.equal(fromEnv({ VERCEL: '1' }).openTa, false);
+  assert.equal(fromEnv({}).openTa, true);
+  const { post } = await start(t, { store: fileStore(null), openTa: false });
+  assert.equal((await post('status')).body.taClosed, true);
+  assert.equal((await post('signup', { role: 'ta', name: 'x', email: 'x@eru.test', password: password() })).body.error, 'ta_closed');
+  assert.equal((await post('signup', { role: 'student', name: 'x', studentId: '900001', email: 's@eru.test', password: password() })).status, 200);
+});
+
+test('course sheets follow changes, and a failure is reported and caught up later', async t => {
+  const bridge = fakeBridge(), { post, rpc } = await start(t, { store: fileStore(null), bridge });
+  const ta = await post('signup', { role: 'ta', name: 'Ahmed', email: 'ta@eru.test', password: password() });
+  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
+  assert.deepEqual((await post('sync', { course }, ta.cookie)).body.result, {});
+  assert.equal(bridge.calls.length, 0); // nothing to write yet
+  await rpc(ta.cookie, 'addStudents', { course, text: '900001 Mariam' });
+  const first = await post('sync', { course }, ta.cookie);
+  assert.equal(first.body.result.url, 'https://docs.google.com/spreadsheets/d/' + course);
+  assert.deepEqual(bridge.calls[0].editors, ['ta@eru.test']);
+  assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.synced, true);
+  await post('sync', { course }, ta.cookie);
+  assert.equal(bridge.calls.length, 1); // unchanged, so not written again
+
+  bridge.broken = true;
+  await rpc(ta.cookie, 'attend', { course, week: 1, student: '900001' });
+  const failed = await post('sync', { course }, ta.cookie);
+  assert.equal(failed.status, 502);
+  assert.equal(failed.body.error, 'sheet_failed');
+  assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.synced, false);
+  bridge.broken = false;
+  assert.equal((await post('tick', { key: 'wrong' })).status, 403);
+  assert.equal((await post('tick', { key: 'bridge-key' })).body.synced, 1);
+  assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.synced, true);
+  assert.equal(bridge.calls.at(-1).tabs[1].rows[0][2], 1);
+});
+
+test('a forgotten password is reset with a mailed code, inside the site', async t => {
+  const bridge = fakeBridge(), { post, rpc } = await start(t, { store: fileStore(null), bridge });
+  const old = password(), fresh = password();
+  const me = await post('signup', { role: 'ta', name: 'Ahmed', email: 'ta@eru.test', password: old });
+  assert.deepEqual((await post('forgot', { email: 'nobody@eru.test' })).body, { ok: true });
+  assert.equal(bridge.calls.length, 0);
+  assert.deepEqual((await post('forgot', { email: 'ta@eru.test' })).body, { ok: true });
+  const mail = bridge.calls[0];
+  assert.equal(mail.to, 'ta@eru.test');
+  const code = mail.text.match(/\d{6}/)[0];
+  assert.equal((await post('reset', { email: 'ta@eru.test', code: code === '000000' ? '111111' : '000000', password: fresh })).body.error, 'bad_code');
+  assert.equal((await post('reset', { email: 'ta@eru.test', code, password: 'short' })).body.error, 'weak');
+  const back = await post('reset', { email: 'ta@eru.test', code, password: fresh });
+  assert.equal(back.status, 200);
+  assert.equal((await rpc(me.cookie, 'me')).status, 401); // other sessions are signed out
+  assert.equal((await rpc(back.cookie, 'me')).status, 200);
+  assert.equal((await post('login', { email: 'ta@eru.test', password: old })).status, 401);
+  assert.equal((await post('login', { email: 'ta@eru.test', password: fresh })).status, 200);
+  assert.equal((await post('reset', { email: 'ta@eru.test', code, password: fresh })).body.error, 'bad_code'); // used once
+});
+
+test('timetable reminders are pushed to the phone, and dead phones are forgotten', async t => {
+  const sent = [], bridge = fakeBridge();
+  let now = Date.UTC(2026, 11, 31, 8, 20); // Thursday 10:20 in Cairo
+  const push = vapid => async (sub, payload) => {
+    if (sub.endpoint.includes('dead')) throw Object.assign(new Error('gone'), { statusCode: 410 });
+    sent.push({ key: vapid.publicKey, endpoint: sub.endpoint, note: JSON.parse(payload) });
+  };
+  const { post, rpc } = await start(t, { store: fileStore(null), bridge, push, now: () => now });
+  const ta = await post('signup', { role: 'ta', name: 'Ahmed', email: 'ta@eru.test', password: password(), lang: 'en' });
+  const key = (await post('push-key', {}, ta.cookie)).body.result;
+  assert.ok(key.length > 60);
+  assert.equal((await post('push-key', {}, ta.cookie)).body.result, key); // made once
+  const sub = name => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } });
+  assert.equal((await post('push', { sub: sub('phone') }, ta.cookie)).status, 200);
+  await post('push', { sub: sub('dead') }, ta.cookie);
+  assert.equal((await post('push', { sub: { endpoint: 'https://evil.example/x', keys: sub('a').keys } }, ta.cookie)).status, 400);
+  await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p2', kind: 'office' });
+  assert.equal((await post('tick', { key: 'bridge-key' })).body.sent, 1);
+  assert.deepEqual(sent[0].note, { title: 'Office hours in 10 minutes', body: '10:30 am', tag: 'eru-10:30' });
+  assert.equal(sent[0].key, key);
+  assert.equal((await post('tick', { key: 'bridge-key' })).body.sent, 0); // once only
+  now += 7 * 864e5;
+  assert.equal((await post('tick', { key: 'bridge-key' })).body.sent, 1); // next week, only the living phone
+  assert.equal(sent.length, 2);
+  await rpc(ta.cookie, 'setPrefs', { notify: false });
+  now += 7 * 864e5;
+  assert.equal((await post('tick', { key: 'bridge-key' })).body.sent, 0);
+});
+
+test('only the push services of browsers are accepted', () => {
+  const keys = { p256dh: 'x'.repeat(80), auth: 'y'.repeat(20) };
+  for (const ok of ['https://fcm.googleapis.com/fcm/send/1', 'https://updates.push.services.mozilla.com/wpush/v2/1', 'https://web.push.apple.com/1', 'https://wns2-par02p.notify.windows.com/w/?token=1']) assert.ok(pushTarget({ endpoint: ok, keys }), ok);
+  for (const bad of ['http://fcm.googleapis.com/x', 'https://fcm.googleapis.com:8443/x', 'https://fcm.googleapis.com.evil.test/x', 'https://127.0.0.1/x', 'https://metadata.google.internal/x', 'nonsense']) assert.equal(pushTarget({ endpoint: bad, keys }), null, bad);
 });

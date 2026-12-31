@@ -1,101 +1,169 @@
-// Shared state and building blocks used by every page.
-import { STRINGS } from './i18n.js';
-import { esc, csv } from './util.js';
+// State and the building blocks every screen uses: toasts, bottom sheets, pickers, avatars, the camera.
+import { translate } from './i18n.js';
+import { esc } from './util.js';
 import { icon } from './icons.js';
-export { esc, csv, icon };
+export { esc, icon };
 
 export const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
-export const S = { lang: store.get('lang') || 'ar', api: null, me: null, timers: [], camera: null, flash: null };
+export const S = { lang: store.get('lang') || 'ar', api: null, me: null, timers: [], camera: null };
 export const on = {};
 export const app = document.getElementById('app');
 export const $ = s => app.querySelector(s);
 export const $$ = s => [...app.querySelectorAll(s)];
 
-export const t = (k, v = {}) => (STRINGS[S.lang][k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '');
-export const h = (k, v) => esc(t(k, v));
+export const t = (key, vars) => translate(S.lang, key, vars);
+export const h = (key, vars) => esc(t(key, vars));
+export const bdi = v => `<bdi>${esc(v)}</bdi>`;
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB', ru: 'ru-RU' }[S.lang]);
-export const day = (ms, opt = { day: 'numeric', month: 'short' }) => new Date(ms).toLocaleDateString(locale(), opt);
-export const stamp = ms => new Date(ms).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export const weekdays = () => t('days').split(',');
+export const dayName = (d, style = 'long') => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2026, 7, 2 + d)); // 2 August 2026 is a Sunday
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const go = hash => { if (location.hash === hash) S.render(); else location.hash = hash; };
 // Back to the first screen with exactly one redraw: a second one would wipe what is being typed.
 export const restart = () => go(location.hash.length > 2 ? '#/' : location.hash);
-export const isStaff = () => S.me.role !== 'student';
 
 export function toast(msg, bad) {
   const el = document.getElementById('toast');
   el.textContent = msg; el.className = bad ? 'bad show' : 'show';
-  clearTimeout(el._t); el._t = setTimeout(() => el.className = '', 3500);
+  clearTimeout(el._t); el._t = setTimeout(() => el.className = '', 3200);
 }
-export const oops = e => toast(t('e_' + (e.code || 'network')), true);
+export const oops = e => toast(t('e_' + (e?.code || 'network')), true);
 export async function call(name, args) {
   try { return await S.api.call(name, args); }
-  catch (e) { oops(e); if (e.code === 'auth') { S.me = null; go('#/'); } return null; }
+  catch (e) { oops(e); if (e.code === 'auth') { S.me = null; restart(); } return null; }
 }
 
-export const card = (body, cls = '', id = '') => `<section class="card ${cls}"${id ? ` id="${id}"` : ''}>${body}</section>`;
-export const title = (text, iconName) => `<h2>${iconName ? icon(iconName) : ''}<span>${text}</span></h2>`;
-// A section that stays folded until it is needed.
-export const fold = (key, label, iconName, body, open) => card(`<details data-fold="${key}" ${open || S.open?.has(key) ? 'open' : ''}><summary>${icon(iconName)}${label}</summary>${body}</details>`, 'fold noprint');
-export const empty = (key = 'empty_list', name = 'spark') => `<div class="empty"><span>${icon(name)}</span><p>${h(key)}</p></div>`;
-export const head = (text, sub = '', actions = '') => `<div class="page-head"><div><h1>${text}</h1>${sub ? `<p class="muted">${sub}</p>` : ''}</div>${actions ? `<div class="row noprint">${actions}</div>` : ''}</div>`;
-export const field = (label, html) => `<label>${esc(label)}${html}</label>`;
-export const input = (name, attrs = '', label = t(name)) => field(label, `<input name="${name}" ${attrs}>`);
-export const select = (name, options, label = t(name), value) => field(label, `<select name="${name}">${options.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`);
-export const statusChip = s => `<span class="chip s-${s || 'none'}">${h(s || 'none')}</span>`;
-export const ring = (pct, label) => `<div class="ring" style="--p:${pct ?? 0}" role="img" aria-label="${esc(label)} ${pct ?? '—'}%"><b>${pct === null || pct === undefined ? '—' : pct + '%'}</b></div>`;
-export const bdi = v => `<bdi>${esc(v)}</bdi>`;
-
-export function stopCamera() { S.camera?.getTracks().forEach(x => x.stop()); S.camera = null; }
-export async function scanner(box, onToken) {
-  if (S.camera) { stopCamera(); box.innerHTML = ''; return; }
-  try { S.camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
-  catch { toast(t('no_camera'), true); return; }
-  box.innerHTML = '<video playsinline muted></video>';
-  const video = box.firstChild, canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
-  video.srcObject = S.camera; await video.play();
-  let last = '', lastAt = 0;
-  const loop = setInterval(async () => {
-    if (!S.camera || !video.isConnected) return clearInterval(loop);
-    if (!video.videoWidth) return;
-    canvas.width = video.videoWidth; canvas.height = video.videoHeight; ctx.drawImage(video, 0, 0);
-    const found = window.jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
-    if (found?.data && (found.data !== last || Date.now() - lastAt > 4000)) { last = found.data; lastAt = Date.now(); navigator.vibrate?.(80); await onToken(found.data); }
-  }, 250);
-  S.timers.push(loop);
+// The banner a phone would show, used where real notifications are not available.
+export function banner(title, body, note = '') {
+  const el = document.createElement('button');
+  el.className = 'push-banner';
+  el.innerHTML = `<b>${icon('cap')}</b><span><strong>${esc(title)}</strong><small>${esc(body)}</small>${note ? `<small class="why">${esc(note)}</small>` : ''}</span>`;
+  el.onclick = () => el.remove();
+  document.body.append(el);
+  setTimeout(() => el.remove(), 5500);
 }
-export const qrSvg = text => { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 8, scalable: true }); };
 
-// In-page dialog: native prompt/confirm are blocked inside some embedded viewers.
-export function ask(question, withText) {
+/* ---------- pieces ---------- */
+export const avatar = (name, cls = '') => {
+  const text = String(name || '?').trim(), n = [...text].reduce((a, c) => a + c.codePointAt(0), 0) % 6;
+  const words = text.split(/\s+/), letters = /^[A-Za-zА-Яа-я]/.test(text) && words[1] ? words[0][0] + words[1][0] : [...text][0];
+  return `<span class="avatar g${n} ${cls}" aria-hidden="true">${esc(letters.toUpperCase())}</span>`;
+};
+export const topbar = (title, { back, actions = '' } = {}) => `<header class="top">${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : ''}<h1>${title}</h1><div class="actions">${actions}</div></header>`;
+export const field = (name, label, attrs = '') => `<label class="field"><input name="${name}" placeholder=" " ${attrs}><span>${esc(label)}</span></label>`;
+export const empty = (iconName, text, extra = '') => `<div class="empty"><i>${icon(iconName)}</i><p>${esc(text)}</p>${extra}</div>`;
+export const row = ({ lead, title, sub = '', end = '', tag = 'button', attrs = '', i = 0 }) => `<${tag} class="row-item" style="--i:${i}" ${attrs}>${lead}<span class="grow"><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span>${end}</${tag}>`;
+
+/* ---------- bottom sheets ---------- */
+const open = [];
+export function sheet(html, handlers = {}, { onClose } = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-wrap';
+  wrap.innerHTML = `<button class="scrim" data-close aria-label="${h('close')}" tabindex="-1"></button><div class="sheet" role="dialog" aria-modal="true"><div class="grip"><i></i></div><div class="sheet-body">${html}</div></div>`;
+  document.body.append(wrap);
+  const panel = wrap.querySelector('.sheet');
+  const api = {
+    el: wrap,
+    $: s => wrap.querySelector(s),
+    $$: s => [...wrap.querySelectorAll(s)],
+    set: next => { wrap.querySelector('.sheet-body').innerHTML = next; },
+    close(value) {
+      const at = open.indexOf(api); if (at < 0) return;
+      open.splice(at, 1); wrap.classList.add('out'); setTimeout(() => wrap.remove(), still() ? 0 : 220); onClose?.(value);
+    },
+  };
+  wrap.addEventListener('click', e => {
+    if (e.target.closest('[data-close]')) return api.close();
+    const b = e.target.closest('[data-do]');
+    if (b && b.tagName !== 'FORM' && b.tagName !== 'INPUT') handlers[b.dataset.do]?.(b, e, api);
+  });
+  wrap.addEventListener('submit', e => { e.preventDefault(); handlers[e.target.dataset.do]?.(e.target, e, api); });
+  wrap.addEventListener('input', e => handlers.input?.(e.target, e, api));
+  // Pulling the handle down closes it.
+  const grip = wrap.querySelector('.grip');
+  let from = null;
+  grip.addEventListener('pointerdown', e => { from = e.clientY; grip.setPointerCapture(e.pointerId); });
+  grip.addEventListener('pointermove', e => { if (from !== null) panel.style.transform = `translateY(${Math.max(0, e.clientY - from)}px)`; });
+  const release = e => { if (from === null) return; const far = e.clientY - from > 70; from = null; panel.style.transform = ''; if (far) api.close(); };
+  grip.addEventListener('pointerup', release); grip.addEventListener('pointercancel', release);
+  open.push(api);
+  return api;
+}
+export const closeSheets = () => [...open].forEach(s => s.close());
+addEventListener('keydown', e => { if (e.key === 'Escape') open.at(-1)?.close(); });
+
+// A list to choose from, inside the page instead of the browser's own drop-down.
+export function pick(title, options, current, { grid = false } = {}) {
   return new Promise(done => {
-    const d = document.createElement('dialog');
-    d.innerHTML = `<form method="dialog"><p>${esc(question)}</p>${withText ? `<textarea rows="3" maxlength="300" aria-label="${esc(question)}"></textarea>` : ''}<div class="row"><button class="primary" value="ok">✓</button><button value="no">✕</button></div></form>`;
-    document.body.append(d); d.showModal();
-    d.onclose = () => { const ok = d.returnValue === 'ok', v = d.querySelector('textarea')?.value; d.remove(); done(ok ? (withText ? v : true) : null); };
+    let chosen;
+    const s = sheet(`<h2>${esc(title)}</h2><div class="options ${grid ? 'grid' : ''}">${options.map(([v, label, sub], i) => `<button class="option ${String(v) === String(current) ? 'on' : ''}" style="--i:${Math.min(i, 12)}" data-do="pick" data-v="${esc(v)}"><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${icon('check')}</button>`).join('')}</div>`,
+      { pick: b => { chosen = b.dataset.v; s.close(); } }, { onClose: () => done(chosen) });
+    s.$('.option.on')?.scrollIntoView({ block: 'center' });
+  });
+}
+export function confirmSheet(question, yes, danger) {
+  return new Promise(done => {
+    let answer = false;
+    const s = sheet(`<p class="question">${esc(question)}</p><button class="wide ${danger ? 'red' : 'primary'}" data-do="yes">${esc(yes)}</button><button class="wide soft" data-close>${h('cancel')}</button>`,
+      { yes: () => { answer = true; s.close(); } }, { onClose: () => done(answer) });
+  });
+}
+// Hours and minutes as two wheels that snap, like the time picker of a phone.
+export function pickTime(title, value) {
+  return new Promise(done => {
+    const two = n => String(n).padStart(2, '0'), [hh, mm] = value.split(':');
+    const hours = Array.from({ length: 17 }, (_, i) => two(i + 6)), minutes = Array.from({ length: 12 }, (_, i) => two(i * 5));
+    if (!hours.includes(hh)) hours.push(hh);
+    if (!minutes.includes(mm)) minutes.push(mm);
+    hours.sort(); minutes.sort();
+    const wheel = (name, list, cur) => `<div class="wheel" data-wheel="${name}" tabindex="0">${list.map(v => `<button type="button" data-do="spin" data-v="${v}" class="${v === cur ? 'on' : ''}">${v}</button>`).join('')}</div>`;
+    let result;
+    const s = sheet(`<h2>${esc(title)}</h2><div class="wheels" dir="ltr">${wheel('h', hours, hh)}<b>:</b>${wheel('m', minutes, mm)}</div><button class="wide primary" data-do="ok">${h('done')}</button>`, {
+      spin: b => b.parentElement.scrollTo({ top: b.offsetTop - b.parentElement.clientHeight / 2 + b.offsetHeight / 2, behavior: still() ? 'auto' : 'smooth' }),
+      ok: () => { result = `${s.$('[data-wheel=h] .on').dataset.v}:${s.$('[data-wheel=m] .on').dataset.v}`; s.close(); },
+    }, { onClose: () => done(result) });
+    for (const w of s.$$('.wheel')) {
+      const items = [...w.children], step = items[0].offsetHeight;
+      w.scrollTop = items.findIndex(b => b.classList.contains('on')) * step;
+      w.addEventListener('scroll', () => { const at = Math.max(0, Math.min(items.length - 1, Math.round(w.scrollTop / step))); items.forEach((b, i) => b.classList.toggle('on', i === at)); }, { passive: true });
+    }
   });
 }
 
-/* ---------- files ---------- */
-async function copyRows(rows) {
-  const tsv = rows.map(r => r.map(v => v ?? '').join('\t')).join('\n');
-  try { await navigator.clipboard.writeText(tsv); toast(t('copied')); }
-  catch { const done = ask(t('copy_manual'), true), area = document.querySelector('dialog textarea'); area.removeAttribute('maxlength'); area.value = tsv; await done; }
+// A tick that bursts, for anything saved.
+export function celebrate(text) {
+  navigator.vibrate?.(40);
+  document.getElementById('toast').className = ''; // an old message must not sit over the tick
+  const el = document.createElement('div');
+  el.className = 'burst'; el.setAttribute('role', 'status');
+  el.innerHTML = `<div class="burst-mark">${Array.from({ length: 14 }, (_, i) => `<i style="--a:${i * 360 / 14}deg;--c:${i % 3}"></i>`).join('')}<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-17"/></svg></div>${text ? `<p>${esc(text)}</p>` : ''}`;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 950);
 }
-function save(name, blob) {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+
+/* ---------- camera and codes ---------- */
+export function stopCamera() { S.camera?.getTracks().forEach(x => x.stop()); S.camera = null; }
+export async function scanner(box, onToken) {
+  try { S.camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
+  catch { return false; }
+  box.innerHTML = '<video playsinline muted></video><i class="corners"></i><i class="beam"></i>';
+  const video = box.querySelector('video'), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  video.srcObject = S.camera; await video.play();
+  let last = '', lastAt = 0, busy = false;
+  const loop = setInterval(async () => {
+    if (!S.camera || !video.isConnected) return clearInterval(loop);
+    if (busy || !video.videoWidth) return;
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight; ctx.drawImage(video, 0, 0);
+    const found = window.jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+    if (!found?.data || (found.data === last && Date.now() - lastAt < 4000)) return;
+    last = found.data; lastAt = Date.now(); busy = true; navigator.vibrate?.(80);
+    try { await onToken(found.data); } finally { busy = false; }
+  }, 220);
+  S.timers.push(loop);
+  return true;
 }
-// Inside embedded viewers downloads are blocked, so the table is copied instead.
-export async function exportRows(name, rows, type = 'xlsx') {
-  if (S.api.limited) return copyRows(rows);
-  if (type === 'csv') return save(name + '.csv', new Blob([csv(rows)], { type: 'text/csv;charset=utf-8' }));
-  save(name + '.xlsx', await window.XLSXLite.write(rows, S.lang === 'ar'));
+export const qrSvg = text => { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); };
+
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast(t('copied')); }
+  catch { const s = sheet(`<h2>${h('copy_manual')}</h2><textarea rows="6" readonly></textarea>`); const area = s.$('textarea'); area.value = text; area.select(); }
 }
-export async function readRows(file) {
-  if (/\.xlsx$/i.test(file.name)) return window.XLSXLite.read(file);
-  const text = (await file.text()).replace(/^\uFEFF/, '');
-  return text.split(/\r?\n/).filter(l => l.trim()).map(l => l.split(/[\t,;]/).map(v => v.trim().replace(/^"(.*)"$/, '$1')));
-}
-export const exportButtons = (act = 'xlsx') => S.api.limited ? `<button data-do="${act}">${icon('sheet')}${h('copy')}</button>` : `<button data-do="${act}">${icon('sheet')}Excel</button>`;
