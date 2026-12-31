@@ -26,3 +26,5 @@
 - D-22 (2026-12-31, Claude): one Google Sheet per course, written by an Apps Script web app the owner deploys once. The site holds no Google credentials.
 - D-23 (2026-12-31, Claude, told to the owner): a student sees grades only after an assistant confirms the account, because the ID typed at sign-up is not proven.
 - D-24 (2026-12-31, Claude, told to the owner): on the hosted site, assistant sign-up needs `TA_CODE`.
+- D-25 (2026-12-31): the name ERU ONE is dropped (changes D-19); the site shows "Egyptian Russian University" and the campus picture the owner sent. A second short name is proposed to the owner and is not used until approved.
+- D-26 (2026-12-31): light, dark or the phone's look, chosen per device.

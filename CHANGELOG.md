@@ -1,5 +1,13 @@
 # سجل التغييرات
 
+## 1.1.0 — Light and dark, the university's name and picture
+- Appearance: light, dark, or the phone's own, chosen in the account page; the change opens as a circle from the button.
+- A student's period is a lecture, a section or free (a new button that empties it).
+- New opening: the campus picture gathers from pieces, a burst of light, the name, then the picture flies to the top of the sign-in page. Once per visit; a tap skips it; off with reduced motion.
+- The sign-in and account-choice pages show the campus picture and the name, written letter by letter.
+- The name "ERU ONE" and its cap logo are gone; the site is "Egyptian Russian University" everywhere, with a new app icon.
+- Google script renamed to `google/bridge.gs`.
+
 ## 1.0.0 — Only the assistant and the student, rebuilt
 - Rebuilt from the owner's new list. Nothing outside it remains.
 - Assistant: weekly timetable with four editable periods (section, office hours, quality hours); courses with a student list and free grade items; one Google Sheet per course, shared between its assistants; attendance by ID or QR (attendance, bonus, minus); other grades by ID; optional WhatsApp group and username.

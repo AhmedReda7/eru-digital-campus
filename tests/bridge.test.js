@@ -1,4 +1,4 @@
-// Runs google/eru-one-bridge.gs against small stand-ins for the Google services it uses.
+// Runs google/bridge.gs against small stand-ins for the Google services it uses.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ function google() {
     Logger: { log: m => log.push(m) },
   };
   vm.createContext(context);
-  vm.runInContext(readFileSync(new URL('../google/eru-one-bridge.gs', import.meta.url), 'utf8'), context);
+  vm.runInContext(readFileSync(new URL('../google/bridge.gs', import.meta.url), 'utf8'), context);
   const post = body => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(body) } }).text);
   return { context, post, props, books, mails, fetched, triggers, log };
 }

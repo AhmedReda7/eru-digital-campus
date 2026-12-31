@@ -1,5 +1,6 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, app, t, h, icon, store, call, closeSheets, stopCamera } from './ui.js';
+import { S, on, app, t, h, esc, icon, store, call, closeSheets, stopCamera, paintChrome } from './ui.js';
+import { NAME } from './core.js';
 import { auth } from './views/auth.js';
 import { schedule } from './views/schedule.js';
 import { courses, course, students, items } from './views/courses.js';
@@ -19,7 +20,7 @@ const TABS = {
   ta: [['home', 'schedule', 'home'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
   student: [['home', 'schedule', 'home'], ['qr', 'my_qr_short', 'qr'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
 };
-const frame = (html, tab, motion) => `<nav class="tabs"><span class="tabs-mark" dir="ltr">${icon('cap')}<b>ERU ONE</b></span>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}><i>${icon(ic)}</i><span>${h(label)}</span></a>`).join('')}</nav>
+const frame = (html, tab, motion) => `<nav class="tabs"><span class="tabs-mark" dir="ltr"><i></i><b>${esc(NAME)}</b></span>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}><i>${icon(ic)}</i><span>${h(label)}</span></a>`).join('')}</nav>
   <main class="screen ${motion ? 'in-' + motion : 'still'}">${html}</main>`;
 
 let turn = 0, last = null;
@@ -29,7 +30,7 @@ S.render = async function render() {
   for (const key of Object.keys(on)) delete on[key];
   document.documentElement.lang = S.lang;
   document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
-  document.title = `ERU ONE · ${t('tagline')}`;
+  document.title = NAME;
   const [, name = '', arg] = location.hash.split('/');
   if (!S.me) {
     const html = auth(name, arg), id = `${name}/${arg || ''}`;
@@ -59,6 +60,7 @@ addEventListener('hashchange', () => { closeSheets(); S.render(); });
 
 export async function boot(backend) {
   S.api = backend;
+  paintChrome();
   intro();
   S.status = await backend.status().catch(() => ({}));
   try { S.me = await backend.call('me'); } catch { S.me = null; }

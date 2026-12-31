@@ -1,5 +1,5 @@
 /**
- * ERU ONE bridge. It runs in the Google account that owns the course sheets and does three jobs:
+ * Egyptian Russian University: the Google bridge. It runs in the Google account that owns the course sheets and does three jobs:
  * writes one shared sheet per course, sends password reset codes, and rings the site's reminder clock.
  * Setup steps are in google/README.md.
  */
@@ -34,7 +34,7 @@ function doPost(e) {
     const key = PropertiesService.getScriptProperties().getProperty('KEY');
     if (!key || req.key !== key) throw new Error('key');
     if (req.action === 'sync') out = sync(req);
-    else if (req.action === 'mail') { MailApp.sendEmail(req.to, req.subject, req.text, { name: 'ERU ONE' }); out = { ok: true }; }
+    else if (req.action === 'mail') { MailApp.sendEmail(req.to, req.subject, req.text, { name: 'Egyptian Russian University' }); out = { ok: true }; }
     else throw new Error('action');
   } catch (err) {
     out = { error: String(err.message || err) };
@@ -90,6 +90,6 @@ function write(book, tab) {
   sheet.setFrozenRows(1);
   if (!sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).length) {
     // A warning, not a lock: the site rewrites these two tabs, so notes belong in a tab of your own.
-    sheet.protect().setDescription('ERU ONE').setWarningOnly(true);
+    sheet.protect().setDescription('Egyptian Russian University').setWarningOnly(true);
   }
 }

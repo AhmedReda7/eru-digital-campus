@@ -33,7 +33,8 @@ export function sha256(str) {
 
 export const DAYS = [6, 0, 1, 2, 3, 4]; // Saturday to Thursday
 export const WEEKS = 16;
-export const KINDS = { ta: ['section', 'office', 'quality'], student: ['section', 'lecture'] };
+export const NAME = 'Egyptian Russian University';
+export const KINDS = { ta: ['section', 'office', 'quality'], student: ['lecture', 'section'] };
 export const CLASSES = ['section', 'lecture']; // the kinds that have a course and a place
 const DEFAULT_PERIODS = [['09:00', '10:30'], ['10:30', '12:00'], ['12:00', '12:30'], ['12:30', '15:00']];
 const MAX_STUDENTS = 600;
@@ -339,7 +340,7 @@ export function sheetData(s, c, word) {
     header: ['ID', word('name'), ...weeks.map(w => word('week_short', { n: w })), word('attended'), word('bonus'), word('minus'), word('total')],
     rows: c.students.map(p => { const own = c.att[p.id] || {}, t = totals(own); return [safe(p.id), safe(p.name), ...weeks.map(w => own[w]?.present ? 1 : ''), t.attended, t.bonus, t.minus, t.attended + t.bonus - t.minus]; }),
   };
-  return { course: c.id, rev: c.rev, title: `ERU ONE - ${c.name}`, editors: c.tas.map(id => person(s, id)?.email).filter(Boolean), tabs: [grades, attendance] };
+  return { course: c.id, rev: c.rev, title: `${c.name} - ${NAME}`, editors: c.tas.map(id => person(s, id)?.email).filter(Boolean), tabs: [grades, attendance] };
 }
 
 /* ---------- reminders for the timetable ---------- */

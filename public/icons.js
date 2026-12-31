@@ -29,5 +29,9 @@ const P = {
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',
   chart: 'M4 20V4M4 20h16M8 17v-5M12 17V8M16 17v-9',
   info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.500v.5',
+  sun: 'M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400',
+  moon: 'M20 14.500A8.500 8.500 0 019.500 4a8.500 8.500 0 1010.500 10.500z',
+  device: 'M7 3h10a1 1 0 011 1v16a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zM10.500 18h3',
+  cup: 'M5 9h11v6a4 4 0 01-4 4H9a4 4 0 01-4-4zM16 11h1.500a2.500 2.500 0 010 5H16M8.500 3v3M12.500 3v3',
 };
 export const icon = n => `<svg class="ic ic-${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n] || P.check}"/></svg>`;

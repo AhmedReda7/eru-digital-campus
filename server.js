@@ -9,7 +9,7 @@ import { run, isAction, emptyState, signUp, cleanEmail, digits, sheetData, dueRe
 import { translate, reminder } from './public/i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 export const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'" };
 const LOCK = 15 * 60_000, SESSION = 14 * 864e5;
@@ -58,7 +58,7 @@ export function pgStore(connect) {
 }
 
 /* ---------- outside services ---------- */
-// The Apps Script in google/eru-one-bridge.gs: it writes the course sheets and sends the reset mails.
+// The Apps Script in google/bridge.gs: it writes the course sheets and sends the reset mails.
 export function googleBridge(url, key, send = fetch) {
   return { key, async call(payload) {
     const r = await send(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, key }), signal: AbortSignal.timeout(25_000) });

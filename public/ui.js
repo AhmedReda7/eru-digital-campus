@@ -17,6 +17,20 @@ export const bdi = v => `<bdi>${esc(v)}</bdi>`;
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB', ru: 'ru-RU' }[S.lang]);
 export const dayName = (d, style = 'long') => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2026, 7, 2 + d)); // 2 August 2026 is a Sunday
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// The look: '' follows the phone, or 'light' / 'dark'.
+export const look = () => { const v = store.get('mode'); return v === 'light' || v === 'dark' ? v : ''; };
+export function paintChrome() {
+  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = (look() || ((m.getAttribute('media') || '').includes('dark') ? 'dark' : 'light')) === 'dark' ? '#000000' : '#ffffff';
+}
+// `after` runs together with the change, so the old picture still shows the old choice.
+export function setLook(next, at, after) {
+  store.set('mode', next);
+  const root = document.documentElement;
+  const apply = () => { if (next) root.dataset.mode = next; else delete root.dataset.mode; paintChrome(); after?.(); };
+  if (!document.startViewTransition || still()) return apply();
+  const r = Math.hypot(Math.max(at.x, innerWidth - at.x), Math.max(at.y, innerHeight - at.y));
+  document.startViewTransition(apply).ready.then(() => root.animate({ clipPath: [`circle(0px at ${at.x}px ${at.y}px)`, `circle(${r}px at ${at.x}px ${at.y}px)`] }, { duration: 550, easing: 'cubic-bezier(.4, 0, .2, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+}
 export const go = hash => { if (location.hash === hash) S.render(); else location.hash = hash; };
 // Back to the first screen with exactly one redraw: a second one would wipe what is being typed.
 export const restart = () => go(location.hash.length > 2 ? '#/' : location.hash);

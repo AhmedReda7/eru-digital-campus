@@ -1,4 +1,4 @@
-# ERU ONE — architecture and scope
+# Egyptian Russian University — architecture and scope
 
 ## Architecture
 Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build step for the site.
@@ -8,7 +8,8 @@ Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build ste
 | Rules and permissions, shared by server and preview | `public/core.js` |
 | Server: accounts, sessions, limits, sheets, password mail, reminders | `server.js`, `api/index.js` |
 | Screens | `public/app.js`, `public/views/` |
-| Google side: sheets, mail, the five-minute clock | `google/eru-one-bridge.gs` |
+| Opening and looks | `public/intro.js`, `public/theme.js`, `public/brand.js`, `public/campus.jpg` |
+| Google side: sheets, mail, the five-minute clock | `google/bridge.gs` |
 | Single-file preview with trial data | `preview/`, `build-demo.mjs` |
 
 Decision D-19: keep this stack; it is tested, small and fast on phones.
