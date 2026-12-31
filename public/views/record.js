@@ -17,7 +17,9 @@ const find = (c, value) => { const id = digits(value).trim().toLowerCase(); retu
 const missing = (c, value) => digits(value).trim().length >= Math.min(20, ...c.students.map(p => p.id.length));
 // One line under the box, only when there is something to say.
 const line = (text, bad) => text ? `<p class="${bad ? 'alert' : 'hint'} center">${esc(text)}</p>` : '';
-const notFound = (c, value) => line(missing(c, value) ? t('not_in_list') : '', true);
+const searching = () => `<p class="searching">${icon('search')}<span>${h('searching')}</span><b aria-hidden="true">${'<i>.</i>'.repeat(5)}</b></p>`;
+// No match yet: still typing, or a whole ID that nobody on the list has.
+const notFound = (c, value) => !value.trim() ? '' : missing(c, value) ? line(t('not_in_list'), true) : searching();
 const head = (name, id) => `<div class="who-head">${avatar(name)}<div class="grow"><h2>${bdi(name)}</h2><p class="id"><bdi dir="ltr">${esc(id)}</bdi></p></div></div>`;
 // Another ID that goes on from what is typed, so the typing may not be over.
 const longer = (c, p) => c.students.some(x => x !== p && x.id.toLowerCase().startsWith(p.id.toLowerCase()));

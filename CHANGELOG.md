@@ -3,6 +3,7 @@
 ## 1.8.2 — Clearer recording
 - The week is a large bar right above the ID box or the camera, and its number is on the submit button too.
 - One box to type in, saying "type the ID"; the empty card below it is gone, for attendance and for scores.
+- While an ID is being typed the screen says it is searching.
 - After a scan: Next, for the next student, and Search by ID.
 
 ## 1.8.1 — Students have days off

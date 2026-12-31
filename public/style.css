@@ -275,6 +275,12 @@ a.row-item:hover, button.row-item:hover { background: var(--fill); }
 .idbox input:focus { border-color: var(--violet); }
 .idbox input::placeholder { color: var(--muted); opacity: .8; font-size: 24px; letter-spacing: 0; }
 [dir=rtl] .idbox input:placeholder-shown { direction: rtl; letter-spacing: 0; }
+.searching { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 18px; color: var(--muted); font-size: 19px; font-weight: 600; }
+.searching .ic { width: 22px; height: 22px; }
+.searching b { margin-inline-start: -5px; }
+.searching i { font-style: normal; animation: dot 1.2s infinite both; }
+.searching i:nth-child(2) { animation-delay: .15s; } .searching i:nth-child(3) { animation-delay: .3s; } .searching i:nth-child(4) { animation-delay: .45s; } .searching i:nth-child(5) { animation-delay: .6s; }
+@keyframes dot { 0%, 70%, 100% { opacity: .2; } 35% { opacity: 1; } }
 .week-bar { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; margin-bottom: 12px; padding: 8px 20px; border-radius: 20px; background: var(--grad); color: #fff; font-size: 22px; font-weight: 600; }
 .week-bar b { font: 700 46px/1 'Alexandria', 'Plex', sans-serif; }
 .week-bar em { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; font-style: normal; font-size: 15px; }
