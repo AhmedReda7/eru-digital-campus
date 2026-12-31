@@ -43,7 +43,7 @@ export async function schedule() {
 }
 
 async function editSlot(day, period) {
-  const me = S.me, old = me.schedule[`${day}:${period.id}`], student = me.role === 'student';
+  const me = S.me, old = me.schedule[`${day}:${period.id}`];
   const courses = await call('courses') || [];
   const names = [...new Set([...courses.map(c => c.name), ...Object.values(me.schedule).map(x => x.course).filter(Boolean)])].slice(0, 8);
   const save = async (value, from) => {
@@ -55,11 +55,10 @@ async function editSlot(day, period) {
     <div class="two">${field('building', t('building'), `maxlength="40" value="${esc(old?.building || '')}"`)}${field('lab', t('lab'), `maxlength="40" value="${esc(old?.lab || '')}"`)}</div>
     <button class="primary wide">${h('save')}</button></form>`;
   const s = sheet(`<h2>${esc(dayName(day))}</h2><p class="muted">${esc(clock(period.from))} – ${esc(clock(period.to))}</p>
-    <div class="kinds">${KINDS[me.role].map(k => `<button class="kind k-${k} ${old?.kind === k ? 'on' : ''}" data-do="kind" data-v="${k}"><i>${icon(ICONS[k])}</i>${h('k_' + k)}</button>`).join('')}${student ? `<button class="kind k-free ${old ? '' : 'on'}" data-do="kind" data-v=""><i>${icon('cup')}</i>${h('k_free')}</button>` : ''}</div>
-    <div data-form>${CLASSES.includes(old?.kind) ? form(old.kind) : ''}</div>
-    ${old && !student ? `<button class="wide soft red" data-do="clear">${icon('trash')}${h('make_free')}</button>` : ''}`, {
+    <div class="kinds">${KINDS[me.role].map(k => `<button class="kind k-${k} ${old?.kind === k ? 'on' : ''}" data-do="kind" data-v="${k}"><i>${icon(ICONS[k])}</i>${h('k_' + k)}</button>`).join('')}<button class="kind k-free ${old ? '' : 'on'}" data-do="kind" data-v=""><i>${icon('cup')}</i>${h('k_free')}</button></div>
+    <div data-form>${CLASSES.includes(old?.kind) ? form(old.kind) : ''}</div>`, {
     kind: (b, _, from) => {
-      // The student's third choice leaves the period empty.
+      // The last choice leaves the period empty.
       if (!b.dataset.v) return old ? save({ kind: '' }, from) : from.close();
       s.$$('.kind').forEach(x => x.classList.toggle('on', x === b));
       // Office and quality hours need no details, so one tap saves them.
@@ -68,7 +67,6 @@ async function editSlot(day, period) {
     },
     name: b => { s.$('input[name=course]').value = b.dataset.v; },
     class: (f, _, from) => save({ kind: f.dataset.kind, course: f.course.value, building: f.building.value, lab: f.lab.value }, from),
-    clear: (_, __, from) => save({ kind: '' }, from),
   });
 }
 
