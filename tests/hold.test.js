@@ -26,6 +26,11 @@ test('every control on every screen has something to say when it is held', () =>
   for (const key of ['daytype_work', 'daytype_off', 'daytype_research', 'look_light', 'look_dark', 'look_system']) assert.ok(TIPS.ar[key], key);
 });
 
+test('every page, signed in or not, ends with the line that tells of it', () => {
+  for (const file of ['app.js', 'views/auth.js']) assert.equal(read(file).split('${foot()}').length, 2, file);
+  assert.match(read('ui.js'), /foot = \(\) => `<div class="foot">\$\{holdHint\(\)\}/);
+});
+
 test('so does every link inside the site, and every page', () => {
   const pages = [...read('app.js').matchAll(/(\w+): \{ view: /g)].map(m => m[1]);
   assert.ok(pages.length > 7);

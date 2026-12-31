@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 1.11.1 — The press-and-hold line on every page
+- The small line that says anything can be pressed and held is now at the foot of every page, signed in or not, above the maker's credit. It was only under the timetable.
+
 ## 1.11.0 — Twelve weeks, a midterm week, and things to turn off
 - A term has 12 weeks. Week 6 is the midterm week: no lectures, sections, attendance or reminders, for students and assistants. An assistant says once, on the home page, which week it is; it counts by itself from then on, and their students follow it.
 - A minus asks where it comes off: the bonus, the attendance or any grade item except the midterm. The student sees it on that item, the sheet writes the mark with the minus already off and logs it, and one tap takes it back.

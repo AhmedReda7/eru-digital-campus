@@ -101,8 +101,12 @@ export const avatar = (name, cls = '') => {
 };
 export const topbar = (title, { back, actions = '' } = {}) => `<header class="top">${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : ''}<h1>${title}</h1><div class="actions">${actions}</div></header>`;
 export const field = (name, label, attrs = '') => `<label class="field"><input name="${name}" placeholder=" " ${attrs}><span>${esc(label)}</span></label>`;
-// Who made the site, at the foot of every page.
-export const credit = () => `<p class="credit"><span>${h('credit')}</span><a href="https://wa.me/7med_reda" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('courses')}@7med_reda</a></p>`;
+// The foot of every page: a line that tells of press and hold, beside the squares that gather around a finger, and who made the site.
+// The ring starts where it would be by now, so drawing the page again does not make it jump.
+const ring = Array.from({ length: 8 }, (_, i) => `<b style="--i:${i}"></b>`).join('');
+const holdHint = () => `<p class="hold-hint" data-tip="hint_self"><i aria-hidden="true" style="--from:-${Math.round(performance.now() % 4000)}ms">${ring}</i><span>${h('hold_hint')}</span></p>`;
+const credit = () => `<p class="credit"><span>${h('credit')}</span><a href="https://wa.me/7med_reda" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('courses')}@7med_reda</a></p>`;
+export const foot = () => `<div class="foot">${holdHint()}${credit()}</div>`;
 export const empty = (iconName, text, extra = '') => `<div class="empty"><i>${icon(iconName)}</i><p>${esc(text)}</p>${extra}</div>`;
 export const row = ({ lead, title, sub = '', end = '', tag = 'button', attrs = '', i = 0 }) => `<${tag} class="row-item" style="--i:${i}" ${attrs}>${lead}<span class="grow"><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span>${end}</${tag}>`;
 

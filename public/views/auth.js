@@ -1,5 +1,5 @@
 // Sign in, create an account, and get back in after forgetting the password.
-import { S, on, t, h, esc, icon, call, go, oops, restart, field, pick, store, figurePicker, credit, ENGLISH_INPUT } from '../ui.js';
+import { S, on, t, h, esc, icon, call, go, oops, restart, field, pick, store, figurePicker, foot, ENGLISH_INPUT } from '../ui.js';
 import { NAME } from '../core.js';
 import { LANGS } from '../i18n.js';
 import { nameLetters } from '../brand.js';
@@ -8,7 +8,7 @@ import { welcome } from '../intro.js';
 const title = () => `<h1 class="campus-name" dir="ltr" aria-label="${esc(NAME)}">${nameLetters()}</h1>`;
 const shell = (body, { back } = {}) => `<div class="auth">
   <header>${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : '<span></span>'}<button class="pill" data-do="lang">${icon('globe')}${esc(LANGS.find(l => l[0] === S.lang)[1])}</button></header>
-  <main class="auth-body">${body}</main>${credit()}</div>`;
+  <main class="auth-body">${body}</main>${foot()}</div>`;
 const password = (label = t('password'), auto = 'current-password') => `<div class="secret">${field('password', label, `type="password" required minlength="8" autocomplete="${auto}" dir="ltr"`)}<button type="button" class="peek" data-do="peek" aria-label="${h('show_password')}">${icon('eye')}</button></div>`;
 const email = () => field('email', t('email'), 'type="email" required autocomplete="email" inputmode="email" dir="ltr"');
 

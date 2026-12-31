@@ -49,9 +49,6 @@ function week(who, day, own) {
   };
 }
 
-// The squares that gather around a finger, small, beside the line that tells of it.
-const ringDots = Array.from({ length: 8 }, (_, i) => `<b style="--i:${i}"></b>`).join('');
-
 // The greeting with the bell, and what both timetable screens answer to.
 function greeting(me) {
   const rings = ringing();
@@ -105,8 +102,7 @@ export async function schedule() {
     ${Object.keys(me.schedule).length || midterms ? '' : `<div class="nudge"><i>${icon('edit')}</i><p><strong>${h('write_schedule')}</strong><span>${h('write_schedule_hint')}</span></p></div>`}
     <div class="day-title"><h2>${esc(dayName(day))}</h2>${midterms ? '' : `<button class="pill" data-do="periods">${icon('clock')}${h('edit_periods')}</button>`}</div>
     ${midterms ? '' : dayType}
-    ${body}
-    <p class="hold-hint" data-tip="hint_self"><i aria-hidden="true">${ringDots}</i><span>${h('hold_hint')}</span></p>`;
+    ${body}`;
 }
 
 // The weeks of the assistants who teach a student. Nothing in it can be changed.
