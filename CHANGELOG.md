@@ -1,5 +1,12 @@
 # سجل التغييرات
 
+## 1.5.0 — A real Excel file like the department sheet, and names in English
+- Each course has "Download the Excel file": a real .xlsx laid out like the department's attendance sheet, with three tabs. `Sheet1` has the heading, the course card, weeks 1–16, quizzes and their total, attendance, class work, bonus, project, Mi-T, final and total, with formulas. `GradeLog` and `AttendanceLog` record who got what and when.
+- The Google sheet and the table on screen are drawn from the same description, so the three always match.
+- Course details for the top of the sheet (course code, section, department, faculty, term) are optional, under the course's name and WhatsApp.
+- Names of people, courses and grade items are written in English in both languages of the screen; an Arabic name is refused with a message, and a pasted list keeps the refused lines in the box.
+- Trial data is in English and labelled "(trial)".
+
 ## 1.4.0 — Days off, and students see their assistants' timetables
 - An assistant marks any weekday as a day off or a research day: it shows empty and sends no reminder. What was written on it is kept and comes back with a working day.
 - A student has a second view beside their own timetable: the weeks of the assistants who teach them, to read only, once an assistant has confirmed their account.

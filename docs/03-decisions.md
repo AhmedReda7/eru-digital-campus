@@ -32,3 +32,6 @@
 - D-28 (2026-12-31): the owner dislikes the picture opening. The picture is dropped; a drawn scene between a student and an assistant turns into the university name (changes D-25).
 - D-29 (2026-12-31): an assistant can make a whole weekday a day off or a research day. It is empty and silent; its entries are kept, not deleted (Claude's choice, told to the owner).
 - D-30 (2026-12-31): students see the timetables of the assistants who teach them (adds to the D-21 list). Only after the account is confirmed, as with grades (Claude's choice, told to the owner).
+- D-31 (2026-12-31): the course sheet is a real Excel file laid out like the sheet the owner showed (read only, never edited, nothing copied from its data). The .xlsx, the Google sheet and the on-screen table come from one description, `public/workbook.js`.
+- D-32 (2026-12-31): names (people, courses, grade items) are written in English in both languages of the screen.
+- D-33 (2026-12-31, Claude, told to the owner): the total is quizzes + weeks attended (one mark each) + other scores + bonus − minus. To be changed if attendance is marked differently. The unlabelled column of the shown sheet is left out, and its logo spot stays empty until the owner sends the image.

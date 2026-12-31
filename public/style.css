@@ -394,6 +394,13 @@ table { border-collapse: collapse; font-size: 13px; white-space: nowrap; min-wid
 th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: start; }
 th { position: sticky; top: 0; background: var(--fill); }
 
+/* ---------- what the sheet writes above the marks ---------- */
+details.more { margin-top: 10px; }
+details.more summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 0 14px; border-radius: 14px; background: var(--fill); font-weight: 600; cursor: pointer; list-style: none; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more summary .ic { transition: transform .2s var(--out); }
+details.more[open] summary .ic { transform: rotate(180deg); }
+
 /* ---------- feedback ---------- */
 #toast { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; z-index: 60; max-width: min(92vw, 420px); padding: 11px 18px; border-radius: 99px; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 14px; text-align: center; pointer-events: none; transform: translate(-50%, -180%); visibility: hidden; transition: transform .35s var(--spring), visibility .35s; }
 #toast.show { transform: translate(-50%, 0); visibility: visible; }

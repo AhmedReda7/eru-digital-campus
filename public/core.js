@@ -1,5 +1,6 @@
 // Domain rules and permissions. The same file runs on the server and in the single-device preview.
 import { LANGS, knownLang } from './i18n.js';
+import { gradeBook, STYLES, BORDERS } from './workbook.js';
 
 export class AppError extends Error { constructor(code) { super(code); this.code = code; } }
 const fail = code => { throw new AppError(code); };
@@ -42,6 +43,9 @@ export const CLASSES = ['section', 'lecture']; // the kinds that have a course a
 export const DAY_TYPES = ['off', 'research'];
 const DEFAULT_PERIODS = [['09:00', '10:30'], ['10:30', '12:00'], ['12:00', '12:30'], ['12:30', '15:00']];
 const MAX_STUDENTS = 600;
+const LOG_LIMIT = 4000; // the newest lines of each history are kept
+export const FACULTY = 'Faculty of Artificial Intelligence';
+const DETAILS = ['courseCode', 'section', 'department', 'faculty', 'term']; // the course card of the sheet
 
 export const emptyState = secret => ({ v: 2, secret, seq: 0, users: [], courses: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
 const sign = (s, msg) => sha256(s.secret + '|' + msg + '|' + s.secret).slice(0, 16);
@@ -52,6 +56,11 @@ const nid = (s, p) => p + (++s.seq);
 export const digits = v => String(v ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) & 15));
 export const toNumber = v => { const t = digits(v).trim().replace(/[\u066b,]/g, '.'); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
 const text = (v, max, optional) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); if (!t && !optional) fail('empty'); return t; };
+// Names are written in English whatever the language of the screen, so every list and sheet reads the same.
+const ENGLISH = /^[\p{Script=Latin}\d(][\p{Script=Latin}\d .,'()&+\-\/#:_]*$/u;
+// Without the invisible direction marks and curly punctuation that phones and Excel put in.
+const plain = v => String(v ?? '').normalize('NFC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u2013\u2014]/g, '-');
+const english = (v, max, optional) => { const t = text(digits(plain(v)), max, optional); if (t && !ENGLISH.test(t)) fail('english'); return t; };
 export const cleanId = v => { const id = digits(v).trim(); if (!/^(?=.*\d)[A-Za-z0-9-]{3,20}$/.test(id)) fail('bad_id'); return id; };
 export function cleanEmail(v) {
   const email = String(v ?? '').trim().toLowerCase();
@@ -80,15 +89,17 @@ export function cleanWhatsapp(v) {
 }
 // One student per line, in either order: "900001 Ahmed Ali", "Ahmed Ali<tab>900001", "1, 900001, Ahmed".
 export function parseStudents(raw) {
-  const found = new Map(), bad = [];
+  const found = new Map(), bad = [], foreign = [];
   for (const line of String(raw ?? '').split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const parts = digits(line).split(/[\s,;|\u060c"]+/).filter(Boolean);
+    const parts = digits(plain(line)).split(/[\s,;|\u060c"]+/).filter(Boolean);
     const ids = parts.filter(p => /^(?=(.*\d){3})[A-Za-z0-9-]{3,20}$/.test(p)).sort((a, b) => b.length - a.length);
     const id = ids[0], name = parts.filter(p => p !== id && !/^\d+[.)-]?$/.test(p)).join(' ').slice(0, 80);
-    if (id && name) found.set(id, name); else bad.push(line.trim().slice(0, 60));
+    if (!id || !name) bad.push(line.trim().slice(0, 60));
+    else if (!ENGLISH.test(name)) foreign.push(line.trim().slice(0, 60));
+    else found.set(id, name);
   }
-  return { list: [...found].map(([id, name]) => ({ id, name })), bad };
+  return { list: [...found].map(([id, name]) => ({ id, name })), bad, foreign };
 }
 
 /* ---------- accounts ---------- */
@@ -98,7 +109,7 @@ export function signUp(s, { role, name, email, studentId, pass, lang }) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
   email = cleanEmail(email);
   if (emailTaken(s, email)) fail('email_taken');
-  const u = { id: nid(s, 'u'), role, name: text(name, 80), email, pass, lang: knownLang(lang), notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
+  const u = { id: nid(s, 'u'), role, name: english(name, 80), email, pass, lang: knownLang(lang), notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   if (role === 'student') {
     u.studentId = cleanId(studentId);
     if (accountOf(s, u.studentId)) fail('id_taken');
@@ -116,6 +127,20 @@ const need = (u, role) => { if (u.role !== role) fail('forbidden'); };
 const mine = (s, u, id) => { const c = courseOf(s, id); if (u.role !== 'ta' || !c.tas.includes(u.id)) fail('forbidden'); return c; };
 const enrolled = (c, studentId) => c.students.find(x => x.id === studentId) || fail('not_in_course');
 const touch = c => { c.rev += 1; };
+const staffOf = (s, c) => c.tas.map(id => person(s, id)?.name).filter(Boolean);
+// The term a course starts in: autumn from September to January, spring from February to June, then summer.
+export function termOf(now) {
+  const [year, month] = wallClock(now).date.split('-').map(Number), first = month >= 9 ? year : year - 1;
+  return `${month >= 9 || month === 1 ? 'Fall' : month <= 6 ? 'Spring' : 'Summer'} ${first}/${first + 1}`;
+}
+const details = (given, old) => Object.fromEntries(DETAILS.map(k => [k, english(given[k] ?? old[k], k === 'faculty' || k === 'department' ? 80 : 30, true)]));
+// The two histories the sheet keeps beside the marks: who was given what, and when.
+function note(c, kind, line) {
+  const log = c.log ||= { grades: [], attendance: [] };
+  log[kind].push(line);
+  if (log[kind].length > LOG_LIMIT) log[kind].shift();
+}
+const bonusBalance = (c, studentId) => { const t = totals(c.att[studentId]); return t.bonus - t.minus; };
 export const joinCode = (s, c) => sign(s, `ta.${c.id}`).slice(0, 7).toUpperCase();
 export const qrToken = (s, studentId) => `ERU.${studentId}.${sign(s, 'qr.' + studentId)}`;
 function readQr(s, token) {
@@ -162,7 +187,7 @@ const actions = {
     if (!kind) delete u.schedule[key];
     else {
       if (!KINDS[u.role].includes(kind)) fail('bad_input');
-      u.schedule[key] = CLASSES.includes(kind) ? { kind, course: text(course, 80), building: text(building, 40, true), lab: text(lab, 40, true) } : { kind };
+      u.schedule[key] = CLASSES.includes(kind) ? { kind, course: english(course, 80), building: text(building, 40, true), lab: text(lab, 40, true) } : { kind };
     }
     return { ok: true };
   },
@@ -176,10 +201,10 @@ const actions = {
     return { ok: true };
   },
 
-  createCourse(s, u, { name, groupLink, whatsapp }) {
+  createCourse(s, u, given, now) {
     need(u, 'ta');
-    const c = { id: nid(s, 'c'), name: text(name, 80), tas: [u.id], students: [], items: [], att: {}, scores: {}, confirmed: [], groupLink: cleanGroup(groupLink), contacts: {}, sheet: null, rev: 1, syncedRev: 0, lang: u.lang };
-    const contact = cleanWhatsapp(whatsapp);
+    const c = { id: nid(s, 'c'), name: english(given.name, 80), ...details(given, { faculty: FACULTY, term: termOf(now) }), tas: [u.id], students: [], items: [], att: {}, scores: {}, log: { grades: [], attendance: [] }, confirmed: [], groupLink: cleanGroup(given.groupLink), contacts: {}, sheet: null, rev: 1, syncedRev: 0 };
+    const contact = cleanWhatsapp(given.whatsapp);
     if (contact) c.contacts[u.id] = contact;
     s.courses.push(c);
     return { id: c.id };
@@ -191,17 +216,17 @@ const actions = {
     if (!c.tas.includes(u.id)) { c.tas.push(u.id); touch(c); }
     return { id: c.id };
   },
-  saveCourse(s, u, { course, name, groupLink, whatsapp }) {
-    const c = mine(s, u, course);
-    const next = { name: text(name, 80), groupLink: cleanGroup(groupLink), contact: cleanWhatsapp(whatsapp) };
-    if (next.name !== c.name) touch(c);
-    c.name = next.name; c.groupLink = next.groupLink;
-    if (next.contact) c.contacts[u.id] = next.contact; else delete c.contacts[u.id];
+  saveCourse(s, u, given) {
+    const c = mine(s, u, given.course);
+    const next = { name: english(given.name, 80), ...details(given, c) }, groupLink = cleanGroup(given.groupLink), contact = cleanWhatsapp(given.whatsapp);
+    if (Object.entries(next).some(([k, v]) => v !== (c[k] ?? ''))) touch(c);
+    Object.assign(c, next, { groupLink });
+    if (contact) c.contacts[u.id] = contact; else delete c.contacts[u.id];
     return { ok: true };
   },
   addStudents(s, u, { course, text: raw }) {
-    const c = mine(s, u, course), { list, bad } = parseStudents(String(raw ?? '').slice(0, 60_000));
-    if (!list.length) fail('no_students');
+    const c = mine(s, u, course), { list, bad, foreign } = parseStudents(String(raw ?? '').slice(0, 60_000));
+    if (!list.length) fail(foreign.length ? 'english' : 'no_students');
     let added = 0, changed = 0;
     for (const p of list) {
       const old = c.students.find(x => x.id === p.id);
@@ -209,7 +234,7 @@ const actions = {
       else if (old.name !== p.name) { old.name = p.name; changed++; }
     }
     if (added || changed) touch(c);
-    return { added, changed, bad: bad.slice(0, 20) };
+    return { added, changed, bad: bad.slice(0, 20), foreign: foreign.slice(0, 20) };
   },
   removeStudent(s, u, { course, student }) {
     const c = mine(s, u, course);
@@ -217,6 +242,7 @@ const actions = {
     c.students = c.students.filter(x => x.id !== student);
     delete c.att[student];
     for (const scores of Object.values(c.scores)) delete scores[student];
+    if (c.log) for (const kind of ['grades', 'attendance']) c.log[kind] = c.log[kind].filter(line => line[1] !== student);
     const a = accountOf(s, student);
     if (a) c.confirmed = c.confirmed.filter(id => id !== a.id);
     s.audit.push({ at: Date.now(), by: u.id, what: 'remove_student', course: c.id, student });
@@ -224,7 +250,7 @@ const actions = {
     return { ok: true };
   },
   saveItem(s, u, { course, item, name, max }) {
-    const c = mine(s, u, course), label = text(name, 40), top = maxScore(max);
+    const c = mine(s, u, course), label = english(name, 40), top = maxScore(max);
     if (c.items.some(i => i.id !== item && i.name.toLowerCase() === label.toLowerCase())) fail('item_exists');
     if (item) {
       const found = c.items.find(i => i.id === item) || fail('not_found');
@@ -248,30 +274,38 @@ const actions = {
   },
 
   // via 'qr' means the student stood there with their own code, which also confirms their account.
-  attend(s, u, { course, week, student, present = true, via }) {
+  attend(s, u, { course, week, student, present = true, via }, now) {
     const c = mine(s, u, course), w = weekNo(week);
     enrolled(c, student);
-    cell(c, student, w).present = !!present;
+    const box = cell(c, student, w);
+    if (box.present !== !!present) {
+      box.present = !!present;
+      note(c, 'attendance', [now, student, w, 0, bonusBalance(c, student), present ? 'Attendance' : 'Attendance cancelled']);
+    }
     if (via === 'qr') confirmStudent(s, c, student);
     touch(c);
     return { record: recordOf(c, student), status: statusOf(s, c, student) };
   },
-  adjust(s, u, { course, week, student, kind, amount = 1, via }) {
+  adjust(s, u, { course, week, student, kind, amount = 1, via }, now) {
     const c = mine(s, u, course), w = weekNo(week);
     enrolled(c, student);
     if (!['bonus', 'minus'].includes(kind) || !Number.isInteger(amount) || !amount || Math.abs(amount) > 20) fail('bad_input');
-    const box = cell(c, student, w);
-    box[kind] = Math.max(0, Math.min(100, box[kind] + amount));
+    const box = cell(c, student, w), before = box[kind];
+    box[kind] = Math.max(0, Math.min(100, before + amount));
+    const moved = box[kind] - before;
+    if (moved) note(c, 'attendance', [now, student, w, kind === 'bonus' ? moved : -moved, bonusBalance(c, student), `${kind === 'bonus' ? 'Bonus' : 'Minus'}${moved < 0 ? ' taken back' : ''}`]);
     if (via === 'qr') confirmStudent(s, c, student);
     touch(c);
     return { record: recordOf(c, student), status: statusOf(s, c, student) };
   },
-  score(s, u, { course, item, student, score }) {
+  score(s, u, { course, item, student, score }, now) {
     const c = mine(s, u, course), found = c.items.find(i => i.id === item) || fail('not_found');
     enrolled(c, student);
     const v = toNumber(score);
     if (!Number.isFinite(v) || v > (found.max ?? 1000)) fail('bad_score');
+    const before = c.scores[item]?.[student] ?? null;
     (c.scores[item] ||= {})[student] = v;
+    if (before !== v) note(c, 'grades', [now, student, found.name, before, v]);
     touch(c);
     return { record: recordOf(c, student), status: statusOf(s, c, student) };
   },
@@ -324,7 +358,7 @@ const queries = {
     if (u.role === 'ta') {
       const c = mine(s, u, course);
       return {
-        id: c.id, name: c.name, code: joinCode(s, c), groupLink: c.groupLink, whatsapp: c.contacts[u.id] || '', sheet: c.sheet, synced: c.syncedRev === c.rev,
+        id: c.id, name: c.name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, whatsapp: c.contacts[u.id] || '', sheet: c.sheet, synced: c.syncedRev === c.rev,
         tas: c.tas.map(id => ({ id, name: person(s, id)?.name || '', email: person(s, id)?.email || '', me: id === u.id })),
         students: c.students.map(p => { const status = statusOf(s, c, p.id); return { id: p.id, name: p.name, status, ...(status === 'waiting' ? { email: accountOf(s, p.id).email, registered: accountOf(s, p.id).name } : {}), ...recordOf(c, p.id) }; }),
         items: c.items,
@@ -338,6 +372,11 @@ const queries = {
     if (!confirmed) return base;
     const own = recordOf(c, u.studentId);
     return { ...base, items: c.items.map(i => ({ name: i.name, max: i.max, score: own.scores[i.id] ?? null })), weeks: own.weeks, ...totals(own.weeks) };
+  },
+  // Everything the course workbook is made of, for its assistants only.
+  gradebook(s, u, { course }) {
+    const c = mine(s, u, course), { name, students, items, att, scores, log } = c;
+    return { course: structuredClone({ name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), students, items, att, scores, log }), staff: staffOf(s, c) };
   },
   scan(s, u, { course, token }) {
     const c = mine(s, u, course), id = readQr(s, token), found = c.students.find(p => p.id === id);
@@ -353,21 +392,11 @@ export function run(state, userId, name, args = {}, now = Date.now()) {
 export const isAction = name => Object.hasOwn(actions, name);
 
 /* ---------- the shared sheet of a course ---------- */
-// word(key, vars) gives the column names in the language of whoever made the course.
-export function sheetData(s, c, word) {
-  const safe = v => typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : v; // never a formula
-  const weeks = Array.from({ length: WEEKS }, (_, i) => i + 1);
-  const grades = {
-    name: word('grades'),
-    header: ['ID', word('name'), ...c.items.map(i => i.max ? `${i.name} (${i.max})` : i.name), word('total')].map(safe),
-    rows: c.students.map(p => { const v = c.items.map(i => c.scores[i.id]?.[p.id] ?? ''); return [safe(p.id), safe(p.name), ...v, v.reduce((t, x) => t + (x || 0), 0)]; }),
-  };
-  const attendance = {
-    name: word('attendance'),
-    header: ['ID', word('name'), ...weeks.map(w => word('week_short', { n: w })), word('attended'), word('bonus'), word('minus'), word('total')],
-    rows: c.students.map(p => { const own = c.att[p.id] || {}, t = totals(own); return [safe(p.id), safe(p.name), ...weeks.map(w => own[w]?.present ? 1 : ''), t.attended, t.bonus, t.minus, t.attended + t.bonus - t.minus]; }),
-  };
-  return { course: c.id, rev: c.rev, title: `${c.name} - ${NAME}`, editors: c.tas.map(id => person(s, id)?.email).filter(Boolean), tabs: [grades, attendance] };
+// The same workbook the .xlsx file holds, as the Google script takes it.
+export function sheetData(s, c) {
+  const safe = v => typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : v; // text is never read as a formula
+  const tabs = gradeBook(c, { staff: staffOf(s, c), weeks: WEEKS }).map(({ repeat, head, skip, titles, ...tab }) => ({ ...tab, rows: tab.rows.map(row => row.map(x => x && { ...x, v: safe(x.v) })) }));
+  return { course: c.id, rev: c.rev, title: `${c.name} - ${NAME}`, editors: c.tas.map(id => person(s, id)?.email).filter(Boolean), styles: STYLES, borders: BORDERS, tabs };
 }
 
 /* ---------- reminders for the timetable ---------- */

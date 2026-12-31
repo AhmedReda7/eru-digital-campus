@@ -65,7 +65,7 @@ function sync(req) {
     });
     // An older copy that arrives late must not undo a newer one.
     if (req.rev >= saved.rev) {
-      req.tabs.forEach(function (tab) { write(book, tab); });
+      req.tabs.forEach(function (tab) { write(book, tab, req.styles, req.borders); });
       saved.rev = req.rev;
     }
     props.setProperty(name, JSON.stringify(saved));
@@ -75,21 +75,55 @@ function sync(req) {
   }
 }
 
-function write(book, tab) {
+/** Draws one tab as the site describes it: the same page as the .xlsx file it offers for download. */
+function write(book, tab, styles, borders) {
   let sheet = book.getSheetByName(tab.name);
   if (!sheet) {
     const all = book.getSheets();
     // A new file comes with one empty tab: use it before adding more.
     sheet = all.length === 1 && all[0].getLastRow() === 0 ? all[0].setName(tab.name) : book.insertSheet(tab.name);
   }
-  const rows = [tab.header].concat(tab.rows);
-  sheet.clearContents();
-  sheet.getRange(1, 1, rows.length, 1).setNumberFormat('@'); // IDs stay as typed
-  sheet.getRange(1, 1, rows.length, tab.header.length).setValues(rows);
-  sheet.getRange(1, 1, 1, tab.header.length).setFontWeight('bold');
-  sheet.setFrozenRows(1);
+  const height = tab.boxes.reduce(function (n, box) { return Math.max(n, box[2]); }, tab.rows.length), width = tab.cols.length;
+  if (sheet.getMaxRows() < height) sheet.insertRowsAfter(sheet.getMaxRows(), height - sheet.getMaxRows());
+  if (sheet.getMaxColumns() < width) sheet.insertColumnsAfter(sheet.getMaxColumns(), width - sheet.getMaxColumns());
+  // Start from a clean page: rows and columns move when students or grade items change.
+  sheet.setFrozenRows(0);
+  sheet.setFrozenColumns(0);
+  const page = sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns());
+  page.breakApart();
+  page.clear();
+
+  const block = function (r1, c1, r2, c2) { return sheet.getRange(r1, c1, r2 - r1 + 1, c2 - c1 + 1); };
+  const grid = function (value) {
+    return Array.from({ length: height }, function (_, r) {
+      return Array.from({ length: width }, function (_, c) { const cell = (tab.rows[r] || [])[c]; return value(cell, (cell && styles[cell.s]) || {}); });
+    });
+  };
+  tab.formats.forEach(function (f) { block(f[0], f[1], f[2], f[3]).setNumberFormat(f[4]); }); // first, so IDs stay as typed
+  const all = block(1, 1, height, width);
+  all.setValues(grid(function (cell) { return !cell ? '' : cell.f ? '=' + cell.f : cell.v; }));
+  all.setFontFamily('Arial').setVerticalAlignment('middle');
+  all.setFontSizes(grid(function (_, look) { return look.size || 10; }));
+  all.setFontWeights(grid(function (_, look) { return look.bold ? 'bold' : 'normal'; }));
+  all.setBackgrounds(grid(function (_, look) { return look.fill ? '#' + look.fill : null; }));
+  all.setHorizontalAlignments(grid(function (_, look) { return look.align || 'left'; }));
+  all.setWraps(grid(function (_, look) { return !!look.wrap; }));
+  tab.rows.forEach(function (row, r) {
+    row.forEach(function (cell, c) { if (cell && (styles[cell.s] || {}).stack && cell.v !== '') sheet.getRange(r + 1, c + 1).setVerticalText(true); });
+  });
+  tab.boxes.forEach(function (box) {
+    const range = block(box[0], box[1], box[2], box[3]), colour = '#' + borders[box[4]];
+    if (box[4] === 'rule') range.setBorder(null, null, true, null, null, null, colour, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+    else range.setBorder(true, true, true, true, true, true, colour, SpreadsheetApp.BorderStyle.SOLID);
+  });
+  tab.merges.forEach(function (m) { block(m[0], m[1], m[2], m[3]).merge(); });
+  tab.cols.forEach(function (w, i) { sheet.setColumnWidth(i + 1, Math.round(w * 7 + 5)); });
+  Object.keys(tab.heights).forEach(function (r) { sheet.setRowHeight(Number(r), Math.round(tab.heights[r] * 4 / 3)); });
+  sheet.setHiddenGridlines(true);
+  sheet.setFrozenRows(tab.freeze[0]);
+  sheet.setFrozenColumns(tab.freeze[1]);
   if (!sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).length) {
-    // A warning, not a lock: the site rewrites these two tabs, so notes belong in a tab of your own.
+    // A warning, not a lock: the site rewrites these tabs, so notes belong in a tab of your own.
     sheet.protect().setDescription('Egyptian Russian University').setWarningOnly(true);
   }
 }

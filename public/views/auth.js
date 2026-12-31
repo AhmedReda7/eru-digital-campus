@@ -1,5 +1,5 @@
 // Sign in, create an account, and get back in after forgetting the password.
-import { S, on, t, h, esc, icon, call, go, oops, restart, field, pick, store } from '../ui.js';
+import { S, on, t, h, esc, icon, call, go, oops, restart, field, pick, store, ENGLISH_INPUT } from '../ui.js';
 import { NAME } from '../core.js';
 import { LANGS } from '../i18n.js';
 import { nameLetters } from '../brand.js';
@@ -43,7 +43,7 @@ export function auth(page, arg) {
       await enter();
     });
     return shell(`<h1>${h(arg === 'ta' ? 'new_ta' : 'new_student')}</h1>
-      <form data-do="signup">${field('name', t('full_name'), 'required maxlength="80" autocomplete="name"')}
+      <form data-do="signup">${field('name', t('full_name'), `required maxlength="80" autocomplete="name" ${ENGLISH_INPUT}`)}
       ${arg === 'student' ? field('studentId', t('student_id'), 'required maxlength="20" inputmode="numeric" autocomplete="off" dir="ltr"') : ''}
       ${email()}${password(t('password_new'), 'new-password')}
       ${arg === 'ta' && S.status?.taCode ? field('taCode', t('ta_code'), 'required autocomplete="off" dir="ltr"') : ''}

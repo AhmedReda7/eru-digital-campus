@@ -87,7 +87,6 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
   const hits = (s, key) => { const f = s.failures[key]; return f && now() - f.at < LOCK ? f.n : 0; };
   const hit = (s, key) => { const n = hits(s, key); s.failures[key] = { n: n + 1, at: n ? s.failures[key].at : now() }; };
   const goodPassword = pw => typeof pw === 'string' && pw.length >= 8 && pw.length <= 100;
-  const words = lang => (key, vars) => translate(lang, key, vars);
 
   function signIn(s, user, secure) {
     const token = randomBytes(24).toString('hex');
@@ -117,7 +116,7 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
       const u = s.users.find(x => x.id === r.user), note = JSON.stringify(reminder(u.lang, r));
       for (const sub of u.push) jobs.push({ sub, note });
     }
-    const behind = bridge ? s.courses.filter(c => c.rev !== c.syncedRev && c.students.length).slice(0, 5).map(c => sheetData(s, c, words(c.lang))) : [];
+    const behind = bridge ? s.courses.filter(c => c.rev !== c.syncedRev && c.students.length).slice(0, 5).map(c => sheetData(s, c)) : [];
     return reply(200, { ok: true }, { dirty: true, after: async () => {
       const send = jobs.length ? push(vapid, site) : null;
       const results = await Promise.allSettled(jobs.map(j => send(j.sub, j.note)));
@@ -220,7 +219,7 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
       if (!c || me.role !== 'ta' || !c.tas.includes(me.id)) return reply(403, { error: 'forbidden' });
       if (!bridge) return reply(200, { result: { off: true } });
       if (!c.students.length || c.rev === c.syncedRev) return reply(200, { result: c.sheet || {} });
-      const data = sheetData(s, c, words(c.lang));
+      const data = sheetData(s, c);
       return reply(200, {}, { after: async () => {
         try { const r = await writeSheet(data); return reply(200, { result: { url: r.url, failed: r.failed || [] } }); }
         catch (e) { console.error('sheet', e.message); return reply(502, { error: 'sheet_failed' }); }

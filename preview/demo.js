@@ -3,7 +3,7 @@ import { boot } from '../public/app.js';
 import { run, signUp, cleanEmail, sha256, qrToken } from '../public/core.js';
 import { seed, hashed, TRIAL, SECRET } from './demo-seed.js';
 
-const KEY = 'eru-one-4';
+const KEY = 'eru-one-5';
 let state, who = null;
 try { state = JSON.parse(localStorage.getItem(KEY)); who = localStorage.getItem(KEY + '-who'); } catch {}
 if (!state || state.v !== 2) state = seed();

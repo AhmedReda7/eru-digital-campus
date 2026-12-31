@@ -14,6 +14,8 @@ export const $$ = s => [...app.querySelectorAll(s)];
 export const t = (key, vars) => translate(S.lang, key, vars);
 export const h = (key, vars) => esc(t(key, vars));
 export const bdi = v => `<bdi>${esc(v)}</bdi>`;
+// For boxes that take a name: names are written in English, in either language of the screen.
+export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellcheck="false"';
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB' }[S.lang]);
 export const dayName = (d, style = 'long') => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2026, 7, 2 + d)); // 2 August 2026 is a Sunday
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

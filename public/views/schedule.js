@@ -1,5 +1,5 @@
 // The week's timetable: days as circles, periods as cards. This is the home screen.
-import { S, on, t, h, esc, icon, bdi, call, go, sheet, pickTime, celebrate, topbar, field, empty, avatar, dayName, toast, still } from '../ui.js';
+import { S, on, t, h, esc, icon, bdi, call, go, sheet, pickTime, celebrate, topbar, field, empty, avatar, dayName, toast, still, ENGLISH_INPUT } from '../ui.js';
 import { DAYS, DAY_TYPES, KINDS, CLASSES, minutesOf } from '../core.js';
 import { setNotify } from '../notify.js';
 
@@ -100,7 +100,7 @@ async function editSlot(day, period) {
     if (!await call('saveSlot', { day, period: period.id, ...value })) return;
     from.close(); celebrate(); S.me = await call('me') || S.me; S.render();
   };
-  const form = kind => `<form data-do="class" data-kind="${kind}">${field('course', t('course_name'), `required maxlength="80" value="${esc(old?.course || '')}"`)}
+  const form = kind => `<form data-do="class" data-kind="${kind}">${field('course', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT} value="${esc(old?.course || '')}"`)}
     ${names.length ? `<div class="chips">${names.map(n => `<button type="button" class="chip-btn" data-do="name" data-v="${esc(n)}">${bdi(n)}</button>`).join('')}</div>` : ''}
     <div class="two">${field('building', t('building'), `maxlength="40" value="${esc(old?.building || '')}"`)}${field('lab', t('lab'), `maxlength="40" value="${esc(old?.lab || '')}"`)}</div>
     <button class="primary wide">${h('save')}</button></form>`;

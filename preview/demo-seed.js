@@ -12,21 +12,21 @@ export const SECRET = 'local-preview';
 export function seed(now = Date.now()) {
   const s = emptyState(SECRET);
   const person = (role, name, email, password, studentId) => signUp(s, { role, name, email, studentId, lang: 'ar', pass: hashed(password) });
-  const ta = person('ta', 'أحمد (معيد تجريبي)', TRIAL.ta.email, TRIAL.ta.pass);
-  const second = person('ta', 'منى (معيدة تجريبية)', 'mona@demo.test', Math.random().toString(36));
-  const student = person('student', 'مريم (طالبة تجريبية)', TRIAL.student.email, TRIAL.student.pass, '900002');
+  const ta = person('ta', 'Ahmed Hassan (trial)', TRIAL.ta.email, TRIAL.ta.pass);
+  const second = person('ta', 'Mona Adel (trial)', 'mona@demo.test', Math.random().toString(36));
+  const student = person('student', 'Mariam Adel (trial)', TRIAL.student.email, TRIAL.student.pass, '900002');
   const at = (user, name, args) => run(s, user, name, args, now);
 
-  const names = ['أحمد سامي', 'مريم عادل', 'يوسف خالد', 'سارة محمود', 'عمر حسن', 'نور طارق', 'كريم وائل', 'ملك أشرف', 'زياد هاني', 'فرح إيهاب'];
-  const list = names.map((n, i) => `${900001 + i}\t${n} (تجريبي)`).join('\n');
-  const courseNames = ['هياكل البيانات (تجريبي)', 'رسومات الحاسب (تجريبي)'];
+  const names = ['Ahmed Samy', 'Mariam Adel', 'Youssef Khaled', 'Sara Mahmoud', 'Omar Hassan', 'Nour Tarek', 'Karim Wael', 'Malak Ashraf', 'Ziad Hany', 'Farah Ehab'];
+  const list = names.map((n, i) => `${900001 + i}\t${n} (trial)`).join('\n');
+  const courseNames = ['Data Structures (trial)', 'Computer Graphics (trial)'];
   const courses = courseNames.map((name, k) => {
-    const id = at(ta, 'createCourse', { name, groupLink: k ? '' : 'https://chat.whatsapp.com/TrialGroupLink', whatsapp: k ? '' : 'eru.trial.ta' }).id;
+    const id = at(ta, 'createCourse', { name, courseCode: `TRIAL${101 + k}`, section: '1', department: 'Data Science', groupLink: k ? '' : 'https://chat.whatsapp.com/TrialGroupLink', whatsapp: k ? '' : 'eru.trial.ta' }).id;
     at(ta, 'addStudents', { course: id, text: list });
     return id;
   });
   at(second, 'joinCourse', { code: at(ta, 'course', { course: courses[0] }).code });
-  for (const [course, items] of [[courses[0], [['كويز 1', 10], ['كويز 2', 10], ['أسايمنت', 10], ['ميدتيرم', 20]]], [courses[1], [['كويز 1', 10], ['كويز عملى', 10]]]]) {
+  for (const [course, items] of [[courses[0], [['Quiz 1', 10], ['Quiz 2', 10], ['Assignment', 10], ['Midterm', 20]]], [courses[1], [['Quiz 1', 10], ['Practical quiz', 10]]]]) {
     for (const [name, max] of items) at(ta, 'saveItem', { course, name, max });
   }
   const scored = at(ta, 'course', { course: courses[0] }).items;

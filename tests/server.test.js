@@ -113,7 +113,8 @@ test('course sheets follow changes, and a failure is reported and caught up late
   assert.equal((await post('tick', { key: 'wrong' })).status, 403);
   assert.equal((await post('tick', { key: 'bridge-key' })).body.synced, 1);
   assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.synced, true);
-  assert.equal(bridge.calls.at(-1).tabs[1].rows[0][2], 1);
+  const marks = bridge.calls.at(-1).tabs[0].rows;
+  assert.deepEqual([marks[13][1].v, marks[13][3].v], ['900001', 1]); // the first student attended week 1
 });
 
 test('a forgotten password is reset with a mailed code, inside the site', async t => {

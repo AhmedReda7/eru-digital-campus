@@ -1,6 +1,7 @@
 // The list of courses, and everything an assistant sets up inside one.
-import { S, on, t, h, esc, icon, bdi, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, field, empty, row, avatar, $ } from '../ui.js';
-import { queueSync, sheetState, showTables } from '../sheets.js';
+import { S, on, t, h, esc, icon, bdi, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, field, empty, row, avatar, $, ENGLISH_INPUT } from '../ui.js';
+import { queueSync, sheetState, showTables, downloadExcel } from '../sheets.js';
+import { FACULTY, termOf } from '../core.js';
 import { studentCourse } from './student.js';
 
 export async function courses() {
@@ -17,11 +18,21 @@ export async function courses() {
     ${list.length ? `<button class="fab" data-do="add" aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
 }
 
-const courseFields = (c = {}) => `${field('name', t('course_name'), `required maxlength="80" value="${esc(c.name || '')}"`)}
+const courseFields = (c = {}) => {
+  const english = (name, label, value, max = 30) => field(name, t(label), `maxlength="${max}" ${ENGLISH_INPUT} value="${esc(value)}"`);
+  return `${field('name', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT} value="${esc(c.name || '')}"`)}
   ${field('groupLink', t('group_link'), `maxlength="200" dir="ltr" inputmode="url" value="${esc(c.groupLink || '')}"`)}
   ${field('whatsapp', t('whatsapp_user'), `maxlength="40" dir="ltr" autocapitalize="off" value="${esc(c.whatsapp || '')}"`)}
-  <p class="hint">${h('optional_for_students')}</p>`;
-const values = f => ({ name: f.elements.name.value, groupLink: f.groupLink.value, whatsapp: f.whatsapp.value });
+  <p class="hint">${h('optional_for_students')}</p>
+  <details class="more"><summary>${h('sheet_details')}${icon('down')}</summary>
+    ${english('courseCode', 'course_code', c.courseCode || '')}
+    ${english('section', 'section_no', c.section || '')}
+    ${english('department', 'department', c.department || '', 80)}
+    ${english('faculty', 'faculty', c.faculty ?? FACULTY, 80)}
+    ${english('term', 'term', c.term ?? termOf(Date.now()))}
+  </details>`;
+};
+const values = f => Object.fromEntries(['name', 'groupLink', 'whatsapp', 'courseCode', 'section', 'department', 'faculty', 'term'].map(k => [k, f.elements[k].value]));
 
 function addCourse() {
   const s = sheet(`<h2>${h('add_course')}</h2>
@@ -40,7 +51,8 @@ export async function course(id) {
   const waiting = c.students.filter(p => p.status === 'waiting').length;
   if (c.students.length && !c.synced && !sheetState[id]) queueSync(id, 800);
 
-  on.sheet = () => showTables(c);
+  on.sheet = () => showTables(id);
+  on.excel = () => downloadExcel(id);
   on.retry = () => { delete sheetState[id]; queueSync(id, 100); toast(t('sheet_making')); };
   on.team = () => {
     sheet(`<h2>${h('course_tas')}</h2><div class="list">${c.tas.map((x, i) => row({ lead: avatar(x.name), title: bdi(x.name), sub: bdi(x.email), tag: 'div', i })).join('')}</div>
@@ -56,14 +68,16 @@ export async function course(id) {
   const link = state.url || c.sheet?.url;
   const failed = state.failed?.length ? `<p class="alert">${h('share_failed', { emails: state.failed.join(', ') })}</p>` : '';
   const sheetCard = !c.students.length ? '' : S.api.preview
-    ? `<button class="sheet-card" data-do="sheet"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_preview')}</small></span>${icon('next')}</button>`
+    ? `<button class="sheet-card" data-do="sheet"><i>${icon('eye')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_preview')}</small></span>${icon('next')}</button>`
     : S.status && !S.status.mail
-      ? `<button class="sheet-card off" data-do="sheet"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_off')}</small></span>${icon('next')}</button>`
+      ? `<button class="sheet-card off" data-do="sheet"><i>${icon('eye')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_off')}</small></span>${icon('next')}</button>`
       : link
         ? `<a class="sheet-card ready" href="${esc(link)}" target="_blank" rel="noopener"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_open')}</strong><small>${h(c.synced ? 'sheet_synced' : 'sheet_updating')}</small></span>${icon('link')}</a>${failed}`
         : state.failedSync
           ? `<button class="sheet-card off" data-do="retry"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_retry')}</small></span></button>`
           : `<div class="sheet-card busy"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_making')}</small></span><b class="spinner"></b></div>`;
+
+  const excelCard = !c.students.length ? '' : `<button class="sheet-card ready" data-do="excel"><i>${icon('download')}</i><span class="grow"><strong>${h('excel_title')}</strong><small>${h('excel_hint')}</small></span></button>`;
 
   const step = (n, iconName, title, href) => `<a class="step" href="${href}"><b>${n}</b><span class="grow"><strong>${h(title)}</strong></span>${icon(iconName)}</a>`;
   const action = (href, iconName, label, cls) => `<a class="action ${cls}" href="${href}"><i>${icon(iconName)}</i><span>${h(label)}</span></a>`;
@@ -72,6 +86,7 @@ export async function course(id) {
     ${!c.students.length ? step(1, 'people', 'step_students', `#/students/${id}`) : ''}
     ${!c.items.length ? step(c.students.length ? 1 : 2, 'chart', 'step_items', `#/items/${id}`) : ''}
     <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance', 'g1')}${action(`#/grade/${id}`, 'edit', 'grades', 'g2')}</div>
+    ${excelCard}
     ${sheetCard}
     ${waiting ? `<a class="notice" href="#/students/${id}"><b class="badge">${waiting}</b><span class="grow">${h('accounts_waiting')}</span>${icon('next')}</a>` : ''}
     <div class="list">
@@ -91,8 +106,12 @@ export async function students(id) {
   on.add = async f => {
     const r = await call('addStudents', { course: id, text: f.list.value }); if (!r) return;
     celebrate(t('added_n', { n: r.added + r.changed }));
-    if (r.bad.length) toast(t('bad_lines', { n: r.bad.length, line: r.bad[0] }), true);
     await changed();
+    // What was left out stays in the box, to be fixed and added again.
+    const left = [...r.foreign, ...r.bad], box = $('textarea[name=list]');
+    if (!left.length) return;
+    if (box) box.value = left.join('\n');
+    toast(t(r.foreign.length ? 'not_english' : 'bad_lines', { n: r.foreign.length || r.bad.length, line: (r.foreign.length ? r.foreign : r.bad)[0] }), true);
   };
   on.find = input => {
     const q = input.value.trim().toLowerCase();
@@ -122,7 +141,7 @@ export async function students(id) {
   };
 
   return `${topbar(h('students'), { back: `#/course/${id}` })}
-    <form data-do="add" class="composer"><textarea name="list" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('paste_hint')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
+    <form data-do="add" class="composer"><textarea name="list" dir="ltr" spellcheck="false" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('paste_hint')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
     ${waiting.length ? `<div class="notice"><b class="badge">${waiting.length}</b><span class="grow">${h('accounts_waiting')}</span><button class="pill solid" data-do="all">${h('confirm_all')}</button></div>` : ''}
     ${c.students.length > 8 ? `<label class="search">${icon('search')}<input type="search" data-on="find" placeholder="${esc(t('search'))}" aria-label="${h('search')}"></label>` : ''}
@@ -134,7 +153,7 @@ export async function items(id) {
   const c = await call('course', { course: id }); if (!c) return '';
   const edit = item => {
     const s = sheet(`<h2>${item.id ? h('edit_item') : h('add_item')}</h2><form data-do="save">
-      ${field('name', t('item_name'), `required maxlength="40" value="${esc(item.name || '')}"`)}
+      ${field('name', t('item_name'), `required maxlength="40" ${ENGLISH_INPUT} value="${esc(item.name || '')}"`)}
       ${field('max', t('item_max'), `inputmode="decimal" maxlength="6" dir="ltr" value="${esc(item.max ?? '')}"`)}
       <button class="primary wide">${h('save')}</button></form>
       ${item.id ? `<button class="wide soft red" data-do="remove">${icon('trash')}${h('delete')}</button>` : ''}`, {

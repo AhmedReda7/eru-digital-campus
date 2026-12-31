@@ -176,22 +176,79 @@ test('removing a student or an account', () => {
   assert.equal(s.courses[0].att['900001'], undefined);
 });
 
-test('the sheet has both tabs, the assistants as editors, and no formulas', () => {
-  const { s, at, ta, other, course, view, item } = setup();
+test('names are written in English, whatever the language of the screen', () => {
+  const { s, at, ta, stu, course, view, item, person } = setup();
+  const english = code('english');
+  assert.throws(() => person('ta', 'أحمد', 'a@eru.test'), english);
+  assert.throws(() => person('student', 'Mariam مريم', 'n@eru.test', '900007'), english);
+  for (const [name, args] of [['createCourse', { name: 'هياكل البيانات' }], ['saveCourse', { course, name: 'DS', courseCode: 'ع١' }], ['saveCourse', { course, name: '=DS' }],
+    ['saveItem', { course, name: 'كويز' }], ['saveSlot', { day: 4, period: 'p2', kind: 'section', course: 'رسومات' }]]) assert.throws(() => at(ta, name, args), english, name);
+  assert.throws(() => at(stu, 'saveSlot', { day: 4, period: 'p2', kind: 'lecture', course: 'ذكاء' }), english);
+  assert.throws(() => at(ta, 'addStudents', { course, text: '900009 على حسن' }), english);
+  assert.deepEqual(at(ta, 'addStudents', { course, text: '900009 على حسن\n900010 \u200fO\u2019Neil Sami\u200f' }), { added: 1, changed: 0, bad: [], foreign: ['900009 على حسن'] });
+  assert.equal(view().students.at(-1).name, "O'Neil Sami");
+  assert.equal(at(ta, 'saveItem', { course, item, name: 'Quiz ١' }).ok, true); // Arabic digits are just digits
+  assert.equal(view().items[0].name, 'Quiz 1');
+  // A building and a lab are places, not names.
+  assert.equal(at(ta, 'saveSlot', { day: 4, period: 'p2', kind: 'section', course: 'DS', building: 'مبنى ب', lab: '3' }).ok, true);
+  assert.equal(s.users.find(u => u.id === ta).schedule['4:p2'].building, 'مبنى ب');
+});
+
+test('a course carries what the sheet writes above the marks', () => {
+  const { at, ta, course, view } = setup();
+  assert.deepEqual(['courseCode', 'section', 'department', 'faculty', 'term'].map(k => view()[k]), ['', '', '', 'Faculty of Artificial Intelligence', 'Fall 2026/2027']);
+  at(ta, 'saveCourse', { course, name: 'DS', courseCode: 'CS307', section: '٢', department: 'Data Science', faculty: '', term: 'Spring 2026/2027' });
+  assert.deepEqual(['courseCode', 'section', 'department', 'faculty', 'term'].map(k => view()[k]), ['CS307', '2', 'Data Science', '', 'Spring 2026/2027']);
+  at(ta, 'saveCourse', { course, name: 'DS' }); // what is not sent stays
+  assert.equal(view().courseCode, 'CS307');
+  assert.deepEqual(['2026-09-20', '2027-01-15', '2027-02-10', '2027-07-05', '2027-08-30'].map(d => core.termOf(Date.parse(d + 'T09:00:00Z'))),
+    ['Fall 2026/2027', 'Fall 2026/2027', 'Spring 2026/2027', 'Summer 2026/2027', 'Summer 2026/2027']);
+});
+
+test('the sheet is laid out like the department sheet, with its two histories', () => {
+  const { s, at, ta, other, stu, course, view, item } = setup();
   at(other, 'joinCourse', { code: view().code });
-  at(ta, 'addStudents', { course, text: '900003 =HYPERLINK' });
+  for (const name of ['Midterm', 'Lab quiz', 'Project', 'Quiz 2', 'Final']) at(ta, 'saveItem', { course, name });
+  const items = Object.fromEntries(view().items.map(i => [i.name, i.id]));
   at(ta, 'attend', { course, week: 1, student: '900001' });
+  at(ta, 'attend', { course, week: 1, student: '900001' }); // a second tap writes nothing new
+  at(ta, 'attend', { course, week: 3, student: '900001' });
   at(ta, 'adjust', { course, week: 1, student: '900001', kind: 'bonus', amount: 2 });
+  at(ta, 'adjust', { course, week: 3, student: '900001', kind: 'minus' });
+  at(ta, 'score', { course, item, student: '900001', score: 7 });
   at(ta, 'score', { course, item, student: '900001', score: 9 });
-  const d = sheetData(s, s.courses[0], k => k);
+  at(ta, 'score', { course, item: items['Quiz 2'], student: '900001', score: 8 });
+  at(ta, 'score', { course, item: items.Midterm, student: '900001', score: 15 });
+  const d = sheetData(s, s.courses[0]);
   assert.deepEqual(d.editors, ['ta@eru.test', 'mona@eru.test']);
-  assert.deepEqual(d.tabs.map(x => x.name), ['grades', 'attendance']);
-  assert.deepEqual(d.tabs[0].header, ['ID', 'name', 'Quiz 1 (10)', 'total']);
-  assert.deepEqual(d.tabs[0].rows[0], ['900001', 'Mariam Adel', 9, 9]);
-  assert.equal(d.tabs[0].rows[2][1], "'=HYPERLINK");
-  assert.equal(d.tabs[1].header.length, 2 + 16 + 4);
-  assert.deepEqual(d.tabs[1].rows[0].slice(-4), [1, 2, 0, 3]);
-  for (const tab of d.tabs) for (const row of tab.rows) assert.equal(row.length, tab.header.length);
+  assert.deepEqual(d.tabs.map(x => x.name), ['Sheet1', 'GradeLog', 'AttendanceLog']);
+  const [marks, grades, attendance] = d.tabs, at1 = (r, c) => marks.rows[r - 1][c - 1].v;
+  const titles = marks.rows[11].slice(1).map(x => x.v);
+  assert.deepEqual(titles.slice(0, 3), ['Code', 'Student Name', 'Week 1']);
+  assert.deepEqual(titles.slice(18), ['Quiz 1 (10)', 'Quiz 2', 'Total Quiz', 'Attendance', 'Lab quiz', 'Bonus', 'Project', 'Midterm', 'Final', '']); // Total is headed above
+  assert.deepEqual(marks.rows[10].map(x => x?.v).filter(Boolean), ['Attendance', 'Class Work', 'Mi-T', 'Final', 'Total']);
+  assert.deepEqual([at1(1, 4), at1(2, 4), at1(6, 4)], ['Student Course Attendance', 'Fall - 2026/2027', '']);
+  assert.equal(marks.rows[6].find(x => String(x?.v).startsWith('Eng.')).v, 'Eng. Ahmed, Eng. Mona');
+  const row = marks.rows[13], col = title => row[marks.rows[11].findIndex(x => x?.v === title)];
+  assert.deepEqual([row[1].v, row[2].v, row[3].v, row[4].v, row[5].v], ['900001', 'Mariam Adel', 1, '', 1]);
+  assert.deepEqual([col('Total Quiz').v, col('Attendance').v, col('Bonus').v, col('Midterm').v, row.at(-1).v], [17, 2, 1, 15, 35]);
+  assert.equal(col('Total Quiz').f, 'IF(COUNT(T14:U14)=0,"",SUM(T14:U14))');
+  assert.equal(col('Attendance').f, 'SUM(D14:S14)');
+  assert.equal(row.at(-1).f, 'SUM(V14,W14,X14,Y14,Z14,AA14,AB14)'); // the quiz total once, then everything else
+  assert.deepEqual(grades.rows.slice(1).map(r => r.slice(1).map(x => x.v)), [
+    ['900001', 'Mariam Adel', 'Quiz 1', '', 7, 'Added'], ['900001', 'Mariam Adel', 'Quiz 1', 7, 9, 'Updated'],
+    ['900001', 'Mariam Adel', 'Quiz 2', '', 8, 'Added'], ['900001', 'Mariam Adel', 'Midterm', '', 15, 'Added']]);
+  assert.equal(grades.rows[1][0].t, '2026-12-31 10:20'); // Cairo time
+  assert.deepEqual(attendance.rows.slice(1).map(r => r.slice(3).map(x => x.v)), [
+    [1, 0, 0, 'Attendance'], [3, 0, 0, 'Attendance'], [1, 2, 2, 'Bonus'], [3, -1, 1, 'Minus']]);
+  // Only the course's own assistants get the workbook, and nobody gets another student's history.
+  assert.equal(at(ta, 'gradebook', { course }).staff.length, 2);
+  assert.throws(() => at(stu, 'gradebook', { course }), code('forbidden'));
+  at(ta, 'confirm', { course, student: '900001' });
+  assert.equal(JSON.stringify(at(stu, 'course', { course })).includes('900002'), false);
+  assert.equal('log' in at(ta, 'course', { course }), false);
+  at(ta, 'removeStudent', { course, student: '900001' });
+  assert.deepEqual([s.courses[0].log.grades, s.courses[0].log.attendance], [[], []]);
 });
 
 test('reminders ring once before a filled period, in Cairo time, and never for empty ones', () => {

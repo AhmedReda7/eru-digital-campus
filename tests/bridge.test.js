@@ -5,15 +5,32 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { run, emptyState, signUp, sheetData } from '../public/core.js';
 
+const here = v => JSON.parse(JSON.stringify(v)); // arrays made inside the script, as ours
+
 function google() {
   const props = new Map(), books = new Map(), mails = [], fetched = [], triggers = [], log = [];
   let n = 0;
   const makeSheet = name => {
-    const sheet = { name, rows: [], formats: [], protections: [],
+    const sheet = { name, rows: [], formats: [], protections: [], merges: [], borders: [], stacked: [], widths: {}, heights: {}, frozen: [0, 0], size: [1000, 26], gridlines: true,
       getName: () => sheet.name, setName(v) { sheet.name = v; return sheet; }, getLastRow: () => sheet.rows.length,
-      clearContents() { sheet.rows = []; }, setFrozenRows() {},
-      getRange: (r, c, rows, cols) => ({ setNumberFormat: f => sheet.formats.push([r, c, rows, cols, f]), setFontWeight() {},
-        setValues(v) { assert.equal(v.length, rows); for (const row of v) assert.equal(row.length, cols); sheet.rows = v.map(x => [...x]); } }),
+      getMaxRows: () => sheet.size[0], getMaxColumns: () => sheet.size[1],
+      insertRowsAfter(_, n) { sheet.size[0] += n; }, insertColumnsAfter(_, n) { sheet.size[1] += n; },
+      setFrozenRows(n) { sheet.frozen[0] = n; }, setFrozenColumns(n) { sheet.frozen[1] = n; }, setHiddenGridlines(v) { sheet.gridlines = !v; },
+      setColumnWidth(c, w) { sheet.widths[c] = w; }, setRowHeight(r, h) { sheet.heights[r] = h; },
+      getRange(r, c, rows = 1, cols = 1) {
+        assert.ok(r >= 1 && c >= 1 && r + rows - 1 <= sheet.size[0] && c + cols - 1 <= sheet.size[1], 'range inside the sheet');
+        const at = [r, c, r + rows - 1, c + cols - 1];
+        const whole = v => { assert.equal(v.length, rows); for (const row of v) assert.equal(row.length, cols); };
+        const range = {
+          breakApart() { sheet.merges = []; }, clear() { sheet.rows = []; sheet.borders = []; sheet.stacked = []; sheet.formats = []; },
+          setValues(v) { whole(v); sheet.rows = v.map(x => [...x]); },
+          setNumberFormat: f => sheet.formats.push([...at, f]),
+          setFontSizes: whole, setFontWeights: whole, setBackgrounds: whole, setHorizontalAlignments: whole, setWraps: whole,
+          setFontFamily: () => range, setVerticalAlignment: () => range, setVerticalText: () => sheet.stacked.push(at),
+          setBorder: (...sides) => sheet.borders.push([...at, ...sides.slice(6)]), merge: () => sheet.merges.push(at),
+        };
+        return range;
+      },
       getProtections: () => sheet.protections,
       protect: () => { const p = { setDescription: () => p, setWarningOnly: v => { p.warning = v; return p; } }; sheet.protections.push(p); return p; } };
     return sheet;
@@ -27,7 +44,7 @@ function google() {
   };
   const context = {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
-    SpreadsheetApp: { create: makeBook, openById: id => books.get(id) || (() => { throw new Error('gone'); })(), ProtectionType: { SHEET: 'SHEET' } },
+    SpreadsheetApp: { create: makeBook, openById: id => books.get(id) || (() => { throw new Error('gone'); })(), ProtectionType: { SHEET: 'SHEET' }, BorderStyle: { SOLID: 'SOLID', SOLID_MEDIUM: 'SOLID_MEDIUM' } },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ setMimeType: () => ({ text }) }) },
     MailApp: { sendEmail: (to, subject, body) => mails.push({ to, subject, body }), getRemainingDailyQuota: () => 100 },
@@ -47,9 +64,10 @@ function courseData() {
   const s = emptyState('k');
   const ta = signUp(s, { role: 'ta', name: 'A', email: 'ta@eru.test', pass: {} });
   const course = run(s, ta, 'createCourse', { name: 'DS' }).id;
-  run(s, ta, 'addStudents', { course, text: '0012345 Ali\n900002 =cmd' });
+  run(s, ta, 'addStudents', { course, text: '0012345 Ali\n900002 Cmd' });
+  s.courses[0].students[1].name = '=cmd'; // as if something like this had got in
   run(s, ta, 'saveItem', { course, name: 'Quiz 1', max: 10 });
-  return { s, ta, course, data: () => sheetData(s, s.courses[0], k => ({ grades: 'الدرجات', attendance: 'الحضور' }[k] || k)) };
+  return { s, ta, course, data: () => sheetData(s, s.courses[0]) };
 }
 
 test('setup makes one key and one five-minute clock, and the clock calls the site with it', () => {
@@ -81,11 +99,20 @@ test('one sheet per course, shared with its assistants, rewritten on change, nev
   assert.match(first.url, /docs\.google\.com/);
   const book = g.books.get([...g.books.keys()][0]);
   assert.deepEqual(book.editors, ['ta@eru.test']);
-  assert.deepEqual(book.sheets.map(x => x.name), ['الدرجات', 'الحضور']);
-  assert.deepEqual(book.sheets[0].rows[1], ['0012345', 'Ali', '', 0]);
-  assert.equal(book.sheets[0].rows[2][1], "'=cmd");
-  assert.deepEqual(book.sheets[0].formats[0].slice(-1), ['@']); // IDs keep their leading zeros
-  assert.equal(book.sheets[0].protections[0].warning, true);
+  assert.deepEqual(book.sheets.map(x => x.name), ['Sheet1', 'GradeLog', 'AttendanceLog']);
+  const [marks, grades] = book.sheets, heading = marks.rows[11], col = title => heading.indexOf(title);
+  assert.equal(marks.rows[0][3], 'Student Course Attendance');
+  assert.deepEqual([marks.rows[13][col('Code')], marks.rows[13][col('Student Name')], marks.rows[13][col('Quiz 1 (10)')]], ['0012345', 'Ali', '']);
+  assert.match(marks.rows[13][col('Attendance')], /^=SUM\(D14:S14\)$/);
+  assert.match(marks.rows[13].at(-1), /^=SUM\(/);
+  assert.equal(marks.rows[14][col('Student Name')], "'=cmd"); // typed text never becomes a formula
+  assert.ok(marks.formats.some(f => f.at(-1) === '@' && f[0] === 14 && f[1] === 2)); // IDs keep their leading zeros
+  assert.ok(marks.merges.length > 40);
+  assert.deepEqual(marks.frozen, [13, 3]);
+  assert.equal(marks.gridlines, false);
+  assert.equal(marks.stacked.length, 1); // "Total", written downwards
+  assert.equal(marks.protections[0].warning, true);
+  assert.deepEqual(here(grades.rows), [['Time', 'Student ID', 'Name', 'Component', 'Previous', 'New score', 'Action']]);
 
   const old = data();
   const second = signUp(s, { role: 'ta', name: 'B', email: 'b@nogoogle.test', pass: {} });
@@ -98,10 +125,12 @@ test('one sheet per course, shared with its assistants, rewritten on change, nev
   assert.equal(g.books.size, 1);
   assert.deepEqual(again.failed, ['b@nogoogle.test']);
   assert.deepEqual(book.editors, ['ta@eru.test', 'c@eru.test']);
-  assert.equal(book.sheets[0].rows[1][2], 9);
+  assert.equal(marks.rows[13][col('Quiz 1 (10)')], 9);
+  assert.deepEqual(here(grades.rows[1].slice(1)), ['0012345', 'Ali', 'Quiz 1', '', 9, 'Added']);
+  assert.equal(marks.rows[6].find(v => String(v).startsWith('Eng.')), 'Eng. A, Eng. B, Eng. C');
   g.post({ action: 'sync', key, ...old }); // arrives late
-  assert.equal(book.sheets[0].rows[1][2], 9);
-  assert.equal(book.sheets[0].protections.length, 1);
+  assert.equal(marks.rows[13][col('Quiz 1 (10)')], 9);
+  assert.equal(marks.protections.length, 1);
 });
 
 test('the reset code goes out by mail', () => {
