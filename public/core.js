@@ -40,7 +40,7 @@ export const NAME = 'Egyptian Russian University';
 export const KINDS = { ta: ['section', 'office', 'quality'], student: ['lecture', 'section'] };
 export const CLASSES = ['section', 'lecture']; // the kinds that have a course and a place
 // An assistant's whole day that holds nothing: a day off, or a day kept for research.
-export const DAY_TYPES = ['off', 'research'];
+export const DAY_TYPES = { ta: ['off', 'research'], student: ['off'] };
 const DEFAULT_PERIODS = [['09:00', '10:30'], ['10:30', '12:00'], ['12:00', '12:30'], ['12:30', '15:00']];
 const MAX_STUDENTS = 600;
 const MAX_REQUESTS = 100; // join requests waiting in one course
@@ -202,8 +202,7 @@ const actions = {
 
   // An empty type makes it a working day again. What was written on it is kept, but is neither shown nor rung meanwhile.
   saveDay(s, u, { day, type }) {
-    need(u, 'ta');
-    if (!DAYS.includes(day) || !['', ...DAY_TYPES].includes(type)) fail('bad_input');
+    if (!DAYS.includes(day) || !['', ...DAY_TYPES[u.role]].includes(type)) fail('bad_input');
     u.days ||= {};
     if (type) u.days[day] = type; else delete u.days[day];
     return { ok: true };

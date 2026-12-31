@@ -287,11 +287,18 @@ test('the clock is told when the next reminder of the day has to go out', () => 
   assert.equal(nextReminder(s, T + 91 * 60_000), null); // nothing left today
 });
 
-test('a day off or a research day shows nothing and never rings, and only an assistant sets one', () => {
+test('a day off shows nothing and never rings, and only an assistant has research days', () => {
   const { s, at, ta, stu } = setup();
   at(ta, 'saveSlot', { day: 4, period: 'p2', kind: 'office' });
   for (const args of [{ day: 5, type: 'off' }, { day: 4, type: 'holiday' }, { day: 4 }]) assert.throws(() => at(ta, 'saveDay', args), code('bad_input'), JSON.stringify(args));
-  assert.throws(() => at(stu, 'saveDay', { day: 4, type: 'off' }), code('forbidden'));
+  assert.throws(() => at(stu, 'saveDay', { day: 4, type: 'research' }), code('bad_input'));
+  at(stu, 'saveSlot', { day: 4, period: 'p2', kind: 'lecture', course: 'AI' });
+  at(stu, 'saveDay', { day: 4, type: 'off' });
+  assert.deepEqual([at(stu, 'me').days, at(ta, 'me').days], [{ 4: 'off' }, {}]);
+  Object.assign(s.users.find(u => u.id === stu), { notify: true, push: [{ endpoint: 'y' }] });
+  assert.deepEqual(dueReminders(s, T), []);
+  at(stu, 'saveDay', { day: 4, type: '' });
+  assert.equal(dueReminders(s, T).length, 1); // the lecture is back
   at(ta, 'saveDay', { day: 4, type: 'research' });
   assert.deepEqual(at(ta, 'me').days, { 4: 'research' });
   Object.assign(s.users.find(u => u.id === ta), { notify: true, push: [{ endpoint: 'x' }] });

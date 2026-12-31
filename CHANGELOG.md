@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 1.8.1 — Students have days off
+- A student marks a day off the way an assistant does: the day is empty and has no reminders, and what was written comes back when it is a working day again. Research days stay for assistants.
+
 ## 1.8.0 — Notifications that reach a locked phone
 - Notifications are sent as urgent, so a locked phone rings at once. A reminder waits 15 minutes for a phone that is off or has no internet, and a join request waits a day. Android's status bar shows a proper mark instead of a white square, and a reminder that replaces yesterday's rings again.
 - "Try a notification" on the account page sends a real one to this phone after about ten seconds, enough to lock the screen.

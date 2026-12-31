@@ -4,7 +4,7 @@ import { DAYS, DAY_TYPES, KINDS, CLASSES, minutesOf } from '../core.js';
 import { setNotify, ringing } from '../notify.js';
 
 const ICONS = { section: 'board', lecture: 'cap', office: 'office', quality: 'shield' };
-// An assistant's day that holds nothing: its picture, its name on the choice, and its title.
+// A day that holds nothing: its picture, its name on the choice, and its title.
 const AWAY = { off: { icon: 'cup', name: 'day_off', title: 'away_off' }, research: { icon: 'book', name: 'day_research', title: 'away_research' } };
 export const clock = time => {
   const [hour, minute] = time.split(':').map(Number);
@@ -67,14 +67,14 @@ export async function schedule() {
     S.me = await call('me') || S.me;
     S.render().then(() => { if (!still()) document.querySelector('.away-card')?.classList.add('pop-in'); });
   };
-  const dayType = `<div class="segmented day-type">${['', ...DAY_TYPES].map(v => `<button data-do="daytype" data-v="${v}" class="${type === v ? 'on' : ''}" aria-pressed="${type === v}">${v ? icon(AWAY[v].icon) : ''}${h(v ? AWAY[v].name : 'day_work')}</button>`).join('')}</div>`;
+  const dayType = `<div class="segmented day-type">${['', ...DAY_TYPES[me.role]].map(v => `<button data-do="daytype" data-v="${v}" class="${type === v ? 'on' : ''}" aria-pressed="${type === v}">${v ? icon(AWAY[v].icon) : ''}${h(v ? AWAY[v].name : 'day_work')}</button>`).join('')}</div>`;
 
   return `${top}
     ${me.role === 'student' ? switcher(true) : ''}
     ${circles}
     ${Object.keys(me.schedule).length ? '' : `<div class="nudge"><i>${icon('edit')}</i><p><strong>${h('write_schedule')}</strong><span>${h('write_schedule_hint')}</span></p></div>`}
     <div class="day-title"><h2>${esc(dayName(day))}</h2><button class="pill" data-do="periods">${icon('clock')}${h('edit_periods')}</button></div>
-    ${me.role === 'ta' ? dayType : ''}
+    ${dayType}
     ${body}`;
 }
 
