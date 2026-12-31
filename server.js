@@ -308,7 +308,7 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
       send(out.status, out.body, out.cookie ? { 'set-cookie': out.cookie } : {});
     } catch (e) {
       if (e instanceof AppError) return send(['forbidden', 'pending'].includes(e.code) ? 403 : 400, { error: e.code });
-      console.error(e.message); send(500, { error: 'network' });
+      console.error(e.message); send(500, { error: 'server' });
     }
   };
 }

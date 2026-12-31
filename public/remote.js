@@ -1,18 +1,21 @@
 // The real site: every call goes to the server.
 import { boot } from './app.js';
+import { reach } from './net.js';
 import { onApple, installed } from './util.js';
 
+const fail = code => { throw Object.assign(new Error(code), { code }); };
 async function post(path, body = {}) {
-  let r, data;
-  try { r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); data = await r.json(); }
-  catch { throw Object.assign(new Error('network'), { code: 'network' }); }
+  // These two take their time by nature: one waits before it rings, the other waits for Google.
+  const r = await reach('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, ['push-test', 'sync'].includes(path));
+  let data;
+  try { data = JSON.parse(r.text); } catch {}
+  if (r.status >= 500 || !data) fail('server');
   if (!r.ok) throw Object.assign(new Error(data.error), { code: data.error });
   return data;
 }
 
 /* ---------- phone notifications ---------- */
 const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-const fail = code => { throw Object.assign(new Error(code), { code }); };
 const bytes = key => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4)), c => c.charCodeAt(0));
 async function current() { return supported ? (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null; }
 async function subscribe() {
@@ -51,3 +54,5 @@ boot({
   sync: course => post('sync', { course }).then(d => d.result),
   call: (name, args) => post('rpc', { name, args }).then(d => d.result),
 });
+// Also keeps a page to show when the site is opened without internet.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

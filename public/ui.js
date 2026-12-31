@@ -53,9 +53,16 @@ export function toast(msg, bad) {
   clearTimeout(el._t); el._t = setTimeout(() => el.className = '', 3200);
 }
 export const oops = e => toast(t('e_' + (e?.code || 'network')), true);
+export const LOST = ['network', 'offline', 'server'];
 export async function call(name, args) {
   try { return await S.api.call(name, args); }
-  catch (e) { oops(e); if (e.code === 'auth') { S.me = null; restart(); } return null; }
+  catch (e) {
+    // Where the page itself could not be read, the page says so. A change that may or may not have arrived is read again later.
+    if (S.drawing ? LOST.includes(e.code) : e.code === 'network') S.lost = e.code;
+    if (!(S.drawing && S.lost)) oops(e);
+    if (e.code === 'auth') { S.me = null; restart(); }
+    return null;
+  }
 }
 
 // Lets something be pushed off to either side, like a phone's own notifications. `hold` runs when a finger lands on it, `rest` when it is let go and stays.

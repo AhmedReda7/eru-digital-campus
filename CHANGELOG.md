@@ -1,5 +1,10 @@
 # سجل التغييرات
 
+## 1.13.0 — Slow or lost internet
+- A strip at the top says when the internet is slow (an answer takes over five seconds), gone, and back.
+- A page that cannot be read says so and opens by itself when the line is back. Opening the site without internet shows its own page, after one visit with internet. Nobody is sent to the sign-in page because of a lost line.
+- A save that was never sent and a save that may have arrived are told apart, so a bonus is not given twice. Trouble on the site's side has its own words.
+
 ## 1.12.0 — New accounts wait for the admin
 - An assistant types their own ID when signing up, and a student their full name and ID as on the card. One name alone is not accepted.
 - After signing up both see "Your account is being reviewed": their card, checked by a passing beam. The page changes by itself to "Your account is approved", with a stamp, and then the site opens.

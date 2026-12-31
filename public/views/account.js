@@ -1,5 +1,6 @@
 // Account: reminders, language, the look, sign out.
-import { S, on, t, h, esc, icon, bdi, call, pick, confirmSheet, restart, topbar, row, avatar, store, look, setLook, figurePicker, $$ } from '../ui.js';
+import { sample } from '../net.js';
+import { S, on, t, h, esc, icon, bdi, call, pick, confirmSheet, restart, topbar, row, avatar, store, look, setLook, figurePicker, $$, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed } from '../util.js';
 import { LANGS } from '../i18n.js';
@@ -8,7 +9,8 @@ import { welcome, remember } from '../intro.js';
 // Signs out on this device, after a question unless `ask` is false.
 export async function signOut(ask = true) {
   if (ask && !await confirmSheet(t('logout_ask'), t('logout'), true)) return;
-  await S.api.logout(); S.me = null; remember(null); document.getElementById('toast').className = '';
+  try { await S.api.logout(); } catch (e) { return oops(e); }
+  S.me = null; remember(null); document.getElementById('toast').className = '';
   if (ask) restart();
 }
 
@@ -41,6 +43,7 @@ export async function account() {
   on.intro = () => flip('intro');
   const lever = isOn => `<span class="switch ${isOn ? 'on' : ''}"><i></i></span>`;
   on.logout = () => signOut();
+  on.try_net = sample;
   on.wipe = async () => { if (await confirmSheet(t('wipe_ask'), t('wipe'), true)) { S.api.wipe(); S.me = null; remember(null); restart(); } };
   const steps = onApple() && !installed() && !S.api.preview;
   return `${topbar(h('account'))}
@@ -58,6 +61,6 @@ export async function account() {
     <h3 class="section">${h('look')}</h3>
     <div class="segmented looks">${LOOKS.map(([v, ic, key]) => `<button data-do="look" data-tip="look_${v || 'system'}" data-v="${v}" class="${look() === v ? 'on' : ''}" aria-pressed="${look() === v}">${icon(ic)}<span>${h(key)}</span></button>`).join('')}</div>
     <button class="wide soft red" data-do="logout">${icon('exit')}${h('logout')}</button>
-    ${S.api.preview ? `<p class="fine">${h('preview_note')}</p><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}
+    ${S.api.preview ? `<p class="fine">${h('preview_note')}</p><button class="link" data-do="try_net">${h('try_net')}</button><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}
     <p class="fine">${h('unofficial')}</p>`;
 }

@@ -21,6 +21,7 @@ let pending = null;
 
 boot({
   preview: true,
+  check: async () => navigator.onLine ? 'ok' : 'gone',
   status: async () => ({ mail: true, closed: false }),
   library: async () => ({ quotes, moments, people }),
   demo: role => role === 'admin' || state.users.some(u => u.email === TRIAL[role].email) ? TRIAL[role] : (state = seed(), save(), TRIAL[role]),

@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, tell, app, t, h, esc, icon, store, call, closeSheets, stopCamera, paintChrome, foot } from './ui.js';
+import { S, on, tell, app, t, h, esc, icon, store, call, closeSheets, stopCamera, paintChrome, foot, LOST } from './ui.js';
 import { NAME } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
@@ -11,6 +11,7 @@ import { account } from './views/account.js';
 import { review } from './views/review.js';
 import { approvals } from './views/admin.js';
 import { intro, remember } from './intro.js';
+import { watch } from './net.js';
 import './hold.js';
 
 // depth decides which way a screen slides in.
@@ -29,7 +30,10 @@ const TABS = {
 const nav = tab => `<nav class="tabs"><span class="tabs-mark" dir="ltr"><i>${icon('cap')}</i><b>${esc(NAME)}</b></span>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}><i>${icon(ic)}</i><span>${h(label)}</span></a>`).join('')}</nav>`;
 const frame = (html, tab, motion) => `${tab ? nav(tab) : ''}<main class="screen ${tab ? '' : 'bare'} ${motion ? 'in-' + motion : 'still'}">${html}${foot()}</main>`;
 
-let turn = 0, last = null;
+// In place of a page that could not be read.
+const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; return `<section class="lost"><i>${icon(k === 'lost' ? 'wifi_off' : 'wifi')}</i><h1>${h(k)}</h1><p>${h(k + '_text')}</p><button class="primary wide" data-do="reopen">${h('retry')}</button></section>`; };
+
+let turn = 0, last = null, tries = 0;
 S.render = async function render() {
   const mine = ++turn;
   S.timers.forEach(clearInterval); S.timers = []; stopCamera();
@@ -38,20 +42,31 @@ S.render = async function render() {
   document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
   document.title = NAME;
   const [, name = '', arg] = location.hash.split('/');
+  S.lost = ''; S.drawing = false;
+  if (S.unsure) {   // nobody could be asked whether this phone is signed in
+    S.lost = S.unsure; on.reopen = start;
+    app.className = 'signed-in'; app.innerHTML = frame(lost(), '', ''); last = null;
+    return;
+  }
   if (!S.me) {
     const html = auth(name, arg), id = `${name}/${arg || ''}`;
     app.className = 'signed-out'; app.innerHTML = html; app.classList.toggle('still', last?.id === id);
     last = { id, depth: -1 };
     return;
   }
+  S.drawing = true;
   S.me = await call('me') || S.me;
-  if (!S.me || mine !== turn) return;
+  if (mine !== turn) return;
+  if (!S.me) { S.drawing = false; return; }
   const only = S.me.role === 'admin' ? 'admin' : S.me.state ? 'review' : '';
   let key = only || (Object.hasOwn(PAGES, name) ? name : 'home');
   if (!only && PAGES[key].role && PAGES[key].role !== S.me.role) key = 'home';
   const page = only ? ONLY[only] : PAGES[key], id = `${key}/${arg || ''}`;
-  const html = await page.view(arg);
+  let html;
+  try { html = S.lost ? '' : await page.view(arg); }
+  finally { if (mine === turn) S.drawing = false; }
   if (mine !== turn || !S.me) return;
+  if (S.lost) { html = lost(); delete on.after; on.reopen = () => S.render(); } else tries = 0;
   const motion = !last || last.depth < 0 ? 'rise' : last.id === id ? '' : page.depth > last.depth ? 'fwd' : page.depth < last.depth ? 'back' : 'tab';
   last = { id, depth: page.depth };
   app.className = 'signed-in'; app.innerHTML = frame(html, only ? '' : page.tab || key, motion);
@@ -65,17 +80,30 @@ app.addEventListener('submit', e => { e.preventDefault(); act(e.target, e); });
 app.addEventListener('input', e => { if (e.target.dataset.on) on[e.target.dataset.on]?.(e.target, e); });
 addEventListener('hashchange', () => { closeSheets(); S.render(); });
 
+// The line is good again. A page that was lost, or that may show less than the server has, is read again, unless someone is in the middle of a sheet.
+function again() {
+  if (!S.lost || S.drawing || document.querySelector('.sheet-wrap') || tries++ > 2) return;
+  if (S.unsure) start(); else if (S.me) S.render();
+}
+
+async function start() {
+  const [status, me] = await Promise.all([S.api.status().catch(() => ({})), S.api.call('me').catch(e => e)]);
+  S.status = status;
+  S.unsure = me instanceof Error && LOST.includes(me.code) ? me.code : '';
+  S.me = me instanceof Error ? null : me;
+  if (S.me) {
+    remember(S.me);
+    if (!store.get('lang')) S.lang = knownLang(S.me.lang);
+    else if (S.me.lang !== S.lang) S.api.call('setPrefs', { lang: S.lang }).catch(() => {});
+  }
+  await S.render();
+  if (S.me?.notify) S.api.push?.refresh?.().catch(() => {});
+}
+
 export async function boot(backend) {
   S.api = backend;
   paintChrome();
   intro();
-  S.status = await backend.status().catch(() => ({}));
-  try { S.me = await backend.call('me'); } catch { S.me = null; }
-  if (S.me) {
-    remember(S.me);
-    if (!store.get('lang')) S.lang = knownLang(S.me.lang);
-    else if (S.me.lang !== S.lang) backend.call('setPrefs', { lang: S.lang }).catch(() => {});
-  }
-  await S.render();
-  if (S.me?.notify) backend.push?.refresh?.().catch(() => {});
+  watch(again);
+  await start();
 }
