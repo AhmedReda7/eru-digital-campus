@@ -6,7 +6,7 @@ import { setNotify } from '../notify.js';
 const ICONS = { section: 'board', lecture: 'cap', office: 'office', quality: 'shield' };
 export const clock = time => {
   const [hour, minute] = time.split(':').map(Number);
-  return S.lang === 'ru' ? time : `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${t(hour < 12 ? 'am' : 'pm')}`;
+  return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${t(hour < 12 ? 'am' : 'pm')}`;
 };
 const place = slot => [slot.building && t('building_n', { n: slot.building }), slot.lab && t('lab_n', { n: slot.lab })].filter(Boolean).join(' · ');
 const today = () => { const d = new Date().getDay(); return DAYS.includes(d) ? d : DAYS[0]; };

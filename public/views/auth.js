@@ -1,9 +1,9 @@
 // Sign in, create an account, and get back in after forgetting the password.
 import { S, on, t, h, esc, icon, call, go, oops, restart, field, pick, store } from '../ui.js';
 import { NAME } from '../core.js';
+import { LANGS } from '../i18n.js';
 import { nameLetters } from '../brand.js';
 
-const LANGS = [['ar', 'العربية'], ['en', 'English'], ['ru', 'Русский']];
 const title = () => `<h1 class="campus-name" dir="ltr" aria-label="${esc(NAME)}">${nameLetters()}</h1>`;
 const shell = (body, { back, photo } = {}) => `<div class="auth ${photo ? 'photo' : ''}">
   ${photo ? `<figure class="campus" role="img" aria-label="${esc(NAME)}"><i></i></figure>` : ''}

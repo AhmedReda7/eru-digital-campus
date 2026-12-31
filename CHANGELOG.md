@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 1.2.0 — Arabic and English only, for now
+- Russian is removed from the site, its pickers, reminders and fonts. An account or device that had chosen it now reads in English.
+- To bring it back, restore the `ru` words and Cyrillic fonts from 1.1.0 and add `ru` to `LANGS` in `public/i18n.js`.
+
 ## 1.1.0 — Light and dark, the university's name and picture
 - Appearance: light, dark, or the phone's own, chosen in the account page; the change opens as a circle from the button.
 - A student's period is a lecture, a section or free (a new button that empties it).

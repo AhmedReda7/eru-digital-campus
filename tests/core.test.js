@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as core from '../public/core.js';
-import { STRINGS, reminder } from '../public/i18n.js';
+import { STRINGS, LANGS, knownLang, reminder } from '../public/i18n.js';
 
 const { run, emptyState, signUp, sha256, qrToken, joinCode, parseStudents, cleanWhatsapp, sheetData, dueReminders, wallClock } = core;
 const code = c => e => e.code === c;
@@ -23,9 +23,10 @@ function setup() {
 
 test('sha256 matches node', () => { for (const v of ['', 'abc', 'أهلا '.repeat(40)]) assert.equal(sha256(v), createHash('sha256').update(v).digest('hex')); });
 
-test('every word exists in all three languages with the same blanks', () => {
+test('every word exists in both languages with the same blanks', () => {
   const blanks = v => (v.match(/\{\w+\}/g) || []).sort().join();
-  for (const l of ['en', 'ru']) {
+  assert.deepEqual(Object.keys(STRINGS), LANGS.map(l => l[0]));
+  for (const l of ['en']) {
     assert.deepEqual(Object.keys(STRINGS[l]).sort(), Object.keys(STRINGS.ar).sort());
     for (const [k, v] of Object.entries(STRINGS.ar)) assert.equal(blanks(STRINGS[l][k]), blanks(v), `${l} ${k}`);
   }
@@ -208,5 +209,8 @@ test('reminders ring once before a filled period, in Cairo time, and never for e
   assert.deepEqual(dueReminders(s, T + 5 * 60_000), []); // already rung
   assert.equal(reminder('en', due[0]).title, 'Section DS in 10 minutes');
   assert.match(reminder('ar', due[0]).body, /10:30 ص · مبنى B · لاب 3/);
-  assert.equal(reminder('ru', { ...due[0], left: 0 }).title, 'Семинар DS сейчас');
+  assert.equal(reminder('en', { ...due[0], left: 0 }).title, 'Section DS now');
+  // Russian is paused: an account that chose it reads as English.
+  assert.equal(reminder('ru', { ...due[0], left: 0 }).title, 'Section DS now');
+  assert.deepEqual(['ar', 'en', 'ru', 'xx', null].map(knownLang), ['ar', 'en', 'en', 'ar', 'ar']);
 });

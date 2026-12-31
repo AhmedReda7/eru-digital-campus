@@ -1,11 +1,11 @@
 // State and the building blocks every screen uses: toasts, bottom sheets, pickers, avatars, the camera.
-import { translate } from './i18n.js';
+import { translate, knownLang } from './i18n.js';
 import { esc } from './util.js';
 import { icon } from './icons.js';
 export { esc, icon };
 
 export const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
-export const S = { lang: store.get('lang') || 'ar', api: null, me: null, timers: [], camera: null };
+export const S = { lang: knownLang(store.get('lang')), api: null, me: null, timers: [], camera: null };
 export const on = {};
 export const app = document.getElementById('app');
 export const $ = s => app.querySelector(s);
@@ -14,7 +14,7 @@ export const $$ = s => [...app.querySelectorAll(s)];
 export const t = (key, vars) => translate(S.lang, key, vars);
 export const h = (key, vars) => esc(t(key, vars));
 export const bdi = v => `<bdi>${esc(v)}</bdi>`;
-export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB', ru: 'ru-RU' }[S.lang]);
+export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB' }[S.lang]);
 export const dayName = (d, style = 'long') => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2026, 7, 2 + d)); // 2 August 2026 is a Sunday
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // The look: '' follows the phone, or 'light' / 'dark'.

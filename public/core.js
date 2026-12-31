@@ -1,4 +1,6 @@
 // Domain rules and permissions. The same file runs on the server and in the single-device preview.
+import { LANGS, knownLang } from './i18n.js';
+
 export class AppError extends Error { constructor(code) { super(code); this.code = code; } }
 const fail = code => { throw new AppError(code); };
 
@@ -94,7 +96,7 @@ export function signUp(s, { role, name, email, studentId, pass, lang }) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
   email = cleanEmail(email);
   if (emailTaken(s, email)) fail('email_taken');
-  const u = { id: nid(s, 'u'), role, name: text(name, 80), email, pass, lang: ['ar', 'en', 'ru'].includes(lang) ? lang : 'ar', notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
+  const u = { id: nid(s, 'u'), role, name: text(name, 80), email, pass, lang: knownLang(lang), notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   if (role === 'student') {
     u.studentId = cleanId(studentId);
     if (accountOf(s, u.studentId)) fail('id_taken');
@@ -134,7 +136,7 @@ function maxScore(v) {
 const actions = {
   setPrefs(s, u, { notify, lang }) {
     if (typeof notify === 'boolean') u.notify = notify;
-    if (['ar', 'en', 'ru'].includes(lang)) u.lang = lang;
+    if (LANGS.some(l => l[0] === lang)) u.lang = lang;
     return { ok: true };
   },
   savePeriods(s, u, { periods }) {

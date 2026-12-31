@@ -1,8 +1,8 @@
 // Account: reminders, language, the look, sign out.
 import { S, on, t, h, esc, icon, bdi, call, pick, confirmSheet, restart, topbar, row, avatar, store, look, setLook, $$ } from '../ui.js';
 import { setNotify } from '../notify.js';
+import { LANGS } from '../i18n.js';
 
-const LANGS = [['ar', 'العربية'], ['en', 'English'], ['ru', 'Русский']];
 const LOOKS = [['light', 'sun', 'light'], ['dark', 'moon', 'dark'], ['', 'device', 'system']];
 export async function account() {
   const me = S.me;

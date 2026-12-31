@@ -1,6 +1,7 @@
 // The frame and the router. Each screen lives in views/.
 import { S, on, app, t, h, esc, icon, store, call, closeSheets, stopCamera, paintChrome } from './ui.js';
 import { NAME } from './core.js';
+import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
 import { schedule } from './views/schedule.js';
 import { courses, course, students, items } from './views/courses.js';
@@ -65,7 +66,7 @@ export async function boot(backend) {
   S.status = await backend.status().catch(() => ({}));
   try { S.me = await backend.call('me'); } catch { S.me = null; }
   if (S.me) {
-    if (!store.get('lang')) S.lang = S.me.lang;
+    if (!store.get('lang')) S.lang = knownLang(S.me.lang);
     else if (S.me.lang !== S.lang) backend.call('setPrefs', { lang: S.lang }).catch(() => {});
   }
   await S.render();
