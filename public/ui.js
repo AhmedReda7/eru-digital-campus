@@ -96,7 +96,7 @@ export function banner(title, body, note = '') {
 /* ---------- pieces ---------- */
 export const avatar = (name, cls = '') => {
   const text = String(name || '?').trim(), n = [...text].reduce((a, c) => a + c.codePointAt(0), 0) % 6;
-  const words = text.split(/\s+/), letters = /^[A-Za-zА-Яа-я]/.test(text) && words[1] ? words[0][0] + words[1][0] : [...text][0];
+  const words = text.split(/\s+/).filter(w => /^[\p{L}\p{N}]/u.test(w)), letters = /^[A-Za-zА-Яа-я]/.test(text) && words[1] ? words[0][0] + words[1][0] : [...text][0];   // "(trial)" is not a name
   return `<span class="avatar g${n} ${cls}" aria-hidden="true">${esc(letters.toUpperCase())}</span>`;
 };
 export const topbar = (title, { back, actions = '' } = {}) => `<header class="top">${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : ''}<h1>${title}</h1><div class="actions">${actions}</div></header>`;
@@ -145,10 +145,11 @@ export const closeSheets = () => [...open].forEach(s => s.close());
 addEventListener('keydown', e => { if (e.key === 'Escape') open.at(-1)?.close(); });
 
 // A list to choose from, inside the page instead of the browser's own drop-down.
-export function pick(title, options, current, { grid = false } = {}) {
+// An option is [value, label, small print, whether it is closed].
+export function pick(title, options, current, { grid = false, note = '' } = {}) {
   return new Promise(done => {
     let chosen;
-    const s = sheet(`<h2>${esc(title)}</h2><div class="options ${grid ? 'grid' : ''}">${options.map(([v, label, sub], i) => `<button class="option ${String(v) === String(current) ? 'on' : ''}" style="--i:${Math.min(i, 12)}" data-do="pick" data-v="${esc(v)}"><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${icon('check')}</button>`).join('')}</div>`,
+    const s = sheet(`<h2>${esc(title)}</h2>${note ? `<p class="muted">${esc(note)}</p>` : ''}<div class="options ${grid ? 'grid' : ''}">${options.map(([v, label, sub, closed], i) => `<button class="option ${String(v) === String(current) ? 'on' : ''}" style="--i:${Math.min(i, 12)}" data-do="pick" ${closed ? 'data-tip="pick_closed" disabled' : ''} data-v="${esc(v)}"><span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${icon('check')}</button>`).join('')}</div>`,
       { pick: b => { chosen = b.dataset.v; s.close(); } }, { onClose: () => done(chosen) });
     s.$('.option.on')?.scrollIntoView({ block: 'center' });
   });

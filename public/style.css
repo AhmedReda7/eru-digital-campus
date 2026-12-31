@@ -117,7 +117,7 @@ textarea:focus { border-color: var(--blue); background: var(--bg); }
 .in-fwd { animation: from-end .3s var(--out) both; }
 .in-back { animation: from-start .3s var(--out) both; }
 .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; min-height: 62px; margin-inline: -16px; padding: 8px 16px; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-.top h1 { flex: 1; font-size: 21px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top h1 { flex: 1; font-size: 21px; min-width: 0; margin-block: -8px; padding-block: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* room for the marks above Arabic letters */
 .actions { display: flex; gap: 8px; }
 .tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 20; height: var(--tabs); padding-bottom: env(safe-area-inset-bottom); display: flex; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid var(--line); }
 .tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
@@ -280,9 +280,7 @@ a.row-item:hover, button.row-item:hover { background: var(--fill); }
 .searching b { margin-inline-start: -5px; }
 .searching i { font-style: normal; animation: dot 1.2s infinite both; }
 .searching i:nth-child(2) { animation-delay: .15s; } .searching i:nth-child(3) { animation-delay: .3s; } .searching i:nth-child(4) { animation-delay: .45s; } .searching i:nth-child(5) { animation-delay: .6s; }
-@keyframes q-word { from { opacity: 0; filter: blur(4px); } }
-@keyframes q-square { from { opacity: 0; transform: translateY(26px) scale(.2) rotate(90deg); } }
-@keyframes q-bar { from { opacity: 0; transform: scaleX(0); } }
+@keyframes q-word { from { opacity: 0; transform: translateY(.75em) scale(.9); filter: blur(8px); color: var(--blue); } 50% { opacity: 1; filter: none; color: var(--violet); } }
 @keyframes q-told { from { opacity: 0; clip-path: inset(0 50%); filter: blur(5px); } to { clip-path: inset(0 -5%); } }
 @keyframes q-other { from { opacity: 0; transform: translateY(9px); filter: blur(3px); } }
 @keyframes dot { 0%, 70%, 100% { opacity: .2; } 35% { opacity: 1; } }
@@ -338,6 +336,7 @@ a.row-item:hover, button.row-item:hover { background: var(--fill); }
 .screen:not(.still) .grade { animation: pop .45s var(--spring) both; animation-delay: calc(var(--i) * 60ms); }
 .grade span { font-size: 14px; color: var(--muted); }
 .grade b { font-size: 32px; font-family: 'Alexandria', 'Plex', sans-serif; justify-self: start; }
+.grade b em { margin-inline-start: 8px; color: var(--red); font: 600 14px 'Plex', sans-serif; }
 .grade b small { font-size: 15px; color: var(--muted); font-weight: 400; }
 .grade i { height: 6px; border-radius: 9px; background: var(--fill-2); position: relative; overflow: hidden; }
 .grade i::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(var(--p) * 1%); background: var(--grad); border-radius: 9px; animation: grow-x .9s var(--out) both .2s; }
@@ -347,12 +346,14 @@ a.row-item:hover, button.row-item:hover { background: var(--fill); }
 .att-summary b { display: block; font-size: 26px; font-family: 'Alexandria', 'Plex', sans-serif; }
 .att-summary span { font-size: 13px; color: var(--muted); }
 .att-summary .up b { color: var(--blue); } .att-summary .down b { color: var(--red); }
-.weeks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px 6px; margin-top: 14px; }
+.weeks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px 6px; margin-top: 14px; }
 .weeks li { display: grid; justify-items: center; gap: 2px; }
-.weeks b { width: 100%; max-width: 38px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: var(--fill); font-size: 13px; color: var(--muted); }
+.weeks b { width: 100%; max-width: 42px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: var(--fill); font-size: 13px; color: var(--muted); }
 .weeks li.on b { background: var(--green); color: #fff; }
 .screen:not(.still) .weeks li.on b { animation: pop .45s var(--spring) both; animation-delay: calc(var(--i) * 40ms + .2s); }
 .weeks em { font-style: normal; font-size: 11px; font-weight: 600; direction: ltr; }
+.weeks li.mid b { background: none; border: 1.5px dashed var(--amber); color: var(--amber); }
+.weeks li.mid em { color: var(--amber); direction: inherit; }
 .weeks em.up { color: var(--blue); } .weeks em.down { color: var(--red); }
 
 /* ---------- account ---------- */
@@ -386,6 +387,9 @@ a.row-item:hover, button.row-item:hover { background: var(--fill); }
 .options.grid .option { justify-content: center; min-height: 58px; padding: 6px; background: var(--fill); font-size: 19px; }
 .options.grid .option.on { background: var(--grad); color: #fff; }
 .options.grid .ic { display: none; }
+.options.grid span { text-align: center; }
+.options.grid small { font-size: 11px; line-height: 1.2; text-align: center; }
+.option:disabled { background: none !important; }
 .wheels { position: relative; display: flex; justify-content: center; align-items: center; gap: 14px; margin-block: 8px; }
 .wheels > b { font-size: 26px; }
 .wheel { position: relative; width: 96px; height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; padding-block: 88px; scrollbar-width: none; border-radius: 18px; background: var(--fill); -webkit-mask: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
@@ -440,13 +444,33 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .float { position: fixed; z-index: 50; font-weight: 700; font-size: 26px; pointer-events: none; transform: translate(-50%, -50%); animation: rise-away .8s var(--out) forwards; }
 .float.bonus { color: var(--blue); } .float.minus { color: var(--red); }
 
+/* ---------- where the term stands ---------- */
+.term { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin-block: 10px 8px; padding: 8px 14px; border-radius: 15px; background: var(--fill); font-size: 14px; font-weight: 600; text-align: start; }
+.term span { white-space: nowrap; }
+.term b { display: flex; justify-content: flex-end; gap: 4px; flex: 1; min-width: 0; }
+.term b i { flex: 1; max-width: 15px; aspect-ratio: 1; border-radius: 4px; background: var(--fill-2); }
+.term b i.done { background: var(--violet); opacity: .55; }
+.term b i.now { background: var(--grad); box-shadow: 0 0 0 2px var(--fill), 0 0 0 3.5px var(--violet); }
+.term b i.mid:not(.now) { background: none; border: 1.5px dashed var(--amber); opacity: 1; }
+.term b i.mid.now { background: var(--amber); box-shadow: 0 0 0 2px var(--fill), 0 0 0 3.5px var(--amber); }
+.term .ic { width: 16px; height: 16px; color: var(--muted); }
+.term.ask { color: var(--blue); }
+.screen:not(.still) .term b i { animation: pop .4s var(--spring) both; animation-delay: calc(var(--i) * 30ms + .1s); }
+.away-card.midterm i { background: var(--grad); }
+
+/* ---------- the line that tells of press and hold ---------- */
+.hold-hint { display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 26px; color: var(--muted); font-size: 12.5px; opacity: .85; }
+.hold-hint i { position: relative; width: 18px; height: 18px; flex: none; }
+.hold-hint b { position: absolute; top: 50%; left: 50%; width: 3.5px; height: 3.5px; margin: -1.75px; border-radius: 1px; background: var(--violet); transform: rotate(calc(var(--i) * 45deg)) translateY(-7.5px); animation: hint-turn 4s calc(var(--i) * 90ms) infinite both; }
+.hold-hint b:nth-child(3n + 1) { background: var(--blue); } .hold-hint b:nth-child(3n) { background: var(--red); }
+@keyframes hint-turn { 0%, 12%, 100% { opacity: .3; } 30%, 70% { opacity: 1; } }
+
 /* ---------- the quotation ---------- */
 /* The slot fills a moment after the page is drawn: the browser must not scroll to make up for it. */
 .screen { overflow-anchor: none; }
 .quote-slot { display: flow-root; transition: height .28s var(--out); }
 .quote { position: relative; margin: 16px 0 16px; padding: 22px 22px 14px; border-radius: 26px; border: 1.5px solid transparent; text-align: center; touch-action: pan-y; user-select: none; -webkit-user-select: none;
   background: radial-gradient(110% 100% at 0 0, color-mix(in srgb, var(--blue) 11%, transparent), transparent 62%) padding-box, radial-gradient(110% 100% at 100% 100%, color-mix(in srgb, var(--red) 10%, transparent), transparent 62%) padding-box, linear-gradient(var(--bg), var(--bg)) padding-box, conic-gradient(from var(--turn, 0deg), var(--blue), var(--violet), var(--red), var(--fill-2) 70%, var(--blue)) border-box; }
-.quote canvas { position: absolute; inset: -26px -12px; width: calc(100% + 24px); height: calc(100% + 52px); pointer-events: none; }
 .q-mark { position: absolute; top: -10px; left: 50%; width: 51px; height: 20px; padding: 0 8px; box-sizing: border-box; background: var(--bg); transform: translateX(-50%); overflow: visible; }
 .q-mark rect { transform-box: fill-box; transform-origin: center; }
 .q-close { position: absolute; top: 2px; inset-inline-end: 2px; z-index: 1; width: 40px; height: 40px; display: grid; place-items: center; color: var(--muted); opacity: .55; }
@@ -469,13 +493,10 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .q-by.told > * { animation: q-told .6s var(--out) both; }
 .quote.waiting :is(.q-kind, .q-main, .q-other, .q-by, .q-bar, .q-mark, .q-close) { opacity: 0; }
 .quote.playing .q-kind { animation: fade .4s .9s both; }
-.quote.playing { animation: turn 2.8s cubic-bezier(.45, 0, .2, 1) .3s both; }
-.quote.playing .q-main span { animation: q-word .4s var(--out) var(--d, 1s) both; }
-.quote.playing .q-mark rect { animation: q-square .5s var(--spring) both; animation-delay: calc(1.05s + var(--i) * 26ms); }
-.quote.playing .q-bar { animation: q-bar .5s var(--out) 1.6s both; }
-.quote.playing .q-other span { animation: q-other .5s var(--out) both; animation-delay: 1.75s; }
-.quote.playing .q-by { animation: rise .55s var(--spring) 2.1s both; }
-.quote.playing .q-close { animation: fade .4s 2.4s both; }
+.quote.playing .q-main span { animation: q-word .75s var(--out) both; animation-delay: calc(var(--i) * var(--beat, 70ms)); }
+.quote.playing :is(.q-kind, .q-mark, .q-close) { animation: fade .4s both; }
+.quote.playing :is(.q-bar, .q-other) { animation: q-other .55s var(--out) both; animation-delay: calc(var(--end, 0ms) + .15s); }
+.quote.playing .q-by { animation: q-other .55s var(--out) both; animation-delay: calc(var(--end, 0ms) + .35s); }
 .quote.leaving { opacity: 0; scale: .94; transition: opacity .2s, scale .2s; }
 
 /* ---------- press and hold ---------- */
@@ -552,6 +573,8 @@ details.more[open] summary .ic { transform: rotate(180deg); }
   radial-gradient(circle calc(130px * var(--s, 1)) at 50% calc(50% - 70px * var(--s, 1)), color-mix(in srgb, #8b4dff var(--glow), transparent), transparent), var(--bg); }
 .intro canvas { display: block; width: 100%; height: 100%; }
 .intro.landed { opacity: 0; pointer-events: none; }
+.intro.skipped { opacity: 0; pointer-events: none; transition-duration: .13s; }
+.skip { position: absolute; inset-inline: 0; bottom: calc(30px + env(safe-area-inset-bottom)); text-align: center; color: var(--ink); font-size: 13.5px; opacity: .5; animation: fade .5s .35s both; }
 
 @property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 @keyframes turn { to { --turn: 360deg; } }

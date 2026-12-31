@@ -103,7 +103,7 @@ test('a student sees only their own grades, and only after an assistant confirms
   assert.equal(view().students[0].email, 'm@eru.test');
   at(ta, 'confirm', { course, student: '900001' });
   mine = at(stu, 'course', { course });
-  assert.deepEqual(mine.items, [{ name: 'Quiz 1', max: 10, score: 8.5 }]);
+  assert.deepEqual(mine.items, [{ id: item, name: 'Quiz 1', max: 10, score: 8.5, minus: 0 }]);
   assert.equal(JSON.stringify(mine).includes('Youssef'), false);
   assert.equal(mine.tas[0].whatsapp, '201012345678');
   const stranger = person('student', 'Nour', 'n@eru.test', '900009');
@@ -131,12 +131,13 @@ test('attendance, bonus and minus by week', () => {
   at(ta, 'attend', who);
   at(ta, 'adjust', { ...who, kind: 'bonus', amount: 2 });
   at(ta, 'adjust', { ...who, kind: 'minus' });
-  assert.deepEqual(view().students[0].weeks, { 3: { present: true, bonus: 2, minus: 1 } });
+  assert.deepEqual(view().students[0].weeks, { 3: { present: true, bonus: 2, minus: 1, from: { bonus: 1 } } });
   at(ta, 'adjust', { ...who, kind: 'minus', amount: -5 });
   assert.equal(view().students[0].weeks[3].minus, 0);
   at(ta, 'attend', { ...who, present: false });
   assert.equal(view().students[0].weeks[3].present, false);
-  for (const bad of [{ week: 0 }, { week: 17 }, { week: '3' }]) assert.throws(() => at(ta, 'attend', { ...who, ...bad }), code('bad_input'));
+  for (const bad of [{ week: 0 }, { week: 13 }, { week: '3' }]) assert.throws(() => at(ta, 'attend', { ...who, ...bad }), code('bad_input'));
+  for (const name of ['attend', 'adjust']) assert.throws(() => at(ta, name, { ...who, week: 6, kind: 'bonus' }), code('midterm_week'));
   assert.throws(() => at(ta, 'adjust', { ...who, kind: 'extra' }), code('bad_input'));
   assert.throws(() => at(ta, 'adjust', { ...who, kind: 'bonus', amount: 500 }), code('bad_input'));
   assert.throws(() => at(ta, 'attend', { ...who, student: '123456' }), code('not_in_course'));
@@ -225,16 +226,17 @@ test('the sheet is laid out like the department sheet, with its two histories', 
   const [marks, grades, attendance] = d.tabs, at1 = (r, c) => marks.rows[r - 1][c - 1].v;
   const titles = marks.rows[11].slice(1).map(x => x.v);
   assert.deepEqual(titles.slice(0, 3), ['Code', 'Student Name', 'Week 1']);
-  assert.deepEqual(titles.slice(18), ['Quiz 1 (10)', 'Quiz 2', 'Total Quiz', 'Attendance', 'Lab quiz', 'Bonus', 'Project', 'Midterm', 'Final', '']); // Total is headed above
+  assert.deepEqual(titles.slice(2, 13), [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12].map(n => `Week ${n}`)); // no column for the midterm week
+  assert.deepEqual(titles.slice(13), ['Quiz 1 (10)', 'Quiz 2', 'Total Quiz', 'Attendance', 'Lab quiz', 'Bonus', 'Project', 'Midterm', 'Final', '']); // Total is headed above
   assert.deepEqual(marks.rows[10].map(x => x?.v).filter(Boolean), ['Attendance', 'Class Work', 'Mi-T', 'Final', 'Total']);
   assert.deepEqual([at1(1, 4), at1(2, 4), at1(6, 4)], ['Student Course Attendance', 'Fall - 2026/2027', '']);
   assert.equal(marks.rows[6].find(x => String(x?.v).startsWith('Eng.')).v, 'Eng. Ahmed, Eng. Mona');
   const row = marks.rows[13], col = title => row[marks.rows[11].findIndex(x => x?.v === title)];
   assert.deepEqual([row[1].v, row[2].v, row[3].v, row[4].v, row[5].v], ['900001', 'Mariam Adel', 1, '', 1]);
   assert.deepEqual([col('Total Quiz').v, col('Attendance').v, col('Bonus').v, col('Midterm').v, row.at(-1).v], [17, 2, 1, 15, 35]);
-  assert.equal(col('Total Quiz').f, 'IF(COUNT(T14:U14)=0,"",SUM(T14:U14))');
-  assert.equal(col('Attendance').f, 'SUM(D14:S14)');
-  assert.equal(row.at(-1).f, 'SUM(V14,W14,X14,Y14,Z14,AA14,AB14)'); // the quiz total once, then everything else
+  assert.equal(col('Total Quiz').f, 'IF(COUNT(O14:P14)=0,"",SUM(O14:P14))');
+  assert.equal(col('Attendance').f, 'SUM(D14:N14)');
+  assert.equal(row.at(-1).f, 'SUM(Q14,R14,S14,T14,U14,V14,W14)'); // the quiz total once, then everything else
   assert.deepEqual(grades.rows.slice(1).map(r => r.slice(1).map(x => x.v)), [
     ['900001', 'Mariam Adel', 'Quiz 1', '', 7, 'Added'], ['900001', 'Mariam Adel', 'Quiz 1', 7, 9, 'Updated'],
     ['900001', 'Mariam Adel', 'Quiz 2', '', 8, 'Added'], ['900001', 'Mariam Adel', 'Midterm', '', 15, 'Added']]);
@@ -320,7 +322,7 @@ test('a student sees the weeks of their own assistants only, and only once confi
   const seen = at(stu, 'taSchedules');
   assert.equal(seen.waiting, false);
   assert.deepEqual(seen.tas.map(x => [x.name, x.courses, x.days, Object.keys(x.schedule)]), [['Ahmed', ['DS'], { 0: 'off' }, ['6:p1']]]);
-  assert.deepEqual(Object.keys(seen.tas[0]).sort(), ['courses', 'days', 'id', 'name', 'periods', 'schedule']); // no email, nothing else
+  assert.deepEqual(Object.keys(seen.tas[0]).sort(), ['courses', 'days', 'id', 'name', 'periods', 'schedule', 'term']); // no email, nothing else
   assert.throws(() => at(ta, 'taSchedules'), code('forbidden'));
   const outsider = person('student', 'Sara', 'sara@eru.test', '900009');
   assert.deepEqual(at(outsider, 'taSchedules'), { tas: [], waiting: false });
@@ -331,7 +333,7 @@ test('a student sees the weeks of their own assistants only, and only once confi
 test('the sheet has only the columns the assistant added, and students go by ID', () => {
   const { s, at, ta, course } = setup();
   const marks = () => sheetData(s, s.courses[0]).tabs[0];
-  const heads = () => marks().rows[11].slice(19).map(x => x.v); // after Code, Student Name and the 16 weeks
+  const heads = () => marks().rows[11].slice(14).map(x => x.v); // after Code, Student Name and the 11 weeks
   at(ta, 'removeItem', { course, item: at(ta, 'course', { course }).items[0].id });
   assert.deepEqual(heads(), ['Attendance', 'Bonus', '']);
   assert.deepEqual(marks().rows[10].map(x => x?.v).filter(Boolean), ['Attendance', 'Class Work', 'Total']);
@@ -402,3 +404,87 @@ test('a figure for the opening is kept only if known, and told only to its owner
   assert.equal(JSON.stringify([view(), at(sara, 'courses'), at(sara, 'course', { course }), at(ta, 'courses')]).includes('figure'), false);
 });
 
+test('a minus is taken from the bonus, the attendance or any item, but never from the midterm', () => {
+  const { s, at, ta, stu, course, view, item } = setup();
+  for (const name of ['Midterm', 'Project']) at(ta, 'saveItem', { course, name });
+  const [, midterm, project] = view().items.map(i => i.id), who = { course, week: 2, student: '900001' };
+  const minus = (from, more) => at(ta, 'adjust', { ...who, kind: 'minus', from, ...more });
+  assert.throws(() => minus('attendance'), code('minus_none')); // nothing there yet
+  assert.throws(() => minus(item), code('minus_none'));
+  at(ta, 'attend', who);
+  at(ta, 'score', { course, item, student: '900001', score: 9 });
+  at(ta, 'score', { course, item: midterm, student: '900001', score: 15 });
+  assert.throws(() => minus(midterm), code('minus_midterm'));
+  assert.throws(() => minus('i999'), code('not_found'));
+  minus(item, { amount: 2 }); minus('attendance'); minus(); // with no place named it is the bonus
+  assert.deepEqual(view().students[0].weeks[2], { present: true, bonus: 0, minus: 4, from: { [item]: 2, attendance: 1, bonus: 1 } });
+  assert.throws(() => minus('attendance'), code('minus_none')); // one week attended, already taken
+  assert.throws(() => minus(item, { amount: 8 }), code('minus_none'));
+
+  // Each mark in the sheet has its own minus off it, and the total loses each only once.
+  const sheet = sheetData(s, s.courses[0]).tabs, heads = sheet[0].rows[11].map(x => x?.v), row = sheet[0].rows[13], col = title => row[heads.indexOf(title)];
+  assert.deepEqual([col('Quiz 1 (10)').v, col('Total Quiz').v, col('Attendance').v, col('Bonus').v, col('Midterm').v, row.at(-1).v], [7, 7, 0, -1, 15, 21]);
+  assert.equal(col('Attendance').f, 'MAX(0,SUM(D14:N14)-1)');
+  assert.deepEqual(sheet[1].rows.slice(1).map(r => r.slice(3).map(x => x.v)), [['Quiz 1', '', 9, 'Added'], ['Midterm', '', 15, 'Added'], ['Quiz 1', 9, 7, 'Minus']]);
+  assert.deepEqual(sheet[2].rows.slice(1).map(r => r.slice(3).map(x => x.v)), [[2, 0, 0, 'Attendance'], [2, 0, 0, 'Minus 1 from attendance'], [2, -1, -1, 'Minus']]);
+
+  // The student sees the mark as it counts, and what was taken from it.
+  at(ta, 'confirm', { course, student: '900001' });
+  const mine = at(stu, 'course', { course });
+  assert.deepEqual(mine.items.map(i => [i.name, i.score, i.minus]), [['Quiz 1', 7, 2], ['Midterm', 15, 0], ['Project', null, 0]]);
+  assert.equal(mine.minus, 4);
+
+  // It can be taken back, and a new score keeps it off.
+  minus(item, { amount: -1 });
+  at(ta, 'score', { course, item, student: '900001', score: 10 });
+  assert.equal(at(stu, 'course', { course }).items[0].score, 9);
+  assert.deepEqual(sheetData(s, s.courses[0]).tabs[1].rows.slice(4).map(r => r.slice(4).map(x => x.v)), [[7, 8, 'Minus taken back'], [8, 9, 'Updated']]);
+  minus(project, { amount: -3 }); // nothing to take back
+  // A mark lowered under its minus, or a cancelled attendance, counts as nothing and never less.
+  at(ta, 'score', { course, item, student: '900001', score: 0.5 });
+  at(ta, 'attend', { ...who, present: false });
+  const low = sheetData(s, s.courses[0]).tabs[0].rows[13];
+  assert.deepEqual([at(stu, 'course', { course }).items[0].score, low[heads.indexOf('Quiz 1 (10)')].v, low[heads.indexOf('Attendance')].v, low.at(-1).v], [0, 0, 0, 14]);
+  at(ta, 'attend', who);
+  // Removing the item removes what was taken from it.
+  at(ta, 'removeItem', { course, item });
+  assert.deepEqual(view().students[0].weeks[2], { present: true, bonus: 0, minus: 2, from: { attendance: 1, bonus: 1 } });
+});
+
+test('a term has twelve weeks, and nothing is held or rung in the sixth', () => {
+  const { s, at, ta, other, stu, course } = setup(), week = 7 * 864e5;
+  const term = (who, when = T) => core.run(s, who, 'me', {}, when).term;
+  assert.deepEqual([core.WEEKS, core.MIDTERM, core.OPEN_WEEKS.length], [12, 6, 11]);
+  assert.deepEqual(term(ta), { week: 0, fixed: false }); // nobody has said
+  for (const bad of [0, 13, '5', 2.5, null]) assert.throws(() => at(ta, 'saveWeek', { week: bad }), code('bad_input'));
+  at(ta, 'saveWeek', { week: 5 }); // T is a Thursday
+  assert.deepEqual([T - 6 * 864e5, T, T + 864e5, T + week, T + 7 * week, T + 8 * week].map(when => term(ta, when).week), [5, 5, 6, 6, 12, 0]); // a Friday shows the week to come
+  // A student goes by the assistants who teach them, once confirmed, and otherwise by what they said themselves.
+  assert.deepEqual(term(stu), { week: 0, fixed: false });
+  at(stu, 'saveWeek', { week: 2 });
+  assert.deepEqual(term(stu), { week: 2, fixed: false });
+  at(ta, 'confirm', { course, student: '900001' });
+  assert.deepEqual(term(stu), { week: 5, fixed: true });
+  assert.equal(at(stu, 'taSchedules').tas[0].term.week, 5);
+  assert.deepEqual(term(other), { week: 0, fixed: false });
+
+  for (const id of [ta, stu, other]) {
+    at(id, 'saveSlot', id === stu ? { day: 4, period: 'p2', kind: 'lecture', course: 'AI' } : { day: 4, period: 'p2', kind: 'office' });
+    Object.assign(s.users.find(u => u.id === id), { notify: true, push: [{ endpoint: id }] });
+  }
+  assert.equal(dueReminders(s, T).length, 3);
+  assert.deepEqual(dueReminders(s, T + week).map(d => d.user), [other]); // the midterm week: quiet for both, except where no week was set
+  assert.equal(nextReminder(s, T + week + 60_000), null);
+  assert.equal(dueReminders(s, T + 2 * week).length, 3); // and everything is back
+});
+
+test('the quotations and the opening can be turned off, and only for oneself', () => {
+  const { at, ta, stu } = setup(), shown = who => { const { quotes, intro } = at(who, 'me'); return [quotes, intro]; };
+  assert.deepEqual(shown(ta), [true, true]);
+  at(ta, 'setPrefs', { quotes: false });
+  at(ta, 'setPrefs', { intro: 'no' });
+  assert.deepEqual([shown(ta), shown(stu)], [[false, true], [true, true]]);
+  at(ta, 'setPrefs', { intro: false });
+  at(ta, 'setPrefs', { quotes: true, notify: true });
+  assert.deepEqual(shown(ta), [true, false]);
+});

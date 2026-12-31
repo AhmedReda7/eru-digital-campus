@@ -118,7 +118,7 @@ test('one sheet per course, shared with its assistants, rewritten on change, nev
   const [marks, grades] = book.sheets, heading = marks.rows[11], col = title => heading.indexOf(title);
   assert.equal(marks.rows[0][3], 'Student Course Attendance');
   assert.deepEqual([marks.rows[13][col('Code')], marks.rows[13][col('Student Name')], marks.rows[13][col('Quiz 1 (10)')]], ['0012345', 'Ali', '']);
-  assert.match(marks.rows[13][col('Attendance')], /^=SUM\(D14:S14\)$/);
+  assert.match(marks.rows[13][col('Attendance')], /^=SUM\(D14:N14\)$/);
   assert.match(marks.rows[13].at(-1), /^=SUM\(/);
   assert.equal(marks.rows[14][col('Student Name')], "'=cmd"); // typed text never becomes a formula
   assert.ok(marks.formats.some(f => f.at(-1) === '@' && f[0] === 14 && f[1] === 2)); // IDs keep their leading zeros

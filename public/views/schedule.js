@@ -1,12 +1,15 @@
 // The week's timetable: days as circles, periods as cards. This is the home screen.
-import { S, on, tell, tip, t, h, esc, icon, bdi, call, go, sheet, pickTime, celebrate, topbar, field, empty, avatar, dayName, toast, still, ENGLISH_INPUT } from '../ui.js';
-import { DAYS, DAY_TYPES, KINDS, CLASSES, minutesOf } from '../core.js';
+import { S, on, tell, tip, t, h, esc, icon, bdi, call, go, sheet, pick, pickTime, celebrate, topbar, field, empty, avatar, dayName, toast, still, ENGLISH_INPUT } from '../ui.js';
+import { DAYS, DAY_TYPES, KINDS, CLASSES, WEEKS, MIDTERM, minutesOf } from '../core.js';
 import { setNotify, ringing } from '../notify.js';
 import { showQuote } from '../quote.js';
 
 const ICONS = { section: 'board', lecture: 'cap', office: 'office', quality: 'shield' };
 // A day that holds nothing: its picture, its name on the choice, and its title.
-const AWAY = { off: { icon: 'cup', name: 'day_off', title: 'away_off' }, research: { icon: 'book', name: 'day_research', title: 'away_research' } };
+const AWAY = { off: { icon: 'cup', name: 'day_off', title: 'away_off' }, research: { icon: 'book', name: 'day_research', title: 'away_research' }, midterm: { icon: 'edit', name: 'midterm', title: 'away_midterm', own: 'midterm_mine', theirs: 'midterm_theirs' } };
+// In the midterm week every day is empty, whatever is written on it.
+const inMidterms = who => who.term.week === MIDTERM;
+const typeOf = (who, day) => inMidterms(who) ? 'midterm' : who.days?.[day] || '';
 export const clock = time => {
   const [hour, minute] = time.split(':').map(Number);
   return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${t(hour < 12 ? 'am' : 'pm')}`;
@@ -18,14 +21,14 @@ const today = () => { const d = new Date().getDay(); return DAYS.includes(d) ? d
 function week(who, day, own) {
   const names = t('days_short').split(','), now = new Date(), minutes = now.getHours() * 60 + now.getMinutes();
   const circles = DAYS.map((d, n) => {
-    const away = AWAY[who.days?.[d]];
+    const away = AWAY[typeOf(who, d)];
     const count = away ? 0 : who.periods.filter(p => who.schedule[`${d}:${p.id}`]).length;
     return `<button class="story ${d === day ? 'on' : ''} ${d === now.getDay() ? 'today' : ''} ${away ? 'away' : ''}" data-do="day" data-d="${d}" aria-pressed="${d === day}" aria-label="${esc(dayName(d))}${away ? ` - ${h(away.name)}` : ''}" style="--i:${n}"><span><b>${esc(names[n])}</b></span><small>${'<i></i>'.repeat(Math.min(count, 4))}</small></button>`;
   }).join('');
-  const type = who.days?.[day], away = AWAY[type];
+  const type = typeOf(who, day), away = AWAY[type];
   // Holding a day lists what is in it; holding a period says what, where and when.
   tell.day = b => {
-    const d = Number(b.dataset.d), gone = AWAY[who.days?.[d]], filled = gone ? [] : who.periods.filter(p => who.schedule[`${d}:${p.id}`]);
+    const d = Number(b.dataset.d), gone = AWAY[typeOf(who, d)], filled = gone ? [] : who.periods.filter(p => who.schedule[`${d}:${p.id}`]);
     return { title: dayName(d), note: gone ? t(gone.title) : filled.length ? '' : tip('day_empty'), list: filled.map(p => { const slot = who.schedule[`${d}:${p.id}`]; return [clock(p.from), slot.course || t('k_' + slot.kind), place(slot)]; }) };
   };
   tell.slot = b => {
@@ -42,9 +45,12 @@ function week(who, day, own) {
   }).join('');
   return {
     circles: `<div class="stories">${circles}</div>`,
-    body: away ? `<div class="away-card ${type}"><i>${icon(away.icon)}</i><strong>${h(away.title)}</strong><span>${h(own ? 'away_mine' : 'away_theirs')}</span></div>` : `<ol class="slots">${periods()}</ol>`,
+    body: away ? `<div class="away-card ${type}"><i>${icon(away.icon)}</i><strong>${h(away.title)}</strong><span>${h(own ? away.own || 'away_mine' : away.theirs || 'away_theirs')}</span></div>` : `<ol class="slots">${periods()}</ol>`,
   };
 }
+
+// The squares that gather around a finger, small, beside the line that tells of it.
+const ringDots = Array.from({ length: 8 }, (_, i) => `<b style="--i:${i}"></b>`).join('');
 
 // The greeting with the bell, and what both timetable screens answer to.
 function greeting(me) {
@@ -64,11 +70,23 @@ function greeting(me) {
   return topbar(h('hello', { name: me.name.trim().split(/\s+/)[0] }), { actions: bell });
 }
 
+// Where the term stands, in twelve squares. The week is said once and counted from then on; a student takes it from their assistants.
+function termStrip({ week, fixed }) {
+  on.term = async () => {
+    const chosen = await pick(t('term_ask'), Array.from({ length: WEEKS }, (_, i) => [i + 1, i + 1, i + 1 === MIDTERM ? t('midterm') : '']), week, { grid: true, note: t('term_hint') });
+    if (!chosen || !await call('saveWeek', { week: Number(chosen) })) return;
+    S.me = await call('me') || S.me; S.render();
+  };
+  const squares = Array.from({ length: WEEKS }, (_, i) => `<i class="${i + 1 === MIDTERM ? 'mid' : ''} ${i + 1 < week ? 'done' : i + 1 === week ? 'now' : ''}" style="--i:${i}"></i>`).join('');
+  const inside = `<span>${week ? h('term_week', { n: week, all: WEEKS }) : h('term_ask')}</span><b aria-hidden="true">${squares}</b>`;
+  return fixed ? `<div class="term" data-tip="term_fixed">${inside}</div>` : `<button class="term ${week ? '' : 'ask'}" data-do="term">${inside}${icon(week ? 'edit' : 'next')}</button>`;
+}
+
 // A student switches between their own week and their assistants'.
 const switcher = own => `<div class="segmented">${[['#/', 'my_schedule', own], ['#/tas', 'ta_schedules', !own]].map(([to, label, current]) => `<button data-do="page" data-tip="${label === 'my_schedule' ? 'page_mine' : 'page_theirs'}" data-v="${to}" class="${current ? 'on' : ''}" ${current ? 'aria-current="page"' : ''}>${h(label)}</button>`).join('')}</div>`;
 
 export async function schedule() {
-  const me = S.me, day = S.day ?? today(), type = me.days?.[day] || '', top = greeting(me), { circles, body } = week(me, day, true);
+  const me = S.me, midterms = inMidterms(me), day = S.day ?? today(), type = me.days?.[day] || '', top = greeting(me), { circles, body } = week(me, day, true);
 
   on.after = showQuote;
   on.periods = () => editPeriods();
@@ -82,11 +100,13 @@ export async function schedule() {
 
   return `${top}<div id="quote" class="quote-slot"></div>
     ${me.role === 'student' ? switcher(true) : ''}
+    ${termStrip(me.term)}
     ${circles}
-    ${Object.keys(me.schedule).length ? '' : `<div class="nudge"><i>${icon('edit')}</i><p><strong>${h('write_schedule')}</strong><span>${h('write_schedule_hint')}</span></p></div>`}
-    <div class="day-title"><h2>${esc(dayName(day))}</h2><button class="pill" data-do="periods">${icon('clock')}${h('edit_periods')}</button></div>
-    ${dayType}
-    ${body}`;
+    ${Object.keys(me.schedule).length || midterms ? '' : `<div class="nudge"><i>${icon('edit')}</i><p><strong>${h('write_schedule')}</strong><span>${h('write_schedule_hint')}</span></p></div>`}
+    <div class="day-title"><h2>${esc(dayName(day))}</h2>${midterms ? '' : `<button class="pill" data-do="periods">${icon('clock')}${h('edit_periods')}</button>`}</div>
+    ${midterms ? '' : dayType}
+    ${body}
+    <p class="hold-hint" data-tip="hint_self"><i aria-hidden="true">${ringDots}</i><span>${h('hold_hint')}</span></p>`;
 }
 
 // The weeks of the assistants who teach a student. Nothing in it can be changed.

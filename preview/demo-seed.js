@@ -38,6 +38,7 @@ export function seed(now = Date.now()) {
     at(ta, 'score', { course: courses[0], item: scored[0].id, student: id, score: 10 - (i % 4) });
     if (i < 7) at(ta, 'score', { course: courses[0], item: scored[1].id, student: id, score: 7 + (i % 3) });
   });
+  at(ta, 'adjust', { course: courses[0], week: 3, student: ids[1], kind: 'minus', from: scored[0].id }); // one taken off a quiz
   at(ta, 'confirm', { course: courses[0], student: 'all' });
   // A student who joined late: their request waits for an assistant of the first course.
   const late = person('student', 'Hana Ibrahim (trial)', 'hana@demo.test', Math.random().toString(36), 'hair', '900004');
@@ -55,5 +56,6 @@ export function seed(now = Date.now()) {
     slot(second, day, 'p4', 'office');
   });
   at(second, 'saveDay', { day: 1, type: 'research' });
+  for (const user of [ta, second]) at(user, 'saveWeek', { week: 5 }); // the midterm week comes next
   return s;
 }

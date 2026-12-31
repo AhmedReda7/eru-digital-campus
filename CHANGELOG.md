@@ -1,5 +1,14 @@
 # سجل التغييرات
 
+## 1.11.0 — Twelve weeks, a midterm week, and things to turn off
+- A term has 12 weeks. Week 6 is the midterm week: no lectures, sections, attendance or reminders, for students and assistants. An assistant says once, on the home page, which week it is; it counts by itself from then on, and their students follow it.
+- A minus asks where it comes off: the bonus, the attendance or any grade item except the midterm. The student sees it on that item, the sheet writes the mark with the minus already off and logs it, and one tap takes it back.
+- Two switches on the account page: one for the quotations and stories, one for the opening. One tap leaves the opening at once, and a small "Skip" at its foot says so.
+- The words of a line come in one after another. The code that was scanned to write them is gone.
+- A small line under the timetable says that anything can be pressed and held.
+- From the owner's new list: 38 quotations, 20 true stories and 13 lessons. A lesson is shown as a lesson from someone's story, never as their words. There are now 364 lines and 100 stories.
+- The marks above Arabic letters in page titles are no longer cut off, and a choice that is closed says so when it is held.
+
 ## 1.10.0 — Ronaldo, founders, hard moments, and press and hold
 - 122 more quotations: 38 by Cristiano Ronaldo and 84 by founders (Elon Musk, Mark Zuckerberg, Jeff Bezos, Steve Jobs and others). There are 313 now.
 - 80 true stories of failure, poverty or a hard past, about 74 well-known names, in public/moments.json. A story hides whose it is until it has been read, or until "Guess who?" is tapped.

@@ -3,7 +3,7 @@
 // an empty spot hands over a line from the library.
 import { S, t, h, esc, bdi, tell, tip, copyText, still } from './ui.js';
 import { NAME } from './core.js';
-import { nextLine, lineHtml, lineSize, lineText, keepSecret, standing } from './quote.js';
+import { nextLine, lineHtml, lineSize, lineText, lineKind, keepSecret, standing } from './quote.js';
 import { replay } from './intro.js';
 
 const WAIT = 450;   // milliseconds until a press counts as holding
@@ -50,9 +50,9 @@ function box(el) {
 }
 
 // Where a line comes from, or that nobody can say.
-const sourceOf = line => line.person || line.attribution_status === 'verified' ? { text: line.source, note: tip('source') } : { note: tip('no_source') };
+const sourceOf = line => line.person || line.attribution_status === 'verified' ? { text: line.source, note: tip('source') } : { note: tip(lineKind(line) === 'lesson' ? 'lesson' : 'no_source') };
 const PARTS = {
-  '.quote': async () => { const line = await standing(); return line && { title: t(line.person ? 'moment' : 'quote'), ...sourceOf(line), copy: [[t('copy'), lineText(line)]], acts: [[t('another'), another]] }; },
+  '.quote': async () => { const line = await standing(); return line && { title: t(lineKind(line)), ...sourceOf(line), copy: [[t('copy'), lineText(line)]], acts: [[t('another'), another]] }; },
   '.campus-name, .tabs-mark': () => ({ title: NAME, note: tip('campus'), acts: [[t('play_intro'), () => replay(S.me)]] }),
   '.credit': () => ({ title: t('credit'), note: tip('credit') }),
   '.top h1': el => ({ title: plain(el), note: tip(pageKey()) }),
@@ -83,7 +83,8 @@ async function about(target, x, y) {
     const found = control(el) || link(el) || box(el) || await part(el);
     if (found) return { el, ...found };
   }
-  return data(start) || { line: await nextLine() };   // headings, hints and empty spots have nothing of their own to add
+  // Headings, hints and empty spots have nothing of their own to add: a line from the library, for whoever wants them.
+  return data(start) || (S.me?.quotes === false ? { note: tip('hint') } : { line: await nextLine() });
 }
 
 /* ---------- the bubble ---------- */

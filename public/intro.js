@@ -4,11 +4,12 @@
 // Once per visit, and after signing in or picking a figure; a tap skips it; not shown when the phone asks for less motion.
 import { STAGE, SCENE_END, FLOOR, CODE, clamp, span, lerp, inOut, curve, drawScene, drawFloor, codeAt, card } from './scene.js';
 import { NAME, FIGURES } from './core.js';
+import { h as say } from './ui.js';
 
 const FLIGHT = 1.3;          // seconds from the code breaking up to the name being solid
 const CODE_INK = [16, 19, 31];
 
-const WHO = 'eru-who';           // on the device: the role and figure of whoever is signed in here
+const WHO = 'eru-who';           // on the device: the role and figure of whoever is signed in here, and whether they want the opening
 const LAST = 'eru-intro-cast';  // on the device: the two of the last opening
 const SEEN = 'eru-intro-7';     // for this visit: the openings already played
 
@@ -18,12 +19,12 @@ const seen = () => read('sessionStorage', SEEN, []);
 const tag = me => me?.figure ? `${me.role}:${me.figure}` : 'guest';
 
 export function remember(me) {
-  write('localStorage', WHO, me?.figure ? { role: me.role, figure: me.figure } : null);
+  write('localStorage', WHO, me ? { role: me.role, figure: me.figure, intro: me.intro } : null);
 }
 
 // Your own figure stays; whoever the device does not know is picked at random, never the same two as last time.
 function casting(me) {
-  const tutors = me?.role === 'ta' ? [me.figure] : FIGURES, students = me?.role === 'student' ? [me.figure] : FIGURES;
+  const own = role => me?.role === role && me.figure ? [me.figure] : FIGURES, tutors = own('ta'), students = own('student');
   const last = read('localStorage', LAST, {});
   const pairs = tutors.flatMap(tutor => students.map(student => ({ tutor, student }))).filter(p => p.tutor !== last.tutor || p.student !== last.student);
   const cast = pairs[Math.random() * pairs.length | 0];
@@ -31,19 +32,20 @@ function casting(me) {
   return cast;
 }
 
-// On opening the site: once per visit.
+// On opening the site: once per visit, unless whoever is signed in here turned it off.
 export function intro() {
-  if (!seen().length) play(read('localStorage', WHO, null));
+  const who = read('localStorage', WHO, null);
+  if (who?.intro !== false && !seen().length) play(who);
 }
 
 // After signing in or picking a figure: the opening with it, unless this visit has already had that one.
 export function welcome(me, { again = false } = {}) {
   remember(me);
-  if (me?.figure && (again || !seen().includes(tag(me)))) play(me);
+  if (me?.figure && me.intro !== false && (again || !seen().includes(tag(me)))) play(me);
 }
 
-// Asked for by hand.
-export const replay = me => play(me?.figure ? me : read('localStorage', WHO, null));
+// Asked for by hand, so it plays even if it is turned off.
+export const replay = me => play(me || read('localStorage', WHO, null));
 
 let over = Promise.resolve(), finish = () => {};
 // Settles once the opening no longer covers the page.
@@ -60,6 +62,7 @@ function play(me) {
   const canvas = el.appendChild(document.createElement('canvas'));
   const g = canvas.getContext('2d');
   if (!g) return;
+  el.insertAdjacentHTML('beforeend', `<span class="skip">${say('skip')}</span>`);
   document.body.append(el);
   root.classList.add('opening');
   over = new Promise(done => { finish = done; });
@@ -96,7 +99,8 @@ function play(me) {
     el.classList.add('landed');
     setTimeout(done, 500);
   };
-  el.onclick = done;
+  // One tap anywhere, and the page is there at once.
+  el.onclick = () => { landed = true; root.classList.remove('opening'); finish(); el.classList.add('skipped'); setTimeout(done, 140); };
 
   const tick = now => {
     start ||= now;
@@ -195,10 +199,10 @@ function breakUp(w, h, ratio, s, ox, oy, theme) {
   return { dust, to, step, mask, left, width, area, ink: rgb(theme.ink), inPage: !!letters.length };
 }
 
-export function rgb(value) {
+function rgb(value) {
   if (value.startsWith('rgb')) return value.match(/\d+/g).slice(0, 3).map(Number);
   const hex = value.slice(1), full = hex.length === 3 ? [...hex].map(c => c + c).join('') : hex;
   return [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16) || 0);
 }
-export const tone = (a, b, p) => a.map((v, i) => Math.round(lerp(v, b[i], p)));
-export const paint = (a, b, p) => `rgb(${tone(a, b, clamp(p)).join(',')})`;
+const tone = (a, b, p) => a.map((v, i) => Math.round(lerp(v, b[i], p)));
+const paint = (a, b, p) => `rgb(${tone(a, b, clamp(p)).join(',')})`;

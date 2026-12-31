@@ -37,6 +37,18 @@ export function itemGroup(name) {
   return /\bquiz/i.test(name) && !/\b(lab|practical)/i.test(name) ? 'quiz' : 'work';
 }
 
+// What the minuses of a student were taken from. One given without a place comes off the bonus.
+export function taken(weeks) {
+  const off = { bonus: 0, attendance: 0, items: {} };
+  for (const w of Object.values(weeks || {})) for (const [from, n] of Object.entries(w.from || { bonus: w.minus })) {
+    if (from === 'bonus' || from === 'attendance') off[from] += n;
+    else off.items[from] = (off.items[from] || 0) + n;
+  }
+  return off;
+}
+// A mark, or the weeks attended, with its minuses off it. Neither goes below zero.
+export const less = (mark, minus) => Math.max(0, mark - minus);
+
 const titled = name => /^(eng|dr|prof|mr|mrs|ms|miss)\b\.?/i.test(name) ? name : `Eng. ${name}`;
 const two = n => String(n).padStart(2, '0');
 // The log keeps moments; the sheet shows them as Cairo dates and times.
@@ -69,7 +81,7 @@ function marksSheet(course, { staff, weeks }) {
   // Wide enough for the longest word of the name, so headings never break inside a word.
   const itemColumn = i => ({ key: 'item', item: i, title: i.max ? `${i.name} (${i.max})` : i.name, width: Math.max(9, ...i.name.split(' ').map(w => w.length + 3)) });
   const quizzes = of('quiz').map(i => ({ ...itemColumn(i), width: 8 }));
-  const attendance = Array.from({ length: weeks }, (_, i) => ({ key: 'week', week: i + 1, title: `Week ${i + 1}`, width: 5.7 }));
+  const attendance = weeks.map(week => ({ key: 'week', week, title: `Week ${week}`, width: 5.7 }));
   // Only the items the assistant added get a column, so a course without quizzes has no quiz columns at all.
   const classWork = [...quizzes, ...(quizzes.length ? [{ key: 'quizTotal', title: 'Total Quiz', width: 8 }] : []), { key: 'attended', title: 'Attendance', width: 11.5 },
     ...of('work').map(itemColumn), { key: 'bonus', title: 'Bonus', width: 8 }, ...of('project').map(itemColumn)];
@@ -78,19 +90,19 @@ function marksSheet(course, { staff, weeks }) {
     ...attendance, ...classWork, ...mids, ...finals, { key: 'total', title: 'Total', width: 7 }];
 
   const tab = grid('Sheet1', columns.map(c => c.width));
-  const last = columns.length, weekFirst = 4, workFirst = weekFirst + weeks, workLast = workFirst + classWork.length - 1;
+  const last = columns.length, weekFirst = 4, workFirst = weekFirst + weeks.length, workLast = workFirst + classWork.length - 1;
   const midFirst = workLast + 1, midLast = workLast + mids.length;
 
   // The heading: what the sheet is on the left, whose it is on the right, a rule under both.
-  const split = weekFirst + 11;
+  const split = weekFirst + 7;
   tab.span(1, weekFirst, 1, split, 'Student Course Attendance', 'title');
   tab.span(2, weekFirst, 2, split, [course.term.season, course.term.year].filter(Boolean).join(' - '), 'subtitle');
-  [...UNIVERSITY, course.faculty].forEach((line, i) => tab.span(i + 1, split + 2, i + 1, last, line, 'university'));
+  [...UNIVERSITY, course.faculty].forEach((line, i) => tab.span(i + 1, split + 1, i + 1, last, line, 'university'));
   tab.boxes.push([3, 2, 3, last, 'rule']); // under the third line: row 5 has lines of its own
   tab.heights = { 1: 26, 2: 20, 3: 20, 4: 8, 8: 8 };
 
   // The course card: two pairs of label and value on each of three lines.
-  const valueEnd = weekFirst + 7, label = valueEnd + 1, labelEnd = label + 4, value = labelEnd + 1;
+  const valueEnd = weekFirst + 6, label = valueEnd + 1, labelEnd = label + 2, value = labelEnd + 1;
   [['College', course.faculty, 'Department', course.department], ['Course Code', course.courseCode, 'Course Name', course.name],
     ['Section No', course.section, 'Staff Member', staff.map(titled).join(', ')]].forEach(([a, va, b, vb], i) => {
     const r = 5 + i;
@@ -120,14 +132,15 @@ function marksSheet(course, { staff, weeks }) {
   // One line per student. Totals are formulas, so they follow anything typed into the file later.
   const FIRST = 14;
   course.students.forEach((p, n) => {
-    const r = FIRST + n, own = course.att[p.id] || {}, scores = course.items.map(i => course.scores[i.id]?.[p.id]);
+    const r = FIRST + n, own = course.att[p.id] || {}, off = taken(own);
     tab.heights[r] = 30;
-    const bonus = Object.values(own).reduce((t, w) => t + w.bonus - w.minus, 0), touched = Object.values(own).some(w => w.bonus || w.minus);
-    const score = item => course.scores[item.id]?.[p.id];
+    // Each mark is written with its own minuses already off it.
+    const given = Object.values(own).reduce((t, w) => t + w.bonus, 0), bonus = given - off.bonus;
+    const score = item => { const v = course.scores[item.id]?.[p.id]; return v === undefined ? undefined : less(v, off.items[item.id] || 0); };
     const sum = list => list.reduce((t, x) => t + (typeof x === 'number' ? x : 0), 0);
-    const attended = Object.values(own).filter(w => w.present).length;
+    const attended = less(Object.values(own).filter(w => w.present).length, off.attendance);
     const quizScores = quizzes.map(q => score(q.item)).filter(v => v !== undefined);
-    const total = sum(scores) + attended + bonus;
+    const total = sum(course.items.map(score)) + attended + bonus;
     const at = c => columnName(c) + r;
     const summed = [];
     columns.forEach((col, i) => {
@@ -141,8 +154,8 @@ function marksSheet(course, { staff, weeks }) {
         const range = `${at(workFirst)}:${at(workFirst + quizzes.length - 1)}`;
         return tab.put(r, c, quizScores.length ? sum(quizScores) : '', 'sum', { f: `IF(COUNT(${range})=0,"",SUM(${range}))` });
       }
-      if (col.key === 'attended') { summed.push(at(c)); return tab.put(r, c, attended, 'sum', { f: `SUM(${at(weekFirst)}:${at(workFirst - 1)})` }); }
-      if (col.key === 'bonus') { summed.push(at(c)); return tab.put(r, c, touched ? bonus : '', 'cell'); }
+      if (col.key === 'attended') { summed.push(at(c)); return tab.put(r, c, attended, 'sum', { f: (all => off.attendance ? `MAX(0,${all}-${off.attendance})` : all)(`SUM(${at(weekFirst)}:${at(workFirst - 1)})`) }); }
+      if (col.key === 'bonus') { summed.push(at(c)); return tab.put(r, c, given || off.bonus ? bonus : '', 'cell'); }
       if (col.key === 'item') {
         if (itemGroup(col.item.name) !== 'quiz') summed.push(at(c)); // quizzes count once, through their total
         return tab.put(r, c, score(col.item) ?? '', 'cell');
@@ -176,17 +189,17 @@ function logSheet(name, headings, widths, rows) {
   return tab;
 }
 
-// course: the stored course; staff: the assistants' names; weeks: how many weeks a term has.
+// course: the stored course; staff: the assistants' names; weeks: the weeks that hold attendance.
 export function gradeBook(stored, { staff, weeks }) {
   const [season, ...year] = String(stored.term || '').split(' ');
   const course = { ...stored, students: [...stored.students].sort(byId), term: { season, year: year.join(' ') }, faculty: stored.faculty || '', department: stored.department || '', courseCode: stored.courseCode || '', section: stored.section || '' };
   const names = new Map(course.students.map(p => [p.id, p.name]));
   const log = course.log || { grades: [], attendance: [] };
-  const grades = log.grades.map(([at, id, item, before, after]) => [at, id, names.get(id) || '', item, before ?? '', after, before === null ? 'Added' : 'Updated']);
+  const grades = log.grades.map(([at, id, item, before, after, action]) => [at, id, names.get(id) || '', item, before ?? '', after, action || (before === null ? 'Added' : 'Updated')]);
   const attendance = log.attendance.map(([at, id, week, added, balance, action]) => [at, id, names.get(id) || '', week, added, balance, action]);
   return [
     marksSheet(course, { staff, weeks }),
-    logSheet('GradeLog', ['Time', 'Student ID', 'Name', 'Component', 'Previous', 'New score', 'Action'], [17, 12, 34, 20, 10, 11, 10], grades),
-    logSheet('AttendanceLog', ['Time', 'Student ID', 'Name', 'Week', 'Bonus added', 'Bonus balance', 'Action'], [17, 12, 34, 8, 13, 14, 15], attendance),
+    logSheet('GradeLog', ['Time', 'Student ID', 'Name', 'Component', 'Previous', 'New score', 'Action'], [17, 12, 34, 20, 10, 11, 18], grades),
+    logSheet('AttendanceLog', ['Time', 'Student ID', 'Name', 'Week', 'Bonus added', 'Bonus balance', 'Action'], [17, 12, 34, 8, 13, 14, 26], attendance),
   ].map(({ put, span, ...tab }) => tab);
 }

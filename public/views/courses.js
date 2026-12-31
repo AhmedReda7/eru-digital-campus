@@ -1,7 +1,8 @@
 // The list of courses, and everything an assistant sets up inside one.
 import { S, on, tell, t, h, esc, icon, bdi, listed, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, field, empty, row, avatar, $, ENGLISH_INPUT } from '../ui.js';
 import { queueSync, sheetState, showTables, downloadExcel } from '../sheets.js';
-import { FACULTY, termOf } from '../core.js';
+import { FACULTY, termOf, totals } from '../core.js';
+import { taken, less } from '../workbook.js';
 import { studentCourse } from './student.js';
 
 export async function courses() {
@@ -152,9 +153,10 @@ export async function students(id) {
     if (await call('confirm', { course: id, student: 'all' })) { celebrate(); S.render(); }
   };
   tell.student = b => {
-    const p = c.students.find(x => x.id === b.dataset.id), weeks = Object.values(p.weeks), sum = key => weeks.reduce((n, w) => n + (w[key] || 0), 0);
+    // Everything as the sheet counts it, with a minus already off the mark it was taken from.
+    const p = c.students.find(x => x.id === b.dataset.id), all = totals(p.weeks), off = taken(p.weeks);
     return {
-      title: p.name, text: p.id, list: [[t('attendance'), weeks.filter(w => w.present).length], [t('bonus'), sum('bonus')], [t('minus'), sum('minus')], ...c.items.filter(x => p.scores[x.id] !== undefined).map(x => [x.name, `${p.scores[x.id]}${x.max ? ` / ${x.max}` : ''}`])],
+      title: p.name, text: p.id, list: [[t('attendance'), less(all.attended, off.attendance)], [t('bonus'), all.bonus - off.bonus], ...c.items.filter(x => p.scores[x.id] !== undefined).map(x => [x.name, `${less(p.scores[x.id], off.items[x.id] || 0)}${x.max ? ` / ${x.max}` : ''}`]), ...(all.minus ? [[t('minus'), `−${all.minus}`]] : [])],
       copy: [[t('copy_id'), p.id], [t('copy_name'), p.name]],
     };
   };

@@ -1,11 +1,14 @@
 // Recording: attendance (by ID or by scanning) and scores (by ID).
 import { S, on, tell, t, h, esc, icon, bdi, call, pick, confirmSheet, celebrate, toast, topbar, empty, avatar, scanner, stopCamera, still, $ } from '../ui.js';
-import { WEEKS, digits } from '../core.js';
+import { WEEKS, MIDTERM, OPEN_WEEKS, digits, totals } from '../core.js';
+import { itemGroup, taken, less } from '../workbook.js';
 import { queueSync } from '../sheets.js';
 
 const weekOf = {}, modeOf = {}, itemOf = {};
 const blank = { present: false, bonus: 0, minus: 0 };
-// Start on the latest week that already has attendance.
+// Where minuses of one week came from. One given without a place came off the bonus.
+const placesOf = w => Object.entries(w.from || (w.minus ? { bonus: w.minus } : {}));
+// Start on the week of the term, or else on the latest week that already has attendance.
 const latestWeek = students => Math.max(1, ...students.flatMap(p => Object.entries(p.weeks).filter(([, w]) => w.present).map(([n]) => Number(n))));
 const float = (from, text, cls) => {
   if (still() || !from) return;
@@ -30,17 +33,18 @@ export async function attend(id) {
   const c = await call('course', { course: id }); if (!c) return '';
   if (!c.students.length) return needStudents(id, 'attendance');
   const mode = modeOf[id] ||= 'id';
-  weekOf[id] ||= latestWeek(c.students);
+  weekOf[id] ||= OPEN_WEEKS.includes(S.me.term.week) ? S.me.term.week : latestWeek(c.students);
   let current = null, via = 'id';
   const week = () => weekOf[id];
   const count = () => c.students.filter(p => p.weeks[week()]?.present).length;
 
   // After a scan: on to the next student, or look one up by ID instead.
   const onward = () => `<div class="two"><button class="adjust go-next" data-do="next">${h('next_student')}${icon('next')}</button><button class="adjust go-search" data-do="search">${icon('search')}${h('search_id')}</button></div>`;
+  const placeName = from => ({ bonus: t('place_bonus'), attendance: t('place_attendance') })[from] || c.items.find(i => i.id === from)?.name || '';
   const card = () => {
     const w = current.weeks[week()] || blank;
     const chips = [w.bonus ? `<button class="chip blue pop" data-do="undo" data-k="bonus" aria-label="${h('undo_bonus')}"><bdi dir="ltr">+${w.bonus}</bdi> ${h('bonus')}${icon('x')}</button>` : '',
-      w.minus ? `<button class="chip red pop" data-do="undo" data-k="minus" aria-label="${h('undo_minus')}"><bdi dir="ltr">−${w.minus}</bdi> ${h('minus')}${icon('x')}</button>` : ''].join('');
+      ...placesOf(w).map(([from, n]) => `<button class="chip red pop" data-do="undo" data-k="minus" data-from="${from}" aria-label="${h('undo_minus')} ${h('taken_from', { name: placeName(from) })}"><bdi dir="ltr">−${n}</bdi> ${h('taken_from', { name: placeName(from) })}${icon('x')}</button>`)].join('');
     return `<div class="who-card">${head(current.name, current.id)}<div class="chips center">${chips}</div>
       <button class="wide submit ${w.present ? 'done' : ''}" data-do="present" data-tip="${w.present ? 'present_done' : 'present'}">${icon('check')}<span>${h(w.present ? 'submitted' : 'submit_attendance')} · ${h('week_n', { n: week() })}</span></button>
       <div class="two"><button class="adjust minus" data-do="minus">${icon('minus')}${h('minus')}</button><button class="adjust bonus" data-do="bonus">${icon('plus')}${h('bonus')}</button></div>${mode === 'qr' ? onward() : ''}</div>`;
@@ -54,7 +58,7 @@ export async function attend(id) {
 
   tell.week = () => ({ title: t('week_n', { n: week() }) });
   on.week = async () => {
-    const chosen = await pick(t('week'), Array.from({ length: WEEKS }, (_, i) => [i + 1, i + 1]), week(), { grid: true });
+    const chosen = await pick(t('week'), Array.from({ length: WEEKS }, (_, i) => [i + 1, i + 1, i + 1 === MIDTERM ? t('midterm') : '', i + 1 === MIDTERM]), week(), { grid: true });
     if (chosen) { weekOf[id] = Number(chosen); S.render(); }
   };
   on.mode = b => { if (modeOf[id] !== b.dataset.v) { modeOf[id] = b.dataset.v; stopCamera(); S.render(); } };
@@ -73,15 +77,26 @@ export async function attend(id) {
     if (!was) celebrate(p.name);
     $('#sid')?.select();
   };
-  const adjust = async (kind, amount, from) => {
-    const r = await call('adjust', { course: id, week: week(), student: current.id, kind, amount, via });
+  const adjust = async (kind, amount, button, from) => {
+    const r = await call('adjust', { course: id, week: week(), student: current.id, kind, amount, from, via });
     if (!r) return;
-    if (amount > 0) float(from, kind === 'bonus' ? '+1' : '−1', kind);
+    if (amount > 0) float(button, kind === 'bonus' ? '+1' : '−1', kind);
     apply(r);
   };
   on.bonus = b => adjust('bonus', 1, b);
-  on.minus = b => adjust('minus', 1, b);
-  on.undo = b => adjust(b.dataset.k, -1);
+  // A minus asks where it comes from: the bonus, the attendance or a marked item, but never the midterm.
+  on.minus = async b => {
+    const all = totals(current.weeks), off = taken(current.weeks), present = less(all.attended, off.attendance), bonus = all.bonus - off.bonus;
+    const from = await pick(t('minus_from'), [
+      ['bonus', placeName('bonus'), `\u2066${bonus > 0 ? '+' : ''}${bonus}\u2069`], ['attendance', placeName('attendance'), String(present), present < 1],
+      ...c.items.filter(i => itemGroup(i.name) !== 'mid').map(i => {
+        const left = less(current.scores[i.id] ?? NaN, off.items[i.id] || 0);
+        return [i.id, i.name, Number.isNaN(left) ? t('not_marked') : `\u2066${left}${i.max ? ` / ${i.max}` : ''}\u2069`, !(left >= 1)];
+      }),
+    ]);
+    if (from) adjust('minus', 1, b, from);
+  };
+  on.undo = b => adjust(b.dataset.k, -1, null, b.dataset.from);
 
   const scanned = async token => {
     const r = await call('scan', { course: id, token }); if (!r) return;
@@ -135,10 +150,10 @@ export async function grade(id) {
   const count = () => c.students.filter(p => p.scores[item().id] !== undefined).length;
 
   const card = () => {
-    const have = current.scores[item().id];
+    const have = current.scores[item().id], off = taken(current.weeks).items[item().id];
     return `<div class="who-card">${head(current.name, current.id)}
       <form data-do="save" data-tip="save_score"><label class="scorebox"><input name="score" inputmode="decimal" autocomplete="off" dir="ltr" maxlength="6" required aria-label="${h('score')}" placeholder="—">${item().max ? `<span dir="ltr">/ ${item().max}</span>` : ''}</label>
-      ${have !== undefined ? `<p class="note">${h('already', { score: have })}</p>` : ''}<button class="wide submit">${icon('check')}${h('submit_score')}</button></form></div>`;
+      ${have !== undefined ? `<p class="note">${h('already', { score: have })}${off ? `<br>${h('minus_here', { n: off, left: less(have, off) })}` : ''}</p>` : ''}<button class="wide submit">${icon('check')}${h('submit_score')}</button></form></div>`;
   };
   on.item = b => { itemOf[id] = b.dataset.id; S.render(); };
   on.find = input => {

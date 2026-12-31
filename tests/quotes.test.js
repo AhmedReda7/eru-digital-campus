@@ -14,8 +14,10 @@ test('every quotation is complete, said once, and honest about who said it', () 
   for (const q of quotes) {
     assert.deepEqual(Object.keys(q), ['id', 'quote_en', 'quote_ar', 'author', 'category', 'source', 'attribution_status', 'is_active'], String(q.id));
     assert.ok(q.author && /[a-z]/i.test(q.quote_en) && !/[\u0600-\u06ff]/.test(q.quote_en) && /[\u0600-\u06ff]/.test(q.quote_ar), String(q.id));
-    assert.ok(['verified', 'unverified', 'disputed'].includes(q.attribution_status), String(q.id));
+    assert.ok(['verified', 'unverified', 'disputed', 'lesson'].includes(q.attribution_status), String(q.id));
     if (q.attribution_status === 'verified') assert.ok(q.source, `${q.id} is called verified without a source`);
+    // A lesson is drawn from a story and is nobody's words.
+    if (q.attribution_status === 'lesson') assert.ok(!q.source && !/[“”"«»]/.test(q.quote_en + q.quote_ar), String(q.id));
   }
 });
 

@@ -6,7 +6,7 @@ import quotes from '../public/quotes.json';
 import moments from '../public/moments.json';
 import people from '../public/people.json';
 
-const KEY = 'eru-one-7';
+const KEY = 'eru-one-8';
 let state, who = null;
 try { state = JSON.parse(localStorage.getItem(KEY)); who = localStorage.getItem(KEY + '-who'); } catch {}
 if (!state || state.v !== 2) state = seed();

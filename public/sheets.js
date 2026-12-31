@@ -2,7 +2,7 @@
 import { S, t, h, esc, icon, sheet, copyText, toast, call } from './ui.js';
 import { gradeBook } from './workbook.js';
 import { xlsx, XLSX_MIME } from './xlsx.js';
-import { WEEKS } from './core.js';
+import { OPEN_WEEKS } from './core.js';
 
 const timers = {};
 export const sheetState = {}; // course id -> what the last attempt said
@@ -20,7 +20,7 @@ export function queueSync(id, delay = 2500) {
 // The same workbook the Google sheet gets, built from everything the course holds right now.
 async function workbook(id) {
   const r = await call('gradebook', { course: id });
-  return r && { course: r.course, tabs: gradeBook(r.course, { staff: r.staff, weeks: WEEKS }) };
+  return r && { course: r.course, tabs: gradeBook(r.course, { staff: r.staff, weeks: OPEN_WEEKS }) };
 }
 // "Data Structures Fall 2026-2027.xlsx": only what every phone and computer accepts in a file name.
 const fileName = c => `${[c.name, c.term].join(' ').replace(/\//g, '-').replace(/[\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()}.xlsx`;

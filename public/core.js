@@ -1,6 +1,6 @@
 // Domain rules and permissions. The same file runs on the server and in the single-device preview.
 import { LANGS, knownLang } from './i18n.js';
-import { gradeBook, byId, STYLES, BORDERS } from './workbook.js';
+import { gradeBook, byId, itemGroup, taken, less, STYLES, BORDERS } from './workbook.js';
 
 export class AppError extends Error { constructor(code) { super(code); this.code = code; } }
 const fail = code => { throw new AppError(code); };
@@ -35,7 +35,9 @@ export function sha256(str) {
 }
 
 export const DAYS = [6, 0, 1, 2, 3, 4]; // Saturday to Thursday
-export const WEEKS = 16;
+// A term is twelve weeks. The sixth is for midterms: nothing is held in it, nothing rings and nothing is recorded.
+export const WEEKS = 12, MIDTERM = 6;
+export const OPEN_WEEKS = Array.from({ length: WEEKS }, (_, i) => i + 1).filter(w => w !== MIDTERM);
 export const NAME = 'Egyptian Russian University';
 export const KINDS = { ta: ['section', 'office', 'quality'], student: ['lecture', 'section'] };
 export const CLASSES = ['section', 'lecture']; // the kinds that have a course and a place
@@ -143,7 +145,9 @@ function note(c, kind, line) {
   log[kind].push(line);
   if (log[kind].length > LOG_LIMIT) log[kind].shift();
 }
-const bonusBalance = (c, studentId) => { const t = totals(c.att[studentId]); return t.bonus - t.minus; };
+const bonusBalance = (c, studentId) => totals(c.att[studentId]).bonus - taken(c.att[studentId]).bonus;
+// A mark as it stands, with the minuses taken from it.
+const net = (c, studentId, item) => { const v = c.scores[item]?.[studentId]; return v === undefined ? null : less(v, taken(c.att[studentId]).items[item] || 0); };
 export const joinCode = (s, c) => sign(s, `ta.${c.id}`).slice(0, 7).toUpperCase();
 // What a late student types to ask for a place. It opens nothing by itself, and is not the assistants' code.
 export const studentCode = (s, c) => sign(s, `st.${c.id}`).slice(0, 6).toUpperCase();
@@ -159,7 +163,7 @@ const statusOf = (s, c, studentId) => { const a = accountOf(s, studentId); retur
 const confirmStudent = (s, c, studentId) => { const a = accountOf(s, studentId); if (a && !c.confirmed.includes(a.id)) c.confirmed.push(a.id); };
 export const totals = weeks => Object.values(weeks || {}).reduce((t, w) => ({ attended: t.attended + (w.present ? 1 : 0), bonus: t.bonus + w.bonus, minus: t.minus + w.minus }), { attended: 0, bonus: 0, minus: 0 });
 const recordOf = (c, studentId) => ({ weeks: structuredClone(c.att[studentId] || {}), scores: Object.fromEntries(c.items.flatMap(i => c.scores[i.id]?.[studentId] === undefined ? [] : [[i.id, c.scores[i.id][studentId]]])) });
-const weekNo = w => Number.isInteger(w) && w >= 1 && w <= WEEKS ? w : fail('bad_input');
+const weekNo = w => OPEN_WEEKS.includes(w) ? w : fail(w === MIDTERM ? 'midterm_week' : 'bad_input');
 const cell = (c, studentId, w) => ((c.att[studentId] ||= {})[w] ||= { present: false, bonus: 0, minus: 0 });
 function maxScore(v) {
   if (String(v ?? '').trim() === '') return null;
@@ -167,8 +171,26 @@ function maxScore(v) {
   return n > 0 && n <= 1000 ? n : fail('bad_max');
 }
 
+// Weeks counted since 1970. Each starts on a Friday, the eve of the timetable's Saturday, so on a Friday the coming week already shows.
+const weekIndex = now => Math.floor((Date.parse(wallClock(now).date) / 864e5 - 1) / 7);
+const teachersOf = (s, u) => s.courses.filter(c => c.confirmed.includes(u.id) && c.students.some(p => p.id === u.studentId)).flatMap(c => c.tas.map(id => person(s, id))).filter(Boolean);
+// The week of the term, from 1 to 12, or 0 when nobody has said. A student goes by the assistants who teach them.
+function termOfUser(s, u, now) {
+  const at = x => { const n = x.firstWeek ? weekIndex(now) - x.firstWeek + 1 : 0; return n <= WEEKS ? Math.max(0, n) : 0; };
+  const taught = u.role === 'student' ? teachersOf(s, u).map(at).find(Boolean) : 0;
+  return { week: taught || at(u), fixed: !!taught };
+}
+
 const actions = {
-  setPrefs(s, u, { notify, lang, figure }) {
+  // Said once: the weeks that follow are counted from it.
+  saveWeek(s, u, { week }, now) {
+    if (!Number.isInteger(week) || week < 1 || week > WEEKS) fail('bad_input');
+    u.firstWeek = weekIndex(now) - week + 1;
+    return { ok: true };
+  },
+  setPrefs(s, u, { notify, lang, figure, quotes, intro }) {
+    // The quotations and the opening are on until someone turns them off.
+    for (const [key, v] of Object.entries({ quotes, intro })) if (typeof v === 'boolean') { u.hide ||= {}; if (v) delete u.hide[key]; else u.hide[key] = true; }
     if (FIGURES.includes(figure)) u.figure = figure;
     if (typeof notify === 'boolean') u.notify = notify;
     if (LANGS.some(l => l[0] === lang)) u.lang = lang;
@@ -304,6 +326,8 @@ const actions = {
     c.items.some(i => i.id === item) || fail('not_found');
     c.items = c.items.filter(i => i.id !== item);
     delete c.scores[item];
+    // The minuses that were taken from it go with it.
+    for (const box of Object.values(c.att).flatMap(Object.values)) if (box.from?.[item]) { box.minus -= box.from[item]; delete box.from[item]; }
     s.audit.push({ at: Date.now(), by: u.id, what: 'remove_item', course: c.id, item });
     touch(c);
     return { ok: true };
@@ -322,14 +346,29 @@ const actions = {
     touch(c);
     return { record: recordOf(c, student), status: statusOf(s, c, student) };
   },
-  adjust(s, u, { course, week, student, kind, amount = 1, via }, now) {
+  // A minus is taken from the bonus, the attendance or any grade item except the midterm. A negative amount takes it back.
+  adjust(s, u, { course, week, student, kind, amount = 1, from = 'bonus', via }, now) {
     const c = mine(s, u, course), w = weekNo(week);
     enrolled(c, student);
     if (!['bonus', 'minus'].includes(kind) || !Number.isInteger(amount) || !amount || Math.abs(amount) > 20) fail('bad_input');
-    const box = cell(c, student, w), before = box[kind];
-    box[kind] = Math.max(0, Math.min(100, before + amount));
-    const moved = box[kind] - before;
-    if (moved) note(c, 'attendance', [now, student, w, kind === 'bonus' ? moved : -moved, bonusBalance(c, student), `${kind === 'bonus' ? 'Bonus' : 'Minus'}${moved < 0 ? ' taken back' : ''}`]);
+    const moving = before => Math.max(0, Math.min(100, before + amount)) - before;
+    if (kind === 'bonus') {
+      const box = cell(c, student, w), moved = moving(box.bonus);
+      box.bonus += moved;
+      if (moved) note(c, 'attendance', [now, student, w, moved, bonusBalance(c, student), `Bonus${moved < 0 ? ' taken back' : ''}`]);
+    } else {
+      const item = ['bonus', 'attendance'].includes(from) ? null : c.items.find(i => i.id === from) || fail('not_found');
+      if (item && itemGroup(item.name) === 'mid') fail('minus_midterm');
+      const had = item ? net(c, student, from) : less(totals(c.att[student]).attended, taken(c.att[student]).attendance);
+      if (amount > 0 && from !== 'bonus' && had < amount) fail('minus_none'); // only what is there can be taken
+      const box = cell(c, student, w), places = box.from ||= box.minus ? { bonus: box.minus } : {};
+      const moved = moving(places[from] || 0), back = moved < 0 ? ' taken back' : '';
+      places[from] = (places[from] || 0) + moved;
+      if (!places[from]) delete places[from];
+      box.minus += moved;
+      if (moved && item) note(c, 'grades', [now, student, item.name, had, net(c, student, from), `Minus${back}`]);
+      else if (moved) note(c, 'attendance', [now, student, w, from === 'bonus' ? -moved : 0, bonusBalance(c, student), from === 'bonus' ? `Minus${back}` : `Minus ${Math.abs(moved)} from attendance${back}`]);
+    }
     if (via === 'qr') confirmStudent(s, c, student);
     touch(c);
     return { record: recordOf(c, student), status: statusOf(s, c, student) };
@@ -339,9 +378,10 @@ const actions = {
     enrolled(c, student);
     const v = toNumber(score);
     if (!Number.isFinite(v) || v > (found.max ?? 1000)) fail('bad_score');
-    const before = c.scores[item]?.[student] ?? null;
+    const before = net(c, student, item);
     (c.scores[item] ||= {})[student] = v;
-    if (before !== v) note(c, 'grades', [now, student, found.name, before, v]);
+    const after = net(c, student, item);
+    if (before !== after) note(c, 'grades', [now, student, found.name, before, after]);
     touch(c);
     return { record: recordOf(c, student), status: statusOf(s, c, student) };
   },
@@ -368,18 +408,18 @@ const actions = {
 };
 
 const queries = {
-  me(s, u) {
-    return { id: u.id, role: u.role, name: u.name, email: u.email, studentId: u.studentId, notify: u.notify, lang: u.lang, figure: u.figure || '',
-      periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' ? qrToken(s, u.studentId) : undefined };
+  me(s, u, _, now) {
+    return { id: u.id, role: u.role, name: u.name, email: u.email, studentId: u.studentId, notify: u.notify, lang: u.lang, figure: u.figure || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
+      term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' ? qrToken(s, u.studentId) : undefined };
   },
   // The weeks of the assistants who teach a student, once an assistant of the course has confirmed the account.
-  taSchedules(s, u) {
+  taSchedules(s, u, _, now) {
     need(u, 'student');
     const enrolledIn = s.courses.filter(c => c.students.some(p => p.id === u.studentId)), tas = new Map();
     for (const c of enrolledIn.filter(c => c.confirmed.includes(u.id))) {
       for (const ta of c.tas.map(id => person(s, id)).filter(Boolean)) {
         const days = ta.days || {}, open = Object.entries(ta.schedule).filter(([key]) => !days[key.split(':')[0]]);
-        const row = tas.get(ta.id) || { id: ta.id, name: ta.name, courses: [], periods: ta.periods, days, schedule: Object.fromEntries(open) };
+        const row = tas.get(ta.id) || { id: ta.id, name: ta.name, courses: [], periods: ta.periods, days, term: termOfUser(s, ta, now), schedule: Object.fromEntries(open) };
         row.courses.push(c.name);
         tas.set(ta.id, row);
       }
@@ -408,8 +448,8 @@ const queries = {
     const confirmed = c.confirmed.includes(u.id);
     const base = { id: c.id, name: c.name, confirmed, groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', whatsapp: c.contacts[id] || '' })) };
     if (!confirmed) return base;
-    const own = recordOf(c, u.studentId);
-    return { ...base, items: c.items.map(i => ({ name: i.name, max: i.max, score: own.scores[i.id] ?? null })), weeks: own.weeks, ...totals(own.weeks) };
+    const own = recordOf(c, u.studentId), off = taken(own.weeks);
+    return { ...base, items: c.items.map(i => ({ id: i.id, name: i.name, max: i.max, score: net(c, u.studentId, i.id), minus: off.items[i.id] || 0 })), weeks: own.weeks, ...totals(own.weeks) };
   },
   // Everything the course workbook is made of, for its assistants only.
   gradebook(s, u, { course }) {
@@ -433,7 +473,7 @@ export const isAction = name => Object.hasOwn(actions, name);
 // The same workbook the .xlsx file holds, as the Google script takes it.
 export function sheetData(s, c) {
   const safe = v => typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : v; // text is never read as a formula
-  const tabs = gradeBook(c, { staff: staffOf(s, c), weeks: WEEKS }).map(({ repeat, head, skip, titles, ...tab }) => ({ ...tab, rows: tab.rows.map(row => row.map(x => x && { ...x, v: safe(x.v) })) }));
+  const tabs = gradeBook(c, { staff: staffOf(s, c), weeks: OPEN_WEEKS }).map(({ repeat, head, skip, titles, ...tab }) => ({ ...tab, rows: tab.rows.map(row => row.map(x => x && { ...x, v: safe(x.v) })) }));
   return { course: c.id, rev: c.rev, title: `${c.name} - ${NAME}`, editors: c.tas.map(id => person(s, id)?.email).filter(Boolean), styles: STYLES, borders: BORDERS, tabs };
 }
 
@@ -448,7 +488,7 @@ export const LEAD = 10; // minutes before a period
 function* toRing(s, now) {
   const at = wallClock(now);
   for (const u of s.users) {
-    if (!u.notify || !u.push?.length || u.days?.[at.day]) continue;
+    if (!u.notify || !u.push?.length || u.days?.[at.day] || termOfUser(s, u, now).week === MIDTERM) continue;
     for (const p of u.periods) {
       const slot = u.schedule[`${at.day}:${p.id}`], left = minutesOf(p.from) - at.minutes, key = `${at.date}|${u.id}|${p.id}|${p.from}`;
       if (slot && left > -5 && !s.sent[key]) yield { user: u.id, slot, from: p.from, left, key };
