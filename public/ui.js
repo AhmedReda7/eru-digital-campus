@@ -57,9 +57,27 @@ export function banner(title, body, note = '') {
   const el = document.createElement('button');
   el.className = 'push-banner';
   el.innerHTML = `<b>${icon('cap')}</b><span><strong>${esc(title)}</strong><small>${esc(body)}</small>${note ? `<small class="why">${esc(note)}</small>` : ''}</span>`;
-  el.onclick = () => el.remove();
   document.body.append(el);
-  setTimeout(() => el.remove(), 5500);
+  let timer = setTimeout(() => el.remove(), 5500), from = null, far = 0;
+  // Slides away to either side, or goes with a tap, like a phone's own.
+  el.onpointerdown = e => { from = e.clientX; far = 0; clearTimeout(timer); el.setPointerCapture(e.pointerId); };
+  el.onpointermove = e => {
+    if (from === null) return;
+    far = e.clientX - from;
+    if (Math.abs(far) < 6) return;
+    el.style.animation = el.style.transition = 'none';
+    el.style.transform = `translateX(calc(-50% + ${far}px))`; el.style.opacity = Math.max(.25, 1 - Math.abs(far) / 320);
+  };
+  el.onpointerup = el.onpointercancel = () => {
+    if (from === null) return;
+    from = null;
+    el.style.transition = 'transform .22s ease-out, opacity .22s';
+    const gone = Math.abs(far) > 70;
+    el.style.transform = gone ? `translateX(calc(-50% + ${Math.sign(far) * innerWidth}px))` : 'translateX(-50%)';
+    el.style.opacity = gone ? 0 : 1;
+    timer = setTimeout(() => el.remove(), gone ? 230 : 4000);
+  };
+  el.onclick = () => { if (Math.abs(far) < 6) el.remove(); };
 }
 
 /* ---------- pieces ---------- */
