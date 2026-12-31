@@ -6,9 +6,14 @@ import { studentCourse } from './student.js';
 
 export async function courses() {
   const list = await call('courses'); if (!list) return '';
-  if (S.me.role === 'student') return `${topbar(h('courses'))}${list.length ? `<div class="list">${list.map((c, i) => row({
-    lead: avatar(c.name), title: bdi(c.name), sub: c.confirmed ? c.tas.map(bdi).join('، ') : h('waiting_ta'), end: icon(c.confirmed ? 'next' : 'lock'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div>`
-    : empty('courses', t('no_courses_student'))}`;
+  if (S.me.role === 'student') {
+    on.ask = askToJoin;
+    const card = (c, i) => row(c.requested
+      ? { lead: avatar(c.name), title: bdi(c.name), sub: h('ask_waiting'), end: icon('clock'), tag: 'div', i }
+      : { lead: avatar(c.name), title: bdi(c.name), sub: c.confirmed ? c.tas.map(bdi).join('، ') : h('waiting_ta'), end: icon(c.confirmed ? 'next' : 'lock'), tag: 'a', attrs: `href="#/course/${c.id}"`, i });
+    return `${topbar(h('courses'))}${list.length ? `<div class="list">${list.map(card).join('')}</div><button class="wide soft" data-do="ask">${icon('plus')}${h('ask_join')}</button>`
+      : empty('courses', t('no_courses_student'), `<button class="primary" data-do="ask">${icon('plus')}${h('ask_join')}</button>`)}`;
+  }
 
   on.add = addCourse;
   return `${topbar(h('courses'))}${list.length ? `<div class="list">${list.map((c, i) => row({
@@ -16,6 +21,21 @@ export async function courses() {
     end: c.waiting ? `<b class="badge">${c.waiting}</b>` : icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div>`
     : empty('courses', t('no_courses_ta'), `<button class="primary" data-do="add">${icon('plus')}${h('add_course')}</button>`)}
     ${list.length ? `<button class="fab" data-do="add" aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
+}
+
+// For a student who joined late: the course's code, and the request goes to its assistants.
+function askToJoin() {
+  const s = sheet(`<h2>${h('ask_title')}</h2><p class="muted">${h('ask_hint')}</p>
+    <form data-do="send">${field('code', t('code'), 'required maxlength="6" dir="ltr" autocapitalize="characters" autocomplete="off" class="codebox"')}
+    <p class="hint center">${h('ask_sends', { name: S.me.name, id: S.me.studentId })}</p>
+    <button class="primary wide">${icon('send')}${h('ask_send')}</button></form>`, {
+    send: async f => {
+      const r = await call('requestJoin', { code: f.elements.code.value }); if (!r) return;
+      s.close();
+      if (r.listed) { toast(t('ask_listed')); return go(`#/course/${r.id}`); }
+      celebrate(t('ask_sent')); S.render();
+    },
+  });
 }
 
 const courseFields = (c = {}) => {
@@ -48,7 +68,7 @@ function addCourse() {
 export async function course(id) {
   if (S.me.role === 'student') return studentCourse(id);
   const c = await call('course', { course: id }); if (!c) return '';
-  const waiting = c.students.filter(p => p.status === 'waiting').length;
+  const waiting = c.students.filter(p => p.status === 'waiting').length + c.requests.length;
   if (c.students.length && !c.synced && !sheetState[id]) queueSync(id, 800);
 
   on.sheet = () => showTables(id);
@@ -86,8 +106,8 @@ export async function course(id) {
     ${!c.students.length ? step(1, 'people', 'step_students', `#/students/${id}`) : ''}
     ${!c.items.length ? step(c.students.length ? 1 : 2, 'chart', 'step_items', `#/items/${id}`) : ''}
     <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance', 'g1')}${action(`#/grade/${id}`, 'edit', 'grades', 'g2')}</div>
-    ${excelCard}
     ${sheetCard}
+    ${excelCard}
     ${waiting ? `<a class="notice" href="#/students/${id}"><b class="badge">${waiting}</b><span class="grow">${h('accounts_waiting')}</span>${icon('next')}</a>` : ''}
     <div class="list">
       ${row({ lead: `<i class="bubble b1">${icon('people')}</i>`, title: h('students'), end: `<em>${c.students.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/students/${id}"`, i: 0 })}
@@ -102,6 +122,16 @@ export async function students(id) {
   const waiting = c.students.filter(p => p.status === 'waiting');
   const chip = p => p.status === 'ok' ? `<span class="chip green">${icon('check')}</span>` : p.status === 'waiting' ? `<span class="chip amber">${h('waiting_chip')}</span>` : '';
   const changed = async () => { queueSync(id); await S.render(); };
+  const answer = async (student, accept) => {
+    const asked = c.requests.find(x => x.id === student);
+    if (!await call('answerRequest', { course: id, student, accept })) return;
+    if (!accept) return S.render();
+    celebrate(t('request_added', { name: asked.name }));
+    await changed();
+  };
+  on.accept = b => answer(b.dataset.id, true);
+  on.reject = b => answer(b.dataset.id, false);
+  on.code = () => copyText(c.studentCode);
 
   on.add = async f => {
     const r = await call('addStudents', { course: id, text: f.list.value }); if (!r) return;
@@ -140,9 +170,14 @@ export async function students(id) {
     });
   };
 
+  const asks = c.requests.map(r => `<div class="who-card request"><div class="who-head">${avatar(r.name)}<div class="grow"><h2>${bdi(r.name)}</h2><p class="id"><bdi dir="ltr">${esc(r.id)}</bdi></p><small><bdi dir="ltr">${esc(r.email)}</bdi></small></div></div>
+    <div class="two"><button class="wide soft red" data-do="reject" data-id="${esc(r.id)}">${h('reject')}</button><button class="wide primary" data-do="accept" data-id="${esc(r.id)}">${icon('check')}${h('accept_add')}</button></div></div>`).join('');
+
   return `${topbar(h('students'), { back: `#/course/${id}` })}
+    ${asks ? `<h2 class="section">${h('requests')}</h2>${asks}` : ''}
     <form data-do="add" class="composer"><textarea name="list" dir="ltr" spellcheck="false" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('paste_hint')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
+    ${row({ lead: `<i class="bubble b2">${icon('send')}</i>`, title: `<bdi class="course-code" dir="ltr">${esc(c.studentCode)}</bdi>`, sub: h('request_code'), end: icon('copy'), attrs: 'data-do="code"' })}
     ${waiting.length ? `<div class="notice"><b class="badge">${waiting.length}</b><span class="grow">${h('accounts_waiting')}</span><button class="pill solid" data-do="all">${h('confirm_all')}</button></div>` : ''}
     ${c.students.length > 8 ? `<label class="search">${icon('search')}<input type="search" data-on="find" placeholder="${esc(t('search'))}" aria-label="${h('search')}"></label>` : ''}
     <div class="list">${c.students.map((p, i) => row({ lead: avatar(p.name), title: bdi(p.name), sub: bdi(p.id), end: chip(p), attrs: `data-do="student" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"`, i: Math.min(i, 12) })).join('')}</div>`;

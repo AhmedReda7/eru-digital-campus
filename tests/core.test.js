@@ -305,3 +305,66 @@ test('a student sees the weeks of their own assistants only, and only once confi
   at(ta, 'removeStudent', { course, student: '900001' });
   assert.deepEqual(at(stu, 'taSchedules').tas, []);
 });
+
+test('the sheet has only the columns the assistant added, and students go by ID', () => {
+  const { s, at, ta, course } = setup();
+  const marks = () => sheetData(s, s.courses[0]).tabs[0];
+  const heads = () => marks().rows[11].slice(19).map(x => x.v); // after Code, Student Name and the 16 weeks
+  at(ta, 'removeItem', { course, item: at(ta, 'course', { course }).items[0].id });
+  assert.deepEqual(heads(), ['Attendance', 'Bonus', '']);
+  assert.deepEqual(marks().rows[10].map(x => x?.v).filter(Boolean), ['Attendance', 'Class Work', 'Total']);
+  for (const name of ['Quiz 1', 'Quiz 2', 'Oral']) at(ta, 'saveItem', { course, name });
+  assert.deepEqual(heads(), ['Quiz 1', 'Quiz 2', 'Total Quiz', 'Attendance', 'Oral', 'Bonus', '']);
+  at(ta, 'addStudents', { course, text: '1000000 Zed\n899999 Early' });
+  const ids = ['899999', '900001', '900002', '1000000'];
+  assert.deepEqual(marks().rows.slice(13).map(r => r[1].v), ids);
+  assert.deepEqual(at(ta, 'course', { course }).students.map(p => p.id), ids);
+  assert.match(marks().rows[13].at(-1).f, /14\)$/); // every formula points at its own line
+  assert.match(marks().rows[16].at(-1).f, /17\)$/);
+});
+
+test('a late student asks with the course code, and an assistant of the course decides', () => {
+  const { s, at, ta, other, stu, course, view, person } = setup();
+  const late = person('student', 'Late One', 'late@eru.test', '900000');
+  const key = view().studentCode;
+  assert.match(key, /^[0-9A-F]{6}$/);
+  assert.ok(!view().code.startsWith(key)); // not the assistants' code, and it opens nothing
+  assert.throws(() => at(late, 'joinCourse', { code: view().code }), code('forbidden'));
+  assert.throws(() => at(late, 'requestJoin', { code: view().code }), code('bad_code'));
+  assert.throws(() => at(ta, 'requestJoin', { code: key }), code('forbidden'));
+  assert.deepEqual(at(stu, 'requestJoin', { code: key }), { id: course, listed: true });
+
+  assert.deepEqual(at(late, 'requestJoin', { code: ` ${key.toLowerCase()} ` }), { id: course, listed: false, fresh: true });
+  assert.equal(at(late, 'requestJoin', { code: key }).fresh, false); // asked once
+  assert.deepEqual(view().requests, [{ id: '900000', name: 'Late One', email: 'late@eru.test' }]);
+  assert.equal(at(ta, 'courses')[0].waiting, 2); // Mariam's account and this request
+  assert.deepEqual(at(late, 'courses'), [{ id: course, name: 'DS', tas: ['Ahmed'], confirmed: false, requested: true }]);
+  assert.throws(() => at(late, 'course', { course }), code('forbidden')); // nothing to see yet
+  assert.equal(at(late, 'taSchedules').waiting, true);
+  assert.equal(view().students.length, 2);
+  for (const [who, expected] of [[other, 'forbidden'], [late, 'forbidden'], [stu, 'forbidden']]) assert.throws(() => at(who, 'answerRequest', { course, student: '900000', accept: true }), code(expected));
+  assert.throws(() => at(ta, 'answerRequest', { course, student: '900002', accept: true }), code('not_found'));
+
+  at(ta, 'answerRequest', { course, student: '900000', accept: true });
+  assert.deepEqual(view().requests, []);
+  assert.deepEqual(view().students.map(p => [p.id, p.status]), [['900000', 'ok'], ['900001', 'waiting'], ['900002', 'none']]);
+  assert.equal(sheetData(s, s.courses[0]).tabs[0].rows[13][2].v, 'Late One'); // first by ID on the sheet
+  assert.equal(at(late, 'course', { course }).confirmed, true);
+
+  const second = person('student', 'Second', 'second@eru.test', '900003');
+  at(second, 'requestJoin', { code: key });
+  at(ta, 'answerRequest', { course, student: '900003', accept: false });
+  assert.deepEqual([view().requests.length, view().students.length, at(second, 'courses').length], [0, 3, 0]);
+  at(second, 'requestJoin', { code: key }); // may ask again
+  at(ta, 'addStudents', { course, text: '900003 Second Student' }); // added by hand meanwhile
+  assert.deepEqual(view().requests, []);
+  assert.equal(view().students.at(-1).status, 'waiting'); // still to be confirmed
+
+  const third = person('student', 'Third', 'third@eru.test', '900004');
+  at(third, 'requestJoin', { code: key });
+  at(ta, 'addStudents', { course, text: '900005 Fifth' });
+  person('student', 'Fifth', 'fifth@eru.test', '900005');
+  s.courses[0].requests.push({ user: s.users.at(-1).id, id: '900005', name: 'Fifth', at: T });
+  at(ta, 'unlink', { course, student: '900005' }); // the removed account takes its request with it
+  assert.deepEqual(view().requests.map(r => r.id), ['900004']);
+});

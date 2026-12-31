@@ -45,7 +45,7 @@ export function auth(page, arg) {
     return shell(`<h1>${h(arg === 'ta' ? 'new_ta' : 'new_student')}</h1>
       <form data-do="signup">${field('name', t('full_name'), `required maxlength="80" autocomplete="name" ${ENGLISH_INPUT}`)}
       ${arg === 'student' ? field('studentId', t('student_id'), 'required maxlength="20" inputmode="numeric" autocomplete="off" dir="ltr"') : ''}
-      ${email()}${password(t('password_new'), 'new-password')}
+      ${email()}${arg === 'ta' ? `<p class="hint">${h('ta_google')}</p>` : ''}${password(t('password_new'), 'new-password')}
       ${arg === 'ta' && S.status?.taCode ? field('taCode', t('ta_code'), 'required autocomplete="off" dir="ltr"') : ''}
       <button class="primary wide">${h('create_account')}</button></form>`, { back: '#/new' });
   }

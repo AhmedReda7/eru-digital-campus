@@ -38,13 +38,13 @@ function google() {
   const makeBook = title => {
     const id = 'book' + (++n), sheets = [makeSheet('Sheet1')], editors = [];
     const book = { title, sheets, editors, getId: () => id, getUrl: () => `https://docs.google.com/spreadsheets/d/${id}`,
-      addEditor(email) { if (email.includes('nogoogle')) throw new Error('no account'); editors.push(email); },
       getSheetByName: name => sheets.find(s => s.name === name) || null, getSheets: () => sheets, insertSheet(name) { const s = makeSheet(name); sheets.push(s); return s; } };
     books.set(id, book); return book;
   };
   const context = {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
     SpreadsheetApp: { create: makeBook, openById: id => books.get(id) || (() => { throw new Error('gone'); })(), ProtectionType: { SHEET: 'SHEET' }, BorderStyle: { SOLID: 'SOLID', SOLID_MEDIUM: 'SOLID_MEDIUM' } },
+    DriveApp: { getFileById: id => ({ addEditor(email) { if (email.includes('nogoogle')) throw new Error('no account'); books.get(id).editors.push(email); } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ setMimeType: () => ({ text }) }) },
     MailApp: { sendEmail: (to, subject, body) => mails.push({ to, subject, body }), getRemainingDailyQuota: () => 100 },

@@ -26,6 +26,9 @@ export const BORDERS = { light: 'BFBFBF', dark: '000000', rule: '8EA9DB' }; // '
 
 export const columnName = n => (n > 26 ? columnName(Math.floor((n - 1) / 26)) : '') + String.fromCharCode(65 + (n - 1) % 26);
 
+// Every list and sheet goes by university ID, smallest first.
+export const byId = (a, b) => a.id.localeCompare(b.id, 'en', { numeric: true });
+
 // Where a grade item goes, by its name. Anything unrecognised is class work, so nothing is left out.
 export function itemGroup(name) {
   if (/\bmid|\bmi-?t\b/i.test(name)) return 'mid';
@@ -67,15 +70,16 @@ function marksSheet(course, { staff, weeks }) {
   const itemColumn = i => ({ key: 'item', item: i, title: i.max ? `${i.name} (${i.max})` : i.name, width: Math.max(9, ...i.name.split(' ').map(w => w.length + 3)) });
   const quizzes = of('quiz').map(i => ({ ...itemColumn(i), width: 8 }));
   const attendance = Array.from({ length: weeks }, (_, i) => ({ key: 'week', week: i + 1, title: `Week ${i + 1}`, width: 5.7 }));
-  const classWork = [...quizzes, { key: 'quizTotal', title: 'Total Quiz', width: 8 }, { key: 'attended', title: 'Attendance', width: 11.5 },
+  // Only the items the assistant added get a column, so a course without quizzes has no quiz columns at all.
+  const classWork = [...quizzes, ...(quizzes.length ? [{ key: 'quizTotal', title: 'Total Quiz', width: 8 }] : []), { key: 'attended', title: 'Attendance', width: 11.5 },
     ...of('work').map(itemColumn), { key: 'bonus', title: 'Bonus', width: 8 }, ...of('project').map(itemColumn)];
   const mids = of('mid').map(itemColumn), finals = of('final').map(itemColumn);
   const columns = [{ key: 'margin', width: 2 }, { key: 'code', title: 'Code', width: 10 }, { key: 'name', title: 'Student Name', width: 26 },
-    ...attendance, ...classWork, ...(mids.length ? mids : [{ key: 'blank', title: 'Mi-T', width: 9 }]), ...finals, { key: 'total', title: 'Total', width: 7 }];
+    ...attendance, ...classWork, ...mids, ...finals, { key: 'total', title: 'Total', width: 7 }];
 
   const tab = grid('Sheet1', columns.map(c => c.width));
   const last = columns.length, weekFirst = 4, workFirst = weekFirst + weeks, workLast = workFirst + classWork.length - 1;
-  const midFirst = workLast + 1, midLast = midFirst + Math.max(1, mids.length) - 1;
+  const midFirst = workLast + 1, midLast = workLast + mids.length;
 
   // The heading: what the sheet is on the left, whose it is on the right, a rule under both.
   const split = weekFirst + 11;
@@ -103,12 +107,12 @@ function marksSheet(course, { staff, weeks }) {
   tab.span(10, weekFirst, 10, last, 'Class Work', 'group');
   tab.span(11, weekFirst, 11, workFirst - 1, 'Attendance', 'subgroup');
   tab.span(11, workFirst, 11, workLast, 'Class Work', 'subgroup');
-  tab.span(11, midFirst, mids.length ? 11 : 13, midLast, 'Mi-T', 'group');
+  if (mids.length) tab.span(11, midFirst, 11, midLast, 'Mi-T', 'group');
   finals.forEach((_, i) => tab.span(11, midLast + 1 + i, 11, midLast + 1 + i, 'Final', 'group'));
   tab.span(11, last, 13, last, 'Total', 'total');
   columns.forEach((col, i) => {
     const c = i + 1;
-    if (c < 2 || c === last || (!mids.length && c === midFirst)) return;
+    if (c < 2 || c === last) return;
     tab.span(12, c, 13, c, col.title, 'head');
   });
   tab.heights[12] = 24; tab.heights[13] = 24;
@@ -134,7 +138,6 @@ function marksSheet(course, { staff, weeks }) {
       if (col.key === 'week') return tab.put(r, c, own[col.week]?.present ? 1 : '', 'cell');
       if (col.key === 'quizTotal') {
         summed.push(at(c));
-        if (!quizzes.length) return tab.put(r, c, '', 'sum');
         const range = `${at(workFirst)}:${at(workFirst + quizzes.length - 1)}`;
         return tab.put(r, c, quizScores.length ? sum(quizScores) : '', 'sum', { f: `IF(COUNT(${range})=0,"",SUM(${range}))` });
       }
@@ -145,7 +148,6 @@ function marksSheet(course, { staff, weeks }) {
         return tab.put(r, c, score(col.item) ?? '', 'cell');
       }
       if (col.key === 'total') return tab.put(r, c, total, 'sum', { f: `SUM(${summed.join(',')})` });
-      tab.put(r, c, '', 'cell');
     });
   });
   const bottom = FIRST + course.students.length - 1;
@@ -177,7 +179,7 @@ function logSheet(name, headings, widths, rows) {
 // course: the stored course; staff: the assistants' names; weeks: how many weeks a term has.
 export function gradeBook(stored, { staff, weeks }) {
   const [season, ...year] = String(stored.term || '').split(' ');
-  const course = { ...stored, term: { season, year: year.join(' ') }, faculty: stored.faculty || '', department: stored.department || '', courseCode: stored.courseCode || '', section: stored.section || '' };
+  const course = { ...stored, students: [...stored.students].sort(byId), term: { season, year: year.join(' ') }, faculty: stored.faculty || '', department: stored.department || '', courseCode: stored.courseCode || '', section: stored.section || '' };
   const names = new Map(course.students.map(p => [p.id, p.name]));
   const log = course.log || { grades: [], attendance: [] };
   const grades = log.grades.map(([at, id, item, before, after]) => [at, id, names.get(id) || '', item, before ?? '', after, before === null ? 'Added' : 'Updated']);

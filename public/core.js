@@ -1,6 +1,6 @@
 // Domain rules and permissions. The same file runs on the server and in the single-device preview.
 import { LANGS, knownLang } from './i18n.js';
-import { gradeBook, STYLES, BORDERS } from './workbook.js';
+import { gradeBook, byId, STYLES, BORDERS } from './workbook.js';
 
 export class AppError extends Error { constructor(code) { super(code); this.code = code; } }
 const fail = code => { throw new AppError(code); };
@@ -43,6 +43,7 @@ export const CLASSES = ['section', 'lecture']; // the kinds that have a course a
 export const DAY_TYPES = ['off', 'research'];
 const DEFAULT_PERIODS = [['09:00', '10:30'], ['10:30', '12:00'], ['12:00', '12:30'], ['12:30', '15:00']];
 const MAX_STUDENTS = 600;
+const MAX_REQUESTS = 100; // join requests waiting in one course
 const LOG_LIMIT = 4000; // the newest lines of each history are kept
 export const FACULTY = 'Faculty of Artificial Intelligence';
 const DETAILS = ['courseCode', 'section', 'department', 'faculty', 'term']; // the course card of the sheet
@@ -142,6 +143,10 @@ function note(c, kind, line) {
 }
 const bonusBalance = (c, studentId) => { const t = totals(c.att[studentId]); return t.bonus - t.minus; };
 export const joinCode = (s, c) => sign(s, `ta.${c.id}`).slice(0, 7).toUpperCase();
+// What a late student types to ask for a place. It opens nothing by itself, and is not the assistants' code.
+export const studentCode = (s, c) => sign(s, `st.${c.id}`).slice(0, 6).toUpperCase();
+const askedBy = (s, u) => s.courses.filter(c => c.requests?.some(r => r.user === u.id));
+const dropRequests = (c, gone) => { if (c.requests) c.requests = c.requests.filter(r => !gone(r)); };
 export const qrToken = (s, studentId) => `ERU.${studentId}.${sign(s, 'qr.' + studentId)}`;
 function readQr(s, token) {
   const [p, id, sig, extra] = String(token ?? '').trim().split('.');
@@ -233,8 +238,37 @@ const actions = {
       if (!old) { if (c.students.length >= MAX_STUDENTS) fail('too_many_students'); c.students.push(p); added++; }
       else if (old.name !== p.name) { old.name = p.name; changed++; }
     }
+    dropRequests(c, r => c.students.some(p => p.id === r.id)); // on the list now
     if (added || changed) touch(c);
     return { added, changed, bad: bad.slice(0, 20), foreign: foreign.slice(0, 20) };
+  },
+  // A student who joined late asks for a place with the course's student code; one of its assistants decides.
+  requestJoin(s, u, { code }, now) {
+    need(u, 'student');
+    const wanted = digits(code).trim().toUpperCase();
+    const c = s.courses.find(x => studentCode(s, x) === wanted) || fail('bad_code');
+    if (c.students.some(p => p.id === u.studentId)) return { id: c.id, listed: true };
+    c.requests ||= [];
+    const fresh = !c.requests.some(r => r.user === u.id);
+    if (fresh) {
+      if (c.requests.length >= MAX_REQUESTS) fail('too_many');
+      c.requests.push({ user: u.id, id: u.studentId, name: u.name, at: now });
+    }
+    return { id: c.id, listed: false, fresh };
+  },
+  answerRequest(s, u, { course, student, accept }) {
+    const c = mine(s, u, course);
+    const asked = c.requests?.find(r => r.id === student) || fail('not_found');
+    if (accept) {
+      if (!c.students.some(p => p.id === asked.id)) {
+        if (c.students.length >= MAX_STUDENTS) fail('too_many_students');
+        c.students.push({ id: asked.id, name: asked.name });
+        touch(c);
+      }
+      confirmStudent(s, c, asked.id);
+    }
+    dropRequests(c, r => r === asked);
+    return { ok: true };
   },
   removeStudent(s, u, { course, student }) {
     const c = mine(s, u, course);
@@ -323,7 +357,7 @@ const actions = {
     c.confirmed = c.confirmed.filter(id => id !== a.id);
     // Someone another assistant has already confirmed keeps their account.
     if (s.courses.some(x => x.confirmed.includes(a.id) && !x.tas.includes(u.id))) return { kept: true };
-    for (const x of s.courses) x.confirmed = x.confirmed.filter(id => id !== a.id);
+    for (const x of s.courses) { x.confirmed = x.confirmed.filter(id => id !== a.id); dropRequests(x, r => r.user === a.id); }
     s.users = s.users.filter(x => x.id !== a.id);
     for (const [k, v] of Object.entries(s.logins)) if (v.user === a.id) delete s.logins[k];
     s.audit.push({ at: Date.now(), by: u.id, what: 'unlink', course: c.id, student });
@@ -348,19 +382,21 @@ const queries = {
         tas.set(ta.id, row);
       }
     }
-    return { tas: [...tas.values()], waiting: enrolledIn.some(c => !c.confirmed.includes(u.id)) };
+    return { tas: [...tas.values()], waiting: askedBy(s, u).length > 0 || enrolledIn.some(c => !c.confirmed.includes(u.id)) };
   },
   courses(s, u) {
-    if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, students: c.students.length, tas: c.tas.length, waiting: c.students.filter(p => statusOf(s, c, p.id) === 'waiting').length }));
-    return s.courses.filter(c => c.students.some(p => p.id === u.studentId)).map(c => ({ id: c.id, name: c.name, tas: c.tas.map(id => person(s, id)?.name).filter(Boolean), confirmed: c.confirmed.includes(u.id) }));
+    if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, students: c.students.length, tas: c.tas.length, waiting: c.students.filter(p => statusOf(s, c, p.id) === 'waiting').length + (c.requests?.length || 0) }));
+    const listed = s.courses.filter(c => c.students.some(p => p.id === u.studentId)).map(c => ({ id: c.id, name: c.name, tas: staffOf(s, c), confirmed: c.confirmed.includes(u.id) }));
+    return [...listed, ...askedBy(s, u).map(c => ({ id: c.id, name: c.name, tas: staffOf(s, c), confirmed: false, requested: true }))];
   },
   course(s, u, { course }) {
     if (u.role === 'ta') {
       const c = mine(s, u, course);
       return {
-        id: c.id, name: c.name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, whatsapp: c.contacts[u.id] || '', sheet: c.sheet, synced: c.syncedRev === c.rev,
+        id: c.id, name: c.name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), studentCode: studentCode(s, c), groupLink: c.groupLink, whatsapp: c.contacts[u.id] || '', sheet: c.sheet, synced: c.syncedRev === c.rev,
+        requests: (c.requests || []).map(r => ({ id: r.id, name: r.name, email: person(s, r.user)?.email || '' })),
         tas: c.tas.map(id => ({ id, name: person(s, id)?.name || '', email: person(s, id)?.email || '', me: id === u.id })),
-        students: c.students.map(p => { const status = statusOf(s, c, p.id); return { id: p.id, name: p.name, status, ...(status === 'waiting' ? { email: accountOf(s, p.id).email, registered: accountOf(s, p.id).name } : {}), ...recordOf(c, p.id) }; }),
+        students: [...c.students].sort(byId).map(p => { const status = statusOf(s, c, p.id); return { id: p.id, name: p.name, status, ...(status === 'waiting' ? { email: accountOf(s, p.id).email, registered: accountOf(s, p.id).name } : {}), ...recordOf(c, p.id) }; }),
         items: c.items,
       };
     }

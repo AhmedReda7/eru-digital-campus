@@ -284,6 +284,8 @@ a.row-item:hover, button.row-item:hover { background: var(--fill); }
 .who-card .two { margin-top: 10px; }
 .who-card.ghost { background: none; border: 1.5px dashed var(--fill-2); color: var(--muted); padding-block: 34px; gap: 8px; }
 .who-card.pop-in { animation: card-in .42s var(--spring) both; }
+.who-card.request small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.row-item .course-code { font: 600 20px/1.5 ui-monospace, monospace; letter-spacing: .2em; }
 .submit { min-height: 56px; font-size: 17px; }
 .submit.done { background: var(--green); }
 .adjust { min-height: 52px; font-size: 16px; }

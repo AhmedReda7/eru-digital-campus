@@ -1,5 +1,10 @@
 # سجل التغييرات
 
+## 1.6.0 — The online sheet first, columns that follow the course, and late students
+- The course page shows the Google Sheet first, with its link; the Excel file is below it. Assistants are told at sign-up to use a Google address, and are added to the sheet through Drive, which mails them the link.
+- The sheet has a column only for what the assistant added: no empty Total Quiz or Mi-T columns. Students are listed by university ID, smallest first, in the sheet and on screen.
+- A student who joined late sends a request with the course's student code; the assistant confirms or rejects it, hears of it by notification if theirs are on, and the sheet is updated with the student in their place.
+
 ## 1.5.0 — A real Excel file like the department sheet, and names in English
 - Each course has "Download the Excel file": a real .xlsx laid out like the department's attendance sheet, with three tabs. `Sheet1` has the heading, the course card, weeks 1–16, quizzes and their total, attendance, class work, bonus, project, Mi-T, final and total, with formulas. `GradeLog` and `AttendanceLog` record who got what and when.
 - The Google sheet and the table on screen are drawn from the same description, so the three always match.

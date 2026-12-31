@@ -172,3 +172,21 @@ test('only the push services of browsers are accepted', () => {
   for (const ok of ['https://fcm.googleapis.com/fcm/send/1', 'https://updates.push.services.mozilla.com/wpush/v2/1', 'https://web.push.apple.com/1', 'https://wns2-par02p.notify.windows.com/w/?token=1']) assert.ok(pushTarget({ endpoint: ok, keys }), ok);
   for (const bad of ['http://fcm.googleapis.com/x', 'https://fcm.googleapis.com:8443/x', 'https://fcm.googleapis.com.evil.test/x', 'https://127.0.0.1/x', 'https://metadata.google.internal/x', 'nonsense']) assert.equal(pushTarget({ endpoint: bad, keys }), null, bad);
 });
+
+test('a join request rings the assistant once, and course codes cannot be guessed at speed', async t => {
+  const sent = [];
+  const push = () => async (sub, payload) => { sent.push(JSON.parse(payload)); };
+  const { post, rpc } = await start(t, { store: fileStore(null), push });
+  const ta = await post('signup', { role: 'ta', name: 'Ahmed', email: 'ta@eru.test', password: password(), lang: 'en' });
+  await post('push-key', {}, ta.cookie);
+  await post('push', { sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/phone', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } } }, ta.cookie);
+  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
+  const code = (await rpc(ta.cookie, 'course', { course })).body.result.studentCode;
+  const stu = await post('signup', { role: 'student', name: 'Late One', studentId: '900000', email: 'late@eru.test', password: password() });
+  assert.equal((await rpc(stu.cookie, 'requestJoin', { code })).body.result.listed, false);
+  assert.equal((await rpc(stu.cookie, 'requestJoin', { code })).status, 200);
+  assert.deepEqual(sent, [{ title: 'Join request: Late One', body: '900000 · DS', tag: 'eru-join-900000' }]);
+  assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.requests.length, 1);
+  for (let i = 0; i < 8; i++) assert.equal((await rpc(stu.cookie, 'requestJoin', { code: 'ZZZZZZ' })).body.error, 'bad_code');
+  assert.equal((await rpc(stu.cookie, 'requestJoin', { code })).status, 429);
+});

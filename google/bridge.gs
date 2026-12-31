@@ -60,8 +60,8 @@ function sync(req) {
     const failed = [];
     req.editors.forEach(function (email) {
       if (saved.editors.indexOf(email) >= 0) return;
-      // Google mails the assistant the link when they are added.
-      try { book.addEditor(email); saved.editors.push(email); } catch (e) { failed.push(email); }
+      // Adding through Drive is what makes Google mail the assistant the link.
+      try { DriveApp.getFileById(saved.id).addEditor(email); saved.editors.push(email); } catch (e) { failed.push(email); }
     });
     // An older copy that arrives late must not undo a newer one.
     if (req.rev >= saved.rev) {

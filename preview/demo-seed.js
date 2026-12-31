@@ -18,7 +18,8 @@ export function seed(now = Date.now()) {
   const at = (user, name, args) => run(s, user, name, args, now);
 
   const names = ['Ahmed Samy', 'Mariam Adel', 'Youssef Khaled', 'Sara Mahmoud', 'Omar Hassan', 'Nour Tarek', 'Karim Wael', 'Malak Ashraf', 'Ziad Hany', 'Farah Ehab'];
-  const list = names.map((n, i) => `${900001 + i}\t${n} (trial)`).join('\n');
+  const ids = names.map((_, i) => String(900001 + i + (i >= 3))); // 900004 is the late student's
+  const list = names.map((n, i) => `${ids[i]}\t${n} (trial)`).join('\n');
   const courseNames = ['Data Structures (trial)', 'Computer Graphics (trial)'];
   const courses = courseNames.map((name, k) => {
     const id = at(ta, 'createCourse', { name, courseCode: `TRIAL${101 + k}`, section: '1', department: 'Data Science', groupLink: k ? '' : 'https://chat.whatsapp.com/TrialGroupLink', whatsapp: k ? '' : 'eru.trial.ta' }).id;
@@ -30,8 +31,7 @@ export function seed(now = Date.now()) {
     for (const [name, max] of items) at(ta, 'saveItem', { course, name, max });
   }
   const scored = at(ta, 'course', { course: courses[0] }).items;
-  names.forEach((_, i) => {
-    const id = String(900001 + i);
+  ids.forEach((id, i) => {
     for (let week = 1; week <= 4; week++) if ((i + week) % 6) at(ta, 'attend', { course: courses[0], week, student: id });
     if (i % 3 === 1) at(ta, 'adjust', { course: courses[0], week: 4, student: id, kind: 'bonus', amount: 1 + (i % 2) });
     if (i % 5 === 4) at(ta, 'adjust', { course: courses[0], week: 3, student: id, kind: 'minus' });
@@ -39,6 +39,9 @@ export function seed(now = Date.now()) {
     if (i < 7) at(ta, 'score', { course: courses[0], item: scored[1].id, student: id, score: 7 + (i % 3) });
   });
   at(ta, 'confirm', { course: courses[0], student: 'all' });
+  // A student who joined late: their request waits for an assistant of the first course.
+  const late = person('student', 'Hana Ibrahim (trial)', 'hana@demo.test', Math.random().toString(36), '900004');
+  at(late, 'requestJoin', { code: at(ta, 'course', { course: courses[0] }).studentCode });
 
   const slot = (user, day, period, kind, course = '', building = '', lab = '') => at(user, 'saveSlot', { day, period, kind, course, building, lab });
   const [c1, c2] = courseNames;

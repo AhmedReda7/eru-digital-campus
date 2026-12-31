@@ -6,7 +6,7 @@ import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webpush from 'web-push';
 import { run, isAction, emptyState, signUp, cleanEmail, digits, sheetData, dueReminders, AppError } from './public/core.js';
-import { translate, reminder } from './public/i18n.js';
+import { translate, reminder, joinNote } from './public/i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -109,6 +109,24 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
     return r;
   }
 
+  // Rings the given phones and forgets those the push service says are gone. Returns how many rang.
+  async function ring(vapid, jobs) {
+    if (!vapid || !jobs.length) return 0;
+    const send = push(vapid, site);
+    const results = await Promise.allSettled(jobs.map(j => send(j.sub, j.note)));
+    const gone = new Set(jobs.filter((j, i) => [404, 410].includes(results[i].reason?.statusCode)).map(j => j.sub.endpoint));
+    if (gone.size) await store.tx(st => { for (const u of st.users) u.push = (u.push || []).filter(x => !gone.has(x.endpoint)); return { dirty: true }; });
+    return results.filter(r => r.status === 'fulfilled').length;
+  }
+  // The assistants of a course who have notifications on hear that a late student is asking for a place.
+  function requestNotes(s, courseId, student) {
+    const c = s.courses.find(x => x.id === courseId);
+    return s.users.filter(u => c.tas.includes(u.id) && u.notify).flatMap(u => {
+      const note = JSON.stringify(joinNote(u.lang, { name: student.name, id: student.studentId, course: c.name }));
+      return (u.push || []).map(sub => ({ sub, note }));
+    });
+  }
+
   // Sends the reminders that are due and brings any sheet that fell behind up to date.
   function tick(s) {
     const vapid = s.vapid, jobs = [];
@@ -118,13 +136,10 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
     }
     const behind = bridge ? s.courses.filter(c => c.rev !== c.syncedRev && c.students.length).slice(0, 5).map(c => sheetData(s, c)) : [];
     return reply(200, { ok: true }, { dirty: true, after: async () => {
-      const send = jobs.length ? push(vapid, site) : null;
-      const results = await Promise.allSettled(jobs.map(j => send(j.sub, j.note)));
-      const gone = new Set(jobs.filter((j, i) => [404, 410].includes(results[i].reason?.statusCode)).map(j => j.sub.endpoint));
-      if (gone.size) await store.tx(st => { for (const u of st.users) u.push = (u.push || []).filter(x => !gone.has(x.endpoint)); return { dirty: true }; });
+      const sent = await ring(vapid, jobs);
       let synced = 0;
       for (const data of behind) try { await writeSheet(data); synced++; } catch (e) { console.error('sheet', e.message); }
-      return reply(200, { ok: true, sent: results.filter(r => r.status === 'fulfilled').length, synced });
+      return reply(200, { ok: true, sent, synced });
     } });
   }
 
@@ -192,11 +207,17 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
     }
     if (!me) return reply(401, { error: 'auth' });
     if (path === 'rpc') {
-      const name = String(body.name), key = `${me.id}|join`;
-      if (name === 'joinCourse' && hits(s, key) >= 8) return reply(429, { error: 'too_many' });
-      try { return reply(200, { result: run(s, me.id, name, body.args, now()) }, { dirty: isAction(name) }); }
+      // Course codes cannot be guessed at speed, neither the assistants' nor the students'.
+      const name = String(body.name), key = `${me.id}|join`, guess = name === 'joinCourse' || name === 'requestJoin';
+      if (guess && hits(s, key) >= 8) return reply(429, { error: 'too_many' });
+      try {
+        const result = run(s, me.id, name, body.args, now());
+        const notes = name === 'requestJoin' && result.fresh ? requestNotes(s, result.id, me) : [];
+        const vapid = s.vapid;
+        return reply(200, { result }, { dirty: isAction(name), ...(notes.length ? { after: async () => { await ring(vapid, notes); return {}; } } : {}) });
+      }
       catch (e) {
-        if (name === 'joinCourse' && e.code === 'bad_code') { hit(s, key); return reply(400, { error: 'bad_code' }, { dirty: true }); }
+        if (guess && e.code === 'bad_code') { hit(s, key); return reply(400, { error: 'bad_code' }, { dirty: true }); }
         throw e;
       }
     }
