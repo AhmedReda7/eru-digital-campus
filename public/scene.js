@@ -70,13 +70,14 @@ function sleeve(g, a, b, c, from, to, fill) {
 
 const INK = '#241b2f';
 // Eyes, brows, nose and mouth around the middle of a face. `look` turns them left or right.
-function face(g, { look, blink, joy }) {
+function face(g, { look, blink, joy }, lashes) {
   const dx = look * 4.5;
   for (const side of [-1, 1]) {
     const x = side * 14 + dx;
     if (joy > .5) line(g, `M${x - 6} 4 Q${x} -4.5 ${x + 6} 4`, INK, 3.2);
     else { oval(g, x, 2, 3.9, 5.1 * (1 - blink) + .3, INK); oval(g, x + 1.3, .2, 1.3, 1.4 * (1 - blink), '#fff'); }
     line(g, `M${x - 7} ${-10 - joy * 3} Q${x} ${-14.5 - joy * 3.5} ${x + 7} ${-10.5 - joy * 3}`, INK, 2.5);
+    if (lashes) line(g, joy > .5 ? `M${x + side * 5.5} 2 l${side * 4} -2` : `M${x + side * 3} ${2 - 3.8 * (1 - blink)} l${side * 4.2} -2.6`, INK, 2.1);
   }
   line(g, `M${dx * 1.35} 8 q3.5 6.5 -2.5 8`, 'rgba(130,60,35,.42)', 2.3);
   fade(g, .38, () => { oval(g, -23 + dx * .6, 17, 7.5, 5, '#ff5d6c'); oval(g, 23 + dx * .6, 17, 7.5, 5, '#ff5d6c'); });
@@ -86,11 +87,11 @@ function face(g, { look, blink, joy }) {
   } else line(g, `M${dx - 9} 25 Q${dx} 32.5 ${dx + 9} 25`, INK, 3);
 }
 
-// ---------- the student: curly hair, a mustard hoodie, a backpack on both shoulders ----------
-const STUDENT = { skin: '#eab08a', sleeve: '#f29c2b' };
+// ---------- the student, one of three ----------
 // Curls along the top and sides of the head, as [x, y, radius].
 const CURLS = [[-36, -17, 9], [37, -18, 9], [-34, -32, 12], [35, -33, 12], [-23, -45, 14], [24, -45, 14], [-7, -52, 15], [10, -52, 15], [-18, -33, 10], [-2, -37, 11], [15, -35, 10], [28, -28, 8]];
-function student(g, mood) {
+// A young man with curly hair, a mustard hoodie and a backpack on both shoulders.
+function man(g, mood) {
   shape(g, 'M-44 96 C-58 62 -34 46 0 46 C34 46 58 62 44 96 Z', '#e88a1a');          // the hood, behind the neck
   shape(g, 'M-80 240 C-80 148 -68 94 -34 76 C-14 68 14 68 34 76 C68 94 80 148 80 240 Z', shade(g, -60, 70, 70, 220, '#ffd36a', '#ff9f2b'));
   shape(g, 'M40 82 C66 100 80 150 80 240 L54 240 C56 172 52 116 40 82 Z', 'rgba(120,50,0,.12)');
@@ -101,13 +102,58 @@ function student(g, mood) {
   line(g, 'M-10 90 C-13 106 -11 118 -13 132', '#fff', 3); line(g, 'M10 90 C13 106 11 118 13 132', '#fff', 3);
   rounded(g, -15.5, 129, 5, 10, 2.5, '#fff'); rounded(g, 10.5, 129, 5, 10, 2.5, '#fff');
   line(g, 'M-34 196 L-22 168 H22 L34 196', 'rgba(130,60,0,.28)', 3);
-  oval(g, -38, 7, 8, 10.5, STUDENT.skin); oval(g, 38, 7, 8, 10.5, STUDENT.skin);
-  oval(g, 0, 3, 38, 44, STUDENT.skin);
+  oval(g, -38, 7, 8, 10.5, '#eab08a'); oval(g, 38, 7, 8, 10.5, '#eab08a');
+  oval(g, 0, 3, 38, 44, '#eab08a');
   face(g, mood);
   shape(g, 'M-40 -2 C-48 -42 -24 -60 0 -60 C24 -60 48 -42 40 -2 C37 -20 30 -28 18 -28 C6 -23 -8 -31 -21 -27 C-31 -23 -37 -14 -40 -2 Z', '#241815');
   for (const [x, y, r] of CURLS) oval(g, x, y, r, r, '#241815');
   for (const [x, y, r] of CURLS.slice(2, 8)) { g.beginPath(); g.arc(x, y, r * .55, 3.6, 5.2); g.strokeStyle = 'rgba(255,255,255,.17)'; g.lineWidth = 2.6; g.lineCap = 'round'; g.stroke(); }
 }
+
+// A young woman with her hair down: long waves, a side fringe and a teal jumper.
+function hair(g, mood) {
+  shape(g, 'M0 -63 C38 -63 57 -36 56 0 C55 26 66 40 64 64 C62 86 74 98 66 114 C58 126 44 122 38 112 C34 126 16 128 10 112 L-10 112 C-16 128 -34 126 -38 112 C-44 122 -58 126 -66 114 C-74 98 -62 86 -64 64 C-66 40 -55 26 -56 0 C-57 -36 -38 -63 0 -63 Z', shade(g, -40, -60, 40, 120, '#5b3222', '#341b12'));
+  shape(g, 'M-80 240 C-80 148 -68 94 -34 76 C-14 68 14 68 34 76 C68 94 80 148 80 240 Z', shade(g, -60, 70, 70, 220, '#55d6c2', '#12978a'));
+  shape(g, 'M40 82 C66 100 80 150 80 240 L54 240 C56 172 52 116 40 82 Z', 'rgba(0,60,55,.16)');
+  line(g, 'M52 96 C63 132 63 178 59 240', '#6d46e8', 12);
+  line(g, 'M52 96 C63 132 63 178 59 240', 'rgba(255,255,255,.25)', 3);
+  rounded(g, -13, 30, 26, 46, 11, '#d0946f');
+  shape(g, 'M-21 72 C-15 93 15 93 21 72 C12 66 -12 66 -21 72 Z', '#d0946f');
+  line(g, 'M-23 72 C-17 97 17 97 23 72', '#0e7e72', 5);
+  line(g, 'M-13 74 C-8 89 8 89 13 74', '#ffd36a', 1.6);
+  oval(g, 0, 87, 2.8, 2.8, '#ffd36a');
+  oval(g, 0, 3, 37, 43, '#eaaf88');
+  face(g, mood, true);
+  const locks = shade(g, 0, -55, 0, 100, '#4a2819', '#32190f');
+  shape(g, 'M-39 6 C-46 -32 -26 -58 2 -58 C30 -58 46 -34 39 4 C36 -14 28 -28 16 -34 C6 -23 -14 -17 -33 -19 C-36 -11 -38 -2 -39 6 Z', locks);   // the fringe
+  shape(g, 'M-36 -20 C-50 2 -44 30 -52 52 C-60 72 -63 92 -51 101 C-46 103 -40 99 -42 93 C-50 80 -36 62 -38 42 C-40 22 -37 0 -31 -20 Z', locks);
+  shape(g, 'M36 -20 C50 2 44 30 52 52 C60 72 63 92 51 101 C46 103 40 99 42 93 C50 80 36 62 38 42 C40 22 37 0 31 -20 Z', locks);
+  line(g, 'M-29 -43 C-18 -53 -2 -56 13 -52', 'rgba(255,255,255,.22)', 4);
+  line(g, 'M-47 56 C-53 70 -55 82 -52 90', 'rgba(255,255,255,.14)', 3);
+  g.save(); g.translate(29, -31); g.rotate(.7); rounded(g, -8.5, -2.8, 17, 5.6, 2.8, '#ffbb2e'); oval(g, -4, 0, 1.4, 1.4, '#fff'); g.restore();   // a hair clip
+}
+
+// A young woman in a rose headscarf and a mustard jumper.
+function scarf(g, mood) {
+  shape(g, 'M-80 240 C-80 152 -68 100 -34 84 C-14 76 14 76 34 84 C68 100 80 152 80 240 Z', shade(g, -60, 80, 70, 220, '#ffd873', '#ffa42e'));
+  shape(g, 'M40 90 C66 106 80 152 80 240 L54 240 C56 176 52 122 40 90 Z', 'rgba(120,50,0,.12)');
+  line(g, 'M50 100 C62 134 62 176 58 240', '#6d46e8', 12);
+  line(g, 'M50 100 C62 134 62 176 58 240', 'rgba(255,255,255,.25)', 3);
+  shape(g, 'M0 -64 C37 -64 59 -36 59 0 C59 26 55 46 64 66 C71 82 73 94 66 101 C46 110 24 113 0 115 C-28 113 -52 108 -69 97 C-71 84 -65 72 -61 58 C-56 40 -59 24 -59 0 C-59 -36 -37 -64 0 -64 Z', shade(g, -55, -55, 55, 110, '#ff80ab', '#d42f6c'));
+  oval(g, 0, 4, 37, 43, '#efb991');
+  face(g, mood, true);
+  shape(g, 'M-37.5 0 C-40 -52 40 -52 37.5 0 C32 -26 17 -36 0 -36 C-17 -36 -32 -26 -37.5 0 Z', '#ab2257');   // the band under the scarf
+  line(g, 'M-50 34 C-45 72 -18 93 28 95', 'rgba(105,0,45,.3)', 3.2);
+  line(g, 'M47 40 C49 62 43 78 31 89', 'rgba(105,0,45,.22)', 3);
+  line(g, 'M-42 -36 C-31 -52 -12 -58 8 -56', 'rgba(255,255,255,.38)', 5);
+}
+
+// The hand and sleeve that hold the phone are drawn apart, so each carries its own colours.
+export const STUDENTS = {
+  man: { draw: man, skin: '#eab08a', sleeve: ['#ffbc49', '#f29c2b'] },
+  hair: { draw: hair, skin: '#eaaf88', sleeve: ['#4fd1bd', '#159e90'] },
+  scarf: { draw: scarf, skin: '#efb991', sleeve: ['#ffbc49', '#f29c2b'] },
+};
 
 // ---------- the assistant: glasses, a navy jacket and the staff card on its lanyard ----------
 const TUTOR = { skin: '#dc9c71', sleeve: '#233a93' };
@@ -180,7 +226,8 @@ export function drawFloor(g, x, y, w, h, theme) {
 }
 
 // The whole story, from two people popping up to the student's code filling the middle.
-export function drawScene(g, t, theme) {
+export function drawScene(g, t, theme, who = 'man') {
+  const cast = STUDENTS[who] || STUDENTS.man;
   const leave = inOut(span(t, 2.9, SCENE_END));
   const show = back(span(t, .85, 1.35)), aim = back(span(t, 1.05, 1.55));
   const meet = span(t, .85, 1.15) * (1 - span(t, 2.35, 2.55));   // eyes on each other, then on us
@@ -210,17 +257,17 @@ export function drawScene(g, t, theme) {
   // the student
   const sx = 304, sy = 232 + (1 - back(span(t, .1, .8))) * 260 + sunk - hop;
   g.save(); g.translate(sx, sy); g.rotate(-.04 * meet - .05 * Math.sin(Math.PI * span(t, 2.35, 2.8)));
-  student(g, { look: -meet, blink: blink(.8) + blink(1.95), joy });
+  cast.draw(g, { look: -meet, blink: blink(.8) + blink(1.95), joy });
   g.restore();
   const phone = codeAt(t);
   const studentHand = mix([268, 486], [252, 350], show), studentElbow = mix([216, 470], [208, 404], show);
   const handY = -hop * .5 + sunk;
   if (show > 0) {
-    sleeve(g, [sx - 54, sy + 100], [studentElbow[0], studentElbow[1] + handY], [studentHand[0] - 2, studentHand[1] + 8 + handY], 35, 20, shade(g, 200, 320, 260, 410, '#ffbc49', STUDENT.sleeve));
-    oval(g, studentHand[0] - 3, studentHand[1] - 2 + handY, 15, 13.5, STUDENT.skin);
+    sleeve(g, [sx - 54, sy + 100], [studentElbow[0], studentElbow[1] + handY], [studentHand[0] - 2, studentHand[1] + 8 + handY], 35, 20, shade(g, 200, 320, 260, 410, ...cast.sleeve));
+    oval(g, studentHand[0] - 3, studentHand[1] - 2 + handY, 15, 13.5, cast.skin);
     if (!leave) {
       card(g, phone.x, phone.y - hop * .5, phone.scale);
-      fingers(g, phone.x + 30 * phone.scale, phone.y + 18 - hop * .5, 60 * phone.scale, 1, STUDENT.skin);
+      fingers(g, phone.x + 30 * phone.scale, phone.y + 18 - hop * .5, 60 * phone.scale, 1, cast.skin);
     }
   }
   g.restore();

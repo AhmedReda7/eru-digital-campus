@@ -424,7 +424,7 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .float.bonus { color: var(--blue); } .float.minus { color: var(--red); }
 
 /* ---------- opening ---------- */
-/* Soft light behind the two people: blue for him, rose for her, violet between them. --s is the stage's scale. */
+/* Soft light behind the two people: blue for the assistant, rose for the student, violet between them. --s is the stage's scale. */
 .intro { position: fixed; inset: 0; z-index: 90; cursor: pointer; transition: opacity .45s ease; background:
   radial-gradient(circle calc(170px * var(--s, 1)) at calc(50% - 109px * var(--s, 1)) 50%, color-mix(in srgb, #2f6dff var(--glow), transparent), transparent),
   radial-gradient(circle calc(170px * var(--s, 1)) at calc(50% + 109px * var(--s, 1)) 50%, color-mix(in srgb, #ff4f8b var(--glow), transparent), transparent),

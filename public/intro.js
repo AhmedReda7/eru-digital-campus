@@ -1,15 +1,25 @@
-// The opening: a student shows his code, the assistant scans it, and the code's own squares
+// The opening: a student shows their code, the assistant scans it, and the code's own squares
 // fly off to write the university's name where the sign-in page keeps it.
-// Once per visit; a tap skips it; not shown when the phone asks for less motion.
-import { STAGE, SCENE_END, FLOOR, CODE, clamp, span, lerp, inOut, curve, drawScene, drawFloor, codeAt, card } from './scene.js';
+// The student is one of three. Once per visit; a tap skips it; not shown when the phone asks for less motion.
+import { STAGE, SCENE_END, FLOOR, CODE, STUDENTS, clamp, span, lerp, inOut, curve, drawScene, drawFloor, codeAt, card } from './scene.js';
 import { NAME } from './core.js';
 
 const FLIGHT = 1.3;          // seconds from the code breaking up to the name being solid
 const CODE_INK = [16, 19, 31];
 
+// Picked at random, and never the same as the last one seen on this device.
+function pickStudent() {
+  let last = '';
+  try { last = localStorage.getItem('eru-intro-who') || ''; } catch {}
+  const others = Object.keys(STUDENTS).filter(k => k !== last);
+  const who = others[Math.random() * others.length | 0];
+  try { localStorage.setItem('eru-intro-who', who); } catch {}
+  return who;
+}
+
 export function intro() {
   let seen = false;
-  try { seen = !!sessionStorage.getItem('eru-intro-4'); sessionStorage.setItem('eru-intro-4', '1'); } catch {}
+  try { seen = !!sessionStorage.getItem('eru-intro-5'); sessionStorage.setItem('eru-intro-5', '1'); } catch {}
   if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
   const root = document.documentElement;
@@ -39,6 +49,7 @@ export function intro() {
   const screen = () => g.setTransform(ratio, 0, 0, ratio, 0, 0);
   fit();
   addEventListener('resize', fit);
+  const who = pickStudent();
 
   let frame = 0, safety = 0, start = 0, name = null, landed = false;
   const done = () => {
@@ -59,7 +70,7 @@ export function intro() {
     start ||= now;
     const t = (now - start) / 1000;
     screen(); g.clearRect(0, 0, w, h);
-    if (t < SCENE_END) { stage(); drawScene(g, t, theme); }
+    if (t < SCENE_END) { stage(); drawScene(g, t, theme, who); }
     else {
       name ||= breakUp(w, h, ratio, s, ox, oy, theme);
       flight(t - SCENE_END);

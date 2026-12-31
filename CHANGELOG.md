@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 1.6.1 — Three students in the opening
+- The student who shows the code is one of three, picked at random and never the same as the last one seen on that device: a young man, a young woman with her hair down, or a young woman in a headscarf.
+
 ## 1.6.0 — The online sheet first, columns that follow the course, and late students
 - The course page shows the Google Sheet first, with its link; the Excel file is below it. Assistants are told at sign-up to use a Google address, and are added to the sheet through Drive, which mails them the link.
 - The sheet has a column only for what the assistant added: no empty Total Quiz or Mi-T columns. Students are listed by university ID, smallest first, in the sheet and on screen.
