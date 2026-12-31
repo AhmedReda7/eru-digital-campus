@@ -445,18 +445,26 @@ export function wallClock(now, zone = 'Africa/Cairo') {
 }
 export const minutesOf = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 export const LEAD = 10; // minutes before a period
-// Marks what it returns as sent, so each period rings once. Empty boxes never ring.
-export function dueReminders(s, now) {
-  const at = wallClock(now), due = [];
-  for (const [key, when] of Object.entries(s.sent)) if (now - when > 2 * 864e5) delete s.sent[key];
+// Today's filled boxes that have not rung yet, with the minutes left to each. Empty boxes never ring.
+function* toRing(s, now) {
+  const at = wallClock(now);
   for (const u of s.users) {
     if (!u.notify || !u.push?.length || u.days?.[at.day]) continue;
     for (const p of u.periods) {
       const slot = u.schedule[`${at.day}:${p.id}`], left = minutesOf(p.from) - at.minutes, key = `${at.date}|${u.id}|${p.id}|${p.from}`;
-      if (!slot || left > LEAD || left <= -5 || s.sent[key]) continue;
-      s.sent[key] = now;
-      due.push({ user: u.id, slot, from: p.from, left: Math.max(0, left) });
+      if (slot && left > -5 && !s.sent[key]) yield { user: u.id, slot, from: p.from, left, key };
     }
   }
-  return due;
+}
+// Marks what it returns as sent, so each period rings once.
+export function dueReminders(s, now) {
+  for (const [key, when] of Object.entries(s.sent)) if (now - when > 2 * 864e5) delete s.sent[key];
+  const due = [...toRing(s, now)].filter(r => r.left <= LEAD);
+  for (const r of due) s.sent[r.key] = now;
+  return due.map(({ key, ...r }) => ({ ...r, left: Math.max(0, r.left) }));
+}
+// When the next of today's reminders has to go out, or null when none is left today.
+export function nextReminder(s, now) {
+  const waits = [...toRing(s, now)].map(r => Math.max(0, r.left - LEAD));
+  return waits.length ? now - now % 60_000 + Math.min(...waits) * 60_000 : null;
 }

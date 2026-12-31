@@ -8,7 +8,7 @@ import { run, emptyState, signUp, sheetData } from '../public/core.js';
 const here = v => JSON.parse(JSON.stringify(v)); // arrays made inside the script, as ours
 
 function google() {
-  const props = new Map(), books = new Map(), mails = [], fetched = [], triggers = [], log = [];
+  const props = new Map(), books = new Map(), mails = [], fetched = [], triggers = [], log = [], site = { answer: '{}' };
   let n = 0;
   const makeSheet = name => {
     const sheet = { name, rows: [], formats: [], protections: [], merges: [], borders: [], stacked: [], widths: {}, heights: {}, frozen: [0, 0], size: [1000, 26], gridlines: true,
@@ -51,13 +51,13 @@ function google() {
     Utilities: { getUuid: () => '12345678-90ab-cdef-1234-' + String(++n).padStart(12, '0') },
     ScriptApp: { getProjectTriggers: () => [...triggers], deleteTrigger: t => triggers.splice(triggers.indexOf(t), 1),
       newTrigger: fn => ({ timeBased: () => ({ everyMinutes: m => ({ create: () => triggers.push({ fn, m }) }) }) }) },
-    UrlFetchApp: { fetch: (url, options) => fetched.push({ url, ...options }) },
+    UrlFetchApp: { fetch: (url, options) => { fetched.push({ url, ...options }); return { getContentText: () => site.answer }; } },
     Logger: { log: m => log.push(m) },
   };
   vm.createContext(context);
   vm.runInContext(readFileSync(new URL('../google/bridge.gs', import.meta.url), 'utf8'), context);
   const post = body => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { context, post, props, books, mails, fetched, triggers, log };
+  return { context, post, props, books, mails, fetched, triggers, log, site };
 }
 
 function courseData() {
@@ -80,6 +80,21 @@ test('setup makes one key and one five-minute clock, and the clock calls the sit
   g.context.tick();
   assert.equal(g.fetched[0].url, 'https://eru-campus.vercel.app/api/tick');
   assert.equal(JSON.parse(g.fetched[0].payload).key, key);
+});
+
+test('the clock leaves the site asleep until the time it asked for, and can be called sooner', () => {
+  const g = google(), calls = () => { g.context.tick(); return g.fetched.length; };
+  g.context.setup();
+  g.site.answer = '<html>not deployed yet</html>';
+  assert.equal(calls(), 1);
+  assert.equal(calls(), 2); // no clear answer: asked again
+  g.site.answer = JSON.stringify({ ok: true, next: Date.now() + 3_600_000 });
+  assert.equal(calls(), 3);
+  assert.equal(calls(), 3); // asleep
+  assert.equal(g.post({ action: 'wake', at: 0, key: 'guess' }).error, 'key');
+  assert.equal(calls(), 3);
+  assert.deepEqual(g.post({ action: 'wake', at: Date.now() - 1, key: g.props.get('KEY') }), { ok: true });
+  assert.equal(calls(), 4);
 });
 
 test('nothing is done without the key', () => {

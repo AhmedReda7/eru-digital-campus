@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { createApp, fileStore, pgStore, pushTarget, fromEnv } from '../server.js';
+import { createServer } from 'node:http';
+import { createECDH, randomBytes } from 'node:crypto';
+import webpush from 'web-push';
+import { createApp, fileStore, pgStore, pushTarget, pushOptions, fromEnv } from '../server.js';
 
 const pglite = () => { const db = new PGlite(); let q = Promise.resolve(); return pgStore(async () => { let release; const prev = q; q = new Promise(r => release = r); await prev; return { query: (s, p) => db.query(s, p), release }; }); };
 const password = () => 'pw-' + Math.random().toString(36).slice(2);
@@ -70,7 +73,7 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
 
 test('the pages and the opening are served with their types', async t => {
   const { base } = await start(t, { store: fileStore(null) });
-  for (const [path, type] of [['/', 'text/html'], ['/theme.js', 'text/javascript'], ['/brand.js', 'text/javascript'], ['/intro.js', 'text/javascript'], ['/scene.js', 'text/javascript'], ['/icon-192.png', 'image/png'], ['/manifest.webmanifest', 'application/manifest+json']]) {
+  for (const [path, type] of [['/', 'text/html'], ['/theme.js', 'text/javascript'], ['/brand.js', 'text/javascript'], ['/intro.js', 'text/javascript'], ['/scene.js', 'text/javascript'], ['/icon-192.png', 'image/png'], ['/badge.png', 'image/png'], ['/manifest.webmanifest', 'application/manifest+json']]) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
     assert.ok(r.headers.get('content-type').startsWith(type), path);
@@ -166,6 +169,70 @@ test('timetable reminders are pushed to the phone, and dead phones are forgotten
   await rpc(ta.cookie, 'setPrefs', { notify: false });
   now += 7 * 864e5;
   assert.equal((await post('tick', { key: 'bridge-key' })).body.sent, 0);
+});
+
+test('the clock sleeps until the next reminder, and an edit that needs it sooner wakes it', async t => {
+  const bridge = fakeBridge(), MIN = 60_000;
+  let now = Date.UTC(2026, 11, 31, 6, 0); // Thursday 8:00 in Cairo
+  const { post, rpc } = await start(t, { store: fileStore(null), bridge, push: () => async () => {}, now: () => now });
+  const tick = async () => (await post('tick', { key: 'bridge-key' })).body.next, at = (h, m) => Date.UTC(2026, 11, 31, h - 2, m);
+  const ta = await post('signup', { role: 'ta', name: 'Ahmed', email: 'ta@eru.test', password: password() });
+  await post('push-key', {}, ta.cookie);
+  await post('push', { sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/phone', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } } }, ta.cookie);
+  assert.equal(await tick(), at(9, 0)); // nothing planned: once an hour
+  await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p4', kind: 'office' }); // 12:30, the hourly visit is soon enough
+  assert.equal(bridge.calls.length, 0);
+  await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p1', kind: 'office' }); // 9:00
+  assert.deepEqual(bridge.calls, [{ action: 'wake', at: at(8, 50) }]);
+  await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p1', kind: 'quality' });
+  assert.equal(bridge.calls.length, 1); // already coming in time
+  now = at(8, 53);
+  assert.equal(await tick(), at(9, 53)); // rung, and the next one is hours away
+  now = at(12, 0);
+  assert.equal(await tick(), at(12, 20));
+  // A sheet that could not be written is tried again in ten minutes, not at once and not in an hour.
+  bridge.broken = true; now = at(15, 0);
+  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
+  await rpc(ta.cookie, 'addStudents', { course, text: '900001 Mariam' });
+  assert.equal(await tick(), now + 10 * MIN);
+});
+
+test('a phone can be tried: only your own, not without end, and urgently', async t => {
+  const sent = [];
+  let gone = false;
+  const push = () => async (sub, payload, ttl) => { if (gone) throw Object.assign(new Error('gone'), { statusCode: 410 }); sent.push([sub.endpoint, JSON.parse(payload).title, ttl]); };
+  const { post } = await start(t, { store: fileStore(null), push, testWait: 0 });
+  const sub = name => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } });
+  const people = [];
+  for (const [i, name] of ['mine', 'theirs'].entries()) {
+    const who = await post('signup', { role: 'student', name: 'S', studentId: '90000' + i, email: name + '@eru.test', password: password(), lang: 'en' });
+    await post('push-key', {}, who.cookie);
+    await post('push', { sub: sub(name) }, who.cookie);
+    people.push(who.cookie);
+  }
+  assert.equal((await post('push-test', { endpoint: sub('mine').endpoint })).status, 401);
+  assert.equal((await post('push-test', { endpoint: sub('theirs').endpoint }, people[0])).body.error, 'push_failed');
+  assert.equal((await post('push-test', { endpoint: sub('mine').endpoint }, people[0])).status, 200);
+  assert.deepEqual(sent, [[sub('mine').endpoint, 'Notifications work on this phone', 60]]);
+  for (let i = 0; i < 9; i++) await post('push-test', { endpoint: sub('mine').endpoint }, people[0]);
+  assert.equal((await post('push-test', { endpoint: sub('mine').endpoint }, people[0])).status, 429);
+  gone = true;
+  assert.equal((await post('push-test', { endpoint: sub('theirs').endpoint }, people[1])).status, 502);
+  assert.equal((await post('push-test', { endpoint: sub('theirs').endpoint }, people[1])).status, 400); // a phone that is gone is forgotten
+
+  // What really goes to the push service.
+  const phone = createECDH('prime256v1'); phone.generateKeys();
+  const request = webpush.generateRequestDetails({ endpoint: sub('mine').endpoint, keys: { p256dh: phone.getPublicKey('base64url'), auth: randomBytes(16).toString('base64url') } }, 'x', pushOptions(webpush.generateVAPIDKeys(), 'https://eru-campus.vercel.app', 900));
+  assert.equal(request.headers.Urgency, 'high');
+  assert.equal(request.headers.TTL, 900);
+});
+
+test('until the database is connected, the hosted site says it is being set up', async t => {
+  assert.equal(process.env.DATABASE_URL, undefined);
+  const server = createServer((await import('../api/index.js')).default);
+  await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => server.close());
+  const r = await fetch(`http://127.0.0.1:${server.address().port}/api?p=login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.deepEqual([r.status, await r.json()], [400, { error: 'setup' }]);
 });
 
 test('only the push services of browsers are accepted', () => {

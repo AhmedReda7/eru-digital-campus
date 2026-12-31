@@ -1,5 +1,6 @@
 // The real site: every call goes to the server.
 import { boot } from './app.js';
+import { onApple, installed } from './util.js';
 
 async function post(path, body = {}) {
   let r, data;
@@ -21,11 +22,18 @@ async function subscribe() {
   await post('push', { sub: sub.toJSON() });
 }
 const push = {
+  // Whether this phone may ring.
+  here: () => supported && Notification.permission === 'granted',
   async enable() {
     // An iPhone only offers notifications to a site added to the home screen.
-    if (!supported) fail(/iphone|ipad|ipod/i.test(navigator.userAgent) ? 'push_install' : 'push_unsupported');
+    if (!supported) fail(!onApple() ? 'push_unsupported' : installed() ? 'push_update' : 'push_install');
     if (await Notification.requestPermission() !== 'granted') fail('push_denied');
     await subscribe().catch(() => fail('push_failed'));
+  },
+  // Rings this phone some seconds later. Locking the screen may cut the wait for an answer, which is not a failure.
+  async test() {
+    const endpoint = (await current())?.endpoint, began = Date.now();
+    await post('push-test', { endpoint }).catch(e => { if (e.code !== 'network' || Date.now() - began < 4000) throw e; });
   },
   async disable() { await (await current())?.unsubscribe(); },
   async refresh() { if (supported && Notification.permission === 'granted') await subscribe(); },

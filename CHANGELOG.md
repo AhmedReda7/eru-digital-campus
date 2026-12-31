@@ -1,5 +1,13 @@
 # سجل التغييرات
 
+## 1.8.0 — Notifications that reach a locked phone
+- Notifications are sent as urgent, so a locked phone rings at once. A reminder waits 15 minutes for a phone that is off or has no internet, and a join request waits a day. Android's status bar shows a proper mark instead of a white square, and a reminder that replaces yesterday's rings again.
+- "Try a notification" on the account page sends a real one to this phone after about ten seconds, enough to lock the screen.
+- The bell and the switch show whether this phone rings, not only whether the account asked for it.
+- On an iPhone the bell opens the four steps for adding the site to the home screen.
+- The Google clock lets the site's database sleep until the next reminder is due (one visit an hour otherwise), so the free database hours last the month. An edit that needs a reminder sooner wakes it. The script in google/bridge.gs changed: if an older copy is deployed, deploy a new version.
+- The hosted functions run in Frankfurt, beside the database. Until the database is connected the site says it is still being set up.
+
 ## 1.7.0 — The opening follows the person
 - Creating an account asks for one of three faces (👨 🧕 👩), and the account page changes it. A signed-in person sees themself in the opening; the other figure is one of three at random. A visitor the device does not know still gets both at random.
 - The opening plays on arrival, and again after signing in or changing the face.

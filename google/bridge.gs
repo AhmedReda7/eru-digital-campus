@@ -19,12 +19,20 @@ function setup() {
   Logger.log('SHEETS_KEY = ' + key);
 }
 
-/** Every five minutes: lets the site send the reminders that are due. */
+/**
+ * Every five minutes: lets the site send the reminders that are due. The site answers with the time it is needed next,
+ * and is left asleep until then, so that its free database hours last the month.
+ */
 function tick() {
-  UrlFetchApp.fetch(SITE_URL + '/api/tick', {
+  const props = PropertiesService.getScriptProperties();
+  if (Date.now() < Number(props.getProperty('WAKE'))) return;
+  const answer = UrlFetchApp.fetch(SITE_URL + '/api/tick', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    payload: JSON.stringify({ key: PropertiesService.getScriptProperties().getProperty('KEY') })
+    payload: JSON.stringify({ key: props.getProperty('KEY') })
   });
+  let next = 0; // no clear answer: ask again in five minutes
+  try { next = Number(JSON.parse(answer.getContentText()).next) || 0; } catch (e) {}
+  props.setProperty('WAKE', String(next));
 }
 
 function doPost(e) {
@@ -35,6 +43,7 @@ function doPost(e) {
     if (!key || req.key !== key) throw new Error('key');
     if (req.action === 'sync') out = sync(req);
     else if (req.action === 'mail') { MailApp.sendEmail(req.to, req.subject, req.text, { name: 'Egyptian Russian University' }); out = { ok: true }; }
+    else if (req.action === 'wake') { PropertiesService.getScriptProperties().setProperty('WAKE', String(Number(req.at) || 0)); out = { ok: true }; }
     else throw new Error('action');
   } catch (err) {
     out = { error: String(err.message || err) };

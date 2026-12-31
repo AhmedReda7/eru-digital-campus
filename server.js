@@ -5,14 +5,14 @@ import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webpush from 'web-push';
-import { run, isAction, emptyState, signUp, cleanEmail, digits, sheetData, dueReminders, AppError } from './public/core.js';
-import { translate, reminder, joinNote } from './public/i18n.js';
+import { run, isAction, emptyState, signUp, cleanEmail, digits, sheetData, dueReminders, nextReminder, AppError } from './public/core.js';
+import { translate, reminder, joinNote, testNote } from './public/i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 export const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'" };
-const LOCK = 15 * 60_000, SESSION = 14 * 864e5;
+const MINUTE = 60_000, LOCK = 15 * MINUTE, SESSION = 14 * 864e5;
 const digest = v => createHash('sha256').update(v).digest('hex');
 const scrypt = (pw, salt = randomBytes(16).toString('hex')) => ({ salt, hash: scryptSync(pw, salt, 32).toString('hex') });
 const checks = (pw, p) => !!p && timingSafeEqual(Buffer.from(scrypt(pw, p.salt).hash, 'hex'), Buffer.from(p.hash, 'hex'));
@@ -67,7 +67,10 @@ export function googleBridge(url, key, send = fetch) {
     return data;
   } };
 }
-const sendPush = (vapid, site) => (sub, payload) => webpush.sendNotification(sub, payload, { vapidDetails: { subject: site, publicKey: vapid.publicKey, privateKey: vapid.privateKey }, TTL: 900, timeout: 8000 });
+// High urgency rings a locked phone at once. For a phone that is off or has no internet, the message waits `ttl` seconds and is then dropped.
+export const pushOptions = (vapid, site, ttl) => ({ vapidDetails: { subject: site, publicKey: vapid.publicKey, privateKey: vapid.privateKey }, TTL: ttl, urgency: 'high', timeout: 8000 });
+const sendPush = (vapid, site) => (sub, payload, ttl) => webpush.sendNotification(sub, payload, pushOptions(vapid, site, ttl));
+const TTL = { reminder: 900, request: 86_400, test: 60 };
 // The server posts to whatever address a subscription names, so only the browsers' own push services are accepted.
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/];
 export function pushTarget(sub) {
@@ -81,7 +84,7 @@ export function pushTarget(sub) {
 
 /* ---------- API ---------- */
 // openTa: whether assistant accounts may be created when no TA_CODE is set. Only for a machine you run yourself.
-export function createHandler({ store, bridge = null, taCode = '', openTa = true, now = () => Date.now(), push = sendPush, site = 'https://eru-campus.vercel.app' }) {
+export function createHandler({ store, bridge = null, taCode = '', openTa = true, now = () => Date.now(), push = sendPush, testWait = 8000, site = 'https://eru-campus.vercel.app' }) {
   const reply = (status, body, extra = {}) => ({ status, body, ...extra });
   // Attempts counted over 15 minutes.
   const hits = (s, key) => { const f = s.failures[key]; return f && now() - f.at < LOCK ? f.n : 0; };
@@ -113,7 +116,7 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
   async function ring(vapid, jobs) {
     if (!vapid || !jobs.length) return 0;
     const send = push(vapid, site);
-    const results = await Promise.allSettled(jobs.map(j => send(j.sub, j.note)));
+    const results = await Promise.allSettled(jobs.map(j => send(j.sub, j.note, j.ttl)));
     const gone = new Set(jobs.filter((j, i) => [404, 410].includes(results[i].reason?.statusCode)).map(j => j.sub.endpoint));
     if (gone.size) await store.tx(st => { for (const u of st.users) u.push = (u.push || []).filter(x => !gone.has(x.endpoint)); return { dirty: true }; });
     return results.filter(r => r.status === 'fulfilled').length;
@@ -123,7 +126,7 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
     const c = s.courses.find(x => x.id === courseId);
     return s.users.filter(u => c.tas.includes(u.id) && u.notify).flatMap(u => {
       const note = JSON.stringify(joinNote(u.lang, { name: student.name, id: student.studentId, course: c.name }));
-      return (u.push || []).map(sub => ({ sub, note }));
+      return (u.push || []).map(sub => ({ sub, note, ttl: TTL.request }));
     });
   }
 
@@ -132,15 +135,28 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
     const vapid = s.vapid, jobs = [];
     for (const r of vapid ? dueReminders(s, now()) : []) {
       const u = s.users.find(x => x.id === r.user), note = JSON.stringify(reminder(u.lang, r));
-      for (const sub of u.push) jobs.push({ sub, note });
+      for (const sub of u.push) jobs.push({ sub, note, ttl: TTL.reminder });
     }
     const behind = bridge ? s.courses.filter(c => c.rev !== c.syncedRev && c.students.length).slice(0, 5).map(c => sheetData(s, c)) : [];
+    // The clock stays away until the next reminder, or the hour is up, so the database can sleep. A sheet that fell behind is tried again sooner.
+    const next = s.wake = Math.min(now() + (behind.length ? 10 : 60) * MINUTE, nextReminder(s, now()) ?? Infinity);
     return reply(200, { ok: true }, { dirty: true, after: async () => {
       const sent = await ring(vapid, jobs);
       let synced = 0;
       for (const data of behind) try { await writeSheet(data); synced++; } catch (e) { console.error('sheet', e.message); }
-      return reply(200, { ok: true, sent, synced });
+      return reply(200, { ok: true, sent, synced, next });
     } });
+  }
+  // An edit that needs a reminder before the clock's next visit calls it sooner.
+  function wakeSooner(s, out) {
+    const next = bridge && s.wake ? nextReminder(s, now()) : null;
+    if (next === null || next >= s.wake) return out;
+    s.wake = next;
+    return { ...out, after: async () => {
+      const done = out.after ? await out.after() : {};
+      try { await bridge.call({ action: 'wake', at: next }); } catch (e) { console.error('wake', e.message); }
+      return done;
+    } };
   }
 
   function route(s, path, body, sid, ip, secure) {
@@ -235,6 +251,16 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
       me.notify = true;
       return reply(200, { ok: true }, { dirty: true });
     }
+    if (path === 'push-test') {
+      const key = `${me.id}|ring`, sub = me.push?.find(x => x.endpoint === body.endpoint), vapid = s.vapid;
+      if (!sub) return reply(400, { error: 'push_failed' });
+      if (hits(s, key) >= 10) return reply(429, { error: 'too_many' });
+      hit(s, key);
+      return reply(200, { ok: true }, { dirty: true, after: async () => {
+        await new Promise(done => setTimeout(done, testWait)); // time to lock the screen
+        return await ring(vapid, [{ sub, note: JSON.stringify(testNote(me.lang)), ttl: TTL.test }]) ? {} : reply(502, { error: 'push_failed' });
+      } });
+    }
     if (path === 'sync') {
       const c = s.courses.find(x => x.id === body.course);
       if (!c || me.role !== 'ta' || !c.tas.includes(me.id)) return reply(403, { error: 'forbidden' });
@@ -262,7 +288,7 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
       const sid = /(?:^|; )sid=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
       const hosted = !!process.env.VERCEL;
       const ip = hosted ? String(req.headers['x-forwarded-for']).split(',')[0] : req.socket.remoteAddress;
-      let out = await store.tx(s => route(s, path, body, sid, ip, hosted));
+      let out = await store.tx(s => { const done = route(s, path, body, sid, ip, hosted); return done.dirty ? wakeSooner(s, done) : done; });
       // Calls to outside services happen after the data is saved and unlocked.
       if (out.after) out = { ...out, ...await out.after() };
       send(out.status, out.body, out.cookie ? { 'set-cookie': out.cookie } : {});

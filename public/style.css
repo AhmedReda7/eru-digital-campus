@@ -423,6 +423,14 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .float { position: fixed; z-index: 50; font-weight: 700; font-size: 26px; pointer-events: none; transform: translate(-50%, -50%); animation: rise-away .8s var(--out) forwards; }
 .float.bonus { color: var(--blue); } .float.minus { color: var(--red); }
 
+/* ---------- numbered steps with a picture each ---------- */
+.steps { display: grid; gap: 6px; margin: 16px 0 20px; }
+.steps li { display: flex; align-items: center; gap: 14px; min-height: 66px; padding: 8px 12px; border-radius: 18px; background: var(--fill); }
+.steps i { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 13px; background: var(--bg); color: var(--blue); }
+.steps img { width: 44px; height: 44px; border-radius: 12px; }
+.steps strong, .steps small { display: block; }
+.steps small { color: var(--muted); font-size: 13.5px; }
+
 /* ---------- your figure in the opening ---------- */
 .faces-title { text-align: center; font-weight: 600; margin: 8px 0 12px; }
 .faces { display: flex; justify-content: center; gap: 18px; margin: 0 0 18px; }

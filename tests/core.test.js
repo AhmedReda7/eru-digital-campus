@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import * as core from '../public/core.js';
 import { STRINGS, LANGS, knownLang, reminder } from '../public/i18n.js';
 
-const { run, emptyState, signUp, sha256, qrToken, joinCode, parseStudents, cleanWhatsapp, sheetData, dueReminders, wallClock } = core;
+const { run, emptyState, signUp, sha256, qrToken, joinCode, parseStudents, cleanWhatsapp, sheetData, dueReminders, nextReminder, wallClock } = core;
 const code = c => e => e.code === c;
 const T = Date.UTC(2026, 11, 31, 8, 20); // Thursday 10:20 in Cairo
 
@@ -267,9 +267,24 @@ test('reminders ring once before a filled period, in Cairo time, and never for e
   assert.equal(reminder('en', due[0]).title, 'Section DS in 10 minutes');
   assert.match(reminder('ar', due[0]).body, /10:30 ص · مبنى B · لاب 3/);
   assert.equal(reminder('en', { ...due[0], left: 0 }).title, 'Section DS now');
+  assert.deepEqual([1, 2, 7].map(left => reminder('ar', { ...due[0], left }).title), ['سكشن DS بعد دقيقة', 'سكشن DS بعد دقيقتين', 'سكشن DS بعد 7 دقايق']);
   // Russian is paused: an account that chose it reads as English.
   assert.equal(reminder('ru', { ...due[0], left: 0 }).title, 'Section DS now');
   assert.deepEqual(['ar', 'en', 'ru', 'xx', null].map(knownLang), ['ar', 'en', 'en', 'ar', 'ar']);
+});
+
+test('the clock is told when the next reminder of the day has to go out', () => {
+  const { s, at, ta, stu } = setup(), early = T - 60 * 60_000 + 31_000; // 9:20 and 31 seconds
+  at(ta, 'saveSlot', { day: 4, period: 'p2', kind: 'office' });    // 10:30
+  at(stu, 'saveSlot', { day: 4, period: 'p3', kind: 'lecture', course: 'AI' }); // 12:00
+  assert.equal(nextReminder(s, early), null); // no phone to ring
+  for (const id of [ta, stu]) Object.assign(s.users.find(u => u.id === id), { notify: true, push: [{ endpoint: 'x' }] });
+  assert.equal(nextReminder(s, early), T);    // 10:20, on the minute
+  assert.equal(nextReminder(s, T), T);        // due now
+  dueReminders(s, T);
+  assert.equal(nextReminder(s, T), T + 90 * 60_000); // 11:50
+  dueReminders(s, T + 90 * 60_000);
+  assert.equal(nextReminder(s, T + 91 * 60_000), null); // nothing left today
 });
 
 test('a day off or a research day shows nothing and never rings, and only an assistant sets one', () => {

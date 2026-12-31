@@ -1,7 +1,7 @@
 // The week's timetable: days as circles, periods as cards. This is the home screen.
 import { S, on, t, h, esc, icon, bdi, call, go, sheet, pickTime, celebrate, topbar, field, empty, avatar, dayName, toast, still, ENGLISH_INPUT } from '../ui.js';
 import { DAYS, DAY_TYPES, KINDS, CLASSES, minutesOf } from '../core.js';
-import { setNotify } from '../notify.js';
+import { setNotify, ringing } from '../notify.js';
 
 const ICONS = { section: 'board', lecture: 'cap', office: 'office', quality: 'shield' };
 // An assistant's day that holds nothing: its picture, its name on the choice, and its title.
@@ -38,7 +38,8 @@ function week(who, day, own) {
 
 // The greeting with the bell, and what both timetable screens answer to.
 function greeting(me) {
-  on.bell = async () => { if (await setNotify(!S.me.notify)) S.render(); };
+  const rings = ringing();
+  on.bell = async () => { if (await setNotify(!rings)) S.render(); };
   on.page = b => go(b.dataset.v);
   on.day = b => {
     const next = Number(b.dataset.d), forward = DAYS.indexOf(next) > DAYS.indexOf(S.day ?? today());
@@ -49,7 +50,7 @@ function greeting(me) {
       document.querySelector('.away-card')?.classList.add('pop-in');
     });
   };
-  const bell = `<button class="round ${me.notify ? 'lit' : ''}" data-do="bell" aria-pressed="${me.notify}" aria-label="${h('notifications')}">${icon(me.notify ? 'bell' : 'bell_off')}</button>`;
+  const bell = `<button class="round ${rings ? 'lit' : ''}" data-do="bell" aria-pressed="${rings}" aria-label="${h('notifications')}">${icon(rings ? 'bell' : 'bell_off')}</button>`;
   return topbar(h('hello', { name: me.name.trim().split(/\s+/)[0] }), { actions: bell });
 }
 
