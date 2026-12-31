@@ -11,10 +11,10 @@ export const SECRET = 'local-preview';
 
 export function seed(now = Date.now()) {
   const s = emptyState(SECRET);
-  const person = (role, name, email, password, studentId) => signUp(s, { role, name, email, studentId, lang: 'ar', pass: hashed(password) });
-  const ta = person('ta', 'Ahmed Hassan (trial)', TRIAL.ta.email, TRIAL.ta.pass);
-  const second = person('ta', 'Mona Adel (trial)', 'mona@demo.test', Math.random().toString(36));
-  const student = person('student', 'Mariam Adel (trial)', TRIAL.student.email, TRIAL.student.pass, '900002');
+  const person = (role, name, email, password, figure, studentId) => signUp(s, { role, name, email, studentId, figure, lang: 'ar', pass: hashed(password) });
+  const ta = person('ta', 'Ahmed Hassan (trial)', TRIAL.ta.email, TRIAL.ta.pass, 'man');
+  const second = person('ta', 'Mona Adel (trial)', 'mona@demo.test', Math.random().toString(36), 'scarf');
+  const student = person('student', 'Mariam Adel (trial)', TRIAL.student.email, TRIAL.student.pass, 'scarf', '900002');
   const at = (user, name, args) => run(s, user, name, args, now);
 
   const names = ['Ahmed Samy', 'Mariam Adel', 'Youssef Khaled', 'Sara Mahmoud', 'Omar Hassan', 'Nour Tarek', 'Karim Wael', 'Malak Ashraf', 'Ziad Hany', 'Farah Ehab'];
@@ -40,7 +40,7 @@ export function seed(now = Date.now()) {
   });
   at(ta, 'confirm', { course: courses[0], student: 'all' });
   // A student who joined late: their request waits for an assistant of the first course.
-  const late = person('student', 'Hana Ibrahim (trial)', 'hana@demo.test', Math.random().toString(36), '900004');
+  const late = person('student', 'Hana Ibrahim (trial)', 'hana@demo.test', Math.random().toString(36), 'hair', '900004');
   at(late, 'requestJoin', { code: at(ta, 'course', { course: courses[0] }).studentCode });
 
   const slot = (user, day, period, kind, course = '', building = '', lab = '') => at(user, 'saveSlot', { day, period, kind, course, building, lab });

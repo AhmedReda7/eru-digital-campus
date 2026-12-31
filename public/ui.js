@@ -2,6 +2,7 @@
 import { translate, knownLang } from './i18n.js';
 import { esc } from './util.js';
 import { icon } from './icons.js';
+import { FIGURES } from './core.js';
 export { esc, icon };
 
 export const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -16,6 +17,9 @@ export const h = (key, vars) => esc(t(key, vars));
 export const bdi = v => `<bdi>${esc(v)}</bdi>`;
 // For boxes that take a name: names are written in English, in either language of the screen.
 export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellcheck="false"';
+// Your figure in the opening: three faces, one picked. Native radios, so forms and screen readers know them.
+const FACES = { man: '👨', scarf: '🧕', hair: '👩' };
+export const figurePicker = (picked, attrs) => `<div class="faces" role="radiogroup" aria-label="${h('your_figure')}">${FIGURES.map(f => `<label><input type="radio" name="figure" value="${f}" aria-label="${h('figure_' + f)}" ${f === picked ? 'checked' : ''} ${attrs}><span aria-hidden="true">${FACES[f]}</span></label>`).join('')}</div>`;
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB' }[S.lang]);
 export const dayName = (d, style = 'long') => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2026, 7, 2 + d)); // 2 August 2026 is a Sunday
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

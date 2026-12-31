@@ -1,27 +1,50 @@
 // The opening: a student shows their code, the assistant scans it, and the code's own squares
 // fly off to write the university's name where the sign-in page keeps it.
-// The assistant and the student are each one of three. Once per visit; a tap skips it; not shown when the phone asks for less motion.
-import { STAGE, SCENE_END, FLOOR, CODE, STUDENTS, TUTORS, clamp, span, lerp, inOut, curve, drawScene, drawFloor, codeAt, card } from './scene.js';
-import { NAME } from './core.js';
+// The assistant and the student are each one of three. A signed-in person sees their own figure with the other at random.
+// Once per visit, and after signing in or picking a figure; a tap skips it; not shown when the phone asks for less motion.
+import { STAGE, SCENE_END, FLOOR, CODE, clamp, span, lerp, inOut, curve, drawScene, drawFloor, codeAt, card } from './scene.js';
+import { NAME, FIGURES } from './core.js';
 
 const FLIGHT = 1.3;          // seconds from the code breaking up to the name being solid
 const CODE_INK = [16, 19, 31];
 
-// One of the nine pairs at random, and never the same pair as the last one seen on this device.
-function pickCast() {
-  let last = '';
-  try { last = localStorage.getItem('eru-intro-who') || ''; } catch {}
-  const pairs = Object.keys(TUTORS).flatMap(tutor => Object.keys(STUDENTS).map(student => `${tutor}+${student}`)).filter(p => p !== last);
-  const pair = pairs[Math.random() * pairs.length | 0];
-  try { localStorage.setItem('eru-intro-who', pair); } catch {}
-  const [tutor, student] = pair.split('+');
-  return { tutor, student };
+const WHO = 'eru-who';           // on the device: the role and figure of whoever is signed in here
+const LAST = 'eru-intro-cast';  // on the device: the two of the last opening
+const SEEN = 'eru-intro-7';     // for this visit: the openings already played
+
+const read = (area, key, fallback) => { try { return JSON.parse(window[area].getItem(key)) ?? fallback; } catch { return fallback; } };
+const write = (area, key, value) => { try { window[area].setItem(key, JSON.stringify(value)); } catch {} };
+const seen = () => read('sessionStorage', SEEN, []);
+const tag = me => me?.figure ? `${me.role}:${me.figure}` : 'guest';
+
+export function remember(me) {
+  write('localStorage', WHO, me?.figure ? { role: me.role, figure: me.figure } : null);
 }
 
+// Your own figure stays; whoever the device does not know is picked at random, never the same two as last time.
+function casting(me) {
+  const tutors = me?.role === 'ta' ? [me.figure] : FIGURES, students = me?.role === 'student' ? [me.figure] : FIGURES;
+  const last = read('localStorage', LAST, {});
+  const pairs = tutors.flatMap(tutor => students.map(student => ({ tutor, student }))).filter(p => p.tutor !== last.tutor || p.student !== last.student);
+  const cast = pairs[Math.random() * pairs.length | 0];
+  write('localStorage', LAST, cast);
+  return cast;
+}
+
+// On opening the site: once per visit.
 export function intro() {
-  let seen = false;
-  try { seen = !!sessionStorage.getItem('eru-intro-6'); sessionStorage.setItem('eru-intro-6', '1'); } catch {}
-  if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!seen().length) play(read('localStorage', WHO, null));
+}
+
+// After signing in or picking a figure: the opening with it, unless this visit has already had that one.
+export function welcome(me, { again = false } = {}) {
+  remember(me);
+  if (me?.figure && (again || !seen().includes(tag(me)))) play(me);
+}
+
+function play(me) {
+  write('sessionStorage', SEEN, [...new Set([...seen(), tag(me)])]);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
   const root = document.documentElement;
   const el = document.createElement('div');
@@ -50,7 +73,7 @@ export function intro() {
   const screen = () => g.setTransform(ratio, 0, 0, ratio, 0, 0);
   fit();
   addEventListener('resize', fit);
-  const who = pickCast();
+  const who = casting(me);
 
   let frame = 0, safety = 0, start = 0, name = null, landed = false;
   const done = () => {

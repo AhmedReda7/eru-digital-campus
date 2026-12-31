@@ -156,7 +156,7 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
       if (body.role === 'ta' && !taCode && !openTa) return reply(400, { error: 'ta_closed' }, { dirty: true });
       if (body.role === 'ta' && taCode && !same(body.taCode, taCode)) return reply(400, { error: 'bad_ta_code' }, { dirty: true });
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
-      try { return signIn(s, signUp(s, { role: body.role, name: body.name, email: body.email, studentId: body.studentId, lang: body.lang, pass: scrypt(body.password) }), secure); }
+      try { return signIn(s, signUp(s, { role: body.role, name: body.name, email: body.email, studentId: body.studentId, lang: body.lang, figure: body.figure, pass: scrypt(body.password) }), secure); }
       catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
     }
     const email = String(body.email ?? '').trim().toLowerCase();

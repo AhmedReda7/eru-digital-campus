@@ -8,7 +8,7 @@ import { courses, course, students, items } from './views/courses.js';
 import { attend, grade } from './views/record.js';
 import { qr } from './views/student.js';
 import { account } from './views/account.js';
-import { intro } from './intro.js';
+import { intro, remember } from './intro.js';
 
 // depth decides which way a screen slides in.
 const PAGES = {
@@ -66,6 +66,7 @@ export async function boot(backend) {
   S.status = await backend.status().catch(() => ({}));
   try { S.me = await backend.call('me'); } catch { S.me = null; }
   if (S.me) {
+    remember(S.me);
     if (!store.get('lang')) S.lang = knownLang(S.me.lang);
     else if (S.me.lang !== S.lang) backend.call('setPrefs', { lang: S.lang }).catch(() => {});
   }

@@ -368,3 +368,15 @@ test('a late student asks with the course code, and an assistant of the course d
   at(ta, 'unlink', { course, student: '900005' }); // the removed account takes its request with it
   assert.deepEqual(view().requests.map(r => r.id), ['900004']);
 });
+
+test('a figure for the opening is kept only if known, and told only to its owner', () => {
+  const { s: state, at, ta, stu, course, view } = setup();
+  const sara = signUp(state, { role: 'student', name: 'Sara', email: 'sara@eru.test', studentId: '900002', figure: 'scarf', pass: {} });
+  assert.equal(at(sara, 'me').figure, 'scarf');
+  assert.equal(at(stu, 'me').figure, '');
+  at(stu, 'setPrefs', { figure: 'hair' });
+  at(stu, 'setPrefs', { figure: 'robot' });
+  assert.equal(at(stu, 'me').figure, 'hair');
+  assert.equal(JSON.stringify([view(), at(sara, 'courses'), at(sara, 'course', { course }), at(ta, 'courses')]).includes('figure'), false);
+});
+

@@ -35,7 +35,7 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   const ta = { role: 'ta', name: 'Ahmed', email: 'ta@eru.test', password: taPw };
   assert.equal((await post('signup', ta)).body.error, 'bad_ta_code');
   assert.equal((await post('signup', { ...ta, taCode: 'only-tas', password: 'short' })).body.error, 'weak');
-  const made = await post('signup', { ...ta, taCode: 'only-tas' });
+  const made = await post('signup', { ...ta, taCode: 'only-tas', figure: 'scarf' });
   assert.match(made.raw, /HttpOnly; SameSite=Strict/);
   assert.equal((await post('signup', { ...ta, taCode: 'only-tas', email: 'TA@eru.test' })).body.error, 'email_taken');
   const stu = await post('signup', { role: 'student', name: 'Mariam', studentId: '900001', email: 'm@eru.test', password: stPw });
@@ -48,6 +48,7 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   assert.equal((await rpc(stu.cookie, 'attend', { course, week: 1, student: '900001' })).status, 403);
   assert.equal((await rpc(stu.cookie, 'constructor')).status, 400);
   assert.equal((await rpc('', 'me')).status, 401);
+  assert.equal((await rpc(made.cookie, 'me')).body.result.figure, 'scarf');
   assert.equal((await post('rpc', { name: 'me' }, made.cookie, 'text/plain')).status, 405);
   assert.deepEqual((await post('sync', { course }, made.cookie)).body.result, { off: true });
   assert.equal((await post('sync', { course }, stu.cookie)).status, 403);

@@ -1,5 +1,10 @@
 # سجل التغييرات
 
+## 1.7.0 — The opening follows the person
+- Creating an account asks for one of three faces (👨 🧕 👩), and the account page changes it. A signed-in person sees themself in the opening; the other figure is one of three at random. A visitor the device does not know still gets both at random.
+- The opening plays on arrival, and again after signing in or changing the face.
+- The face is told only to its owner. It is in no sheet and no list.
+
 ## 1.6.2 — Three assistants too
 - The assistant who scans is one of three as well: a man, a woman with a black bob, or a woman in a headscarf. The two are picked together at random from the nine pairs, never the same pair as the last one seen on that device.
 

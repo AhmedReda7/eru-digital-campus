@@ -423,6 +423,15 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .float { position: fixed; z-index: 50; font-weight: 700; font-size: 26px; pointer-events: none; transform: translate(-50%, -50%); animation: rise-away .8s var(--out) forwards; }
 .float.bonus { color: var(--blue); } .float.minus { color: var(--red); }
 
+/* ---------- your figure in the opening ---------- */
+.faces-title { text-align: center; font-weight: 600; margin: 8px 0 12px; }
+.faces { display: flex; justify-content: center; gap: 18px; margin: 0 0 18px; }
+.faces label { position: relative; }
+.faces input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.faces span { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; background: var(--fill); font: 40px/1 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; transition: transform .3s var(--spring), box-shadow .2s, background .2s; }
+.faces input:checked + span { background: var(--fill-2); box-shadow: 0 0 0 3px var(--blue); transform: scale(1.1); }
+.faces input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 6px; }
+
 /* ---------- opening ---------- */
 /* Soft light behind the two people: blue for the assistant, rose for the student, violet between them. --s is the stage's scale. */
 .intro { position: fixed; inset: 0; z-index: 90; cursor: pointer; transition: opacity .45s ease; background:

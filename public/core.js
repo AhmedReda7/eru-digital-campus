@@ -46,6 +46,8 @@ const MAX_STUDENTS = 600;
 const MAX_REQUESTS = 100; // join requests waiting in one course
 const LOG_LIMIT = 4000; // the newest lines of each history are kept
 export const FACULTY = 'Faculty of Artificial Intelligence';
+// How a person appears in the opening, picked as a face at sign-up. Only its owner is told.
+export const FIGURES = ['man', 'scarf', 'hair'];
 const DETAILS = ['courseCode', 'section', 'department', 'faculty', 'term']; // the course card of the sheet
 
 export const emptyState = secret => ({ v: 2, secret, seq: 0, users: [], courses: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
@@ -106,11 +108,11 @@ export function parseStudents(raw) {
 /* ---------- accounts ---------- */
 export const emailTaken = (s, email) => s.users.some(u => u.email === email);
 const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
-export function signUp(s, { role, name, email, studentId, pass, lang }) {
+export function signUp(s, { role, name, email, studentId, pass, lang, figure }) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
   email = cleanEmail(email);
   if (emailTaken(s, email)) fail('email_taken');
-  const u = { id: nid(s, 'u'), role, name: english(name, 80), email, pass, lang: knownLang(lang), notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
+  const u = { id: nid(s, 'u'), role, name: english(name, 80), email, pass, lang: knownLang(lang), figure: FIGURES.includes(figure) ? figure : '', notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   if (role === 'student') {
     u.studentId = cleanId(studentId);
     if (accountOf(s, u.studentId)) fail('id_taken');
@@ -166,7 +168,8 @@ function maxScore(v) {
 }
 
 const actions = {
-  setPrefs(s, u, { notify, lang }) {
+  setPrefs(s, u, { notify, lang, figure }) {
+    if (FIGURES.includes(figure)) u.figure = figure;
     if (typeof notify === 'boolean') u.notify = notify;
     if (LANGS.some(l => l[0] === lang)) u.lang = lang;
     return { ok: true };
@@ -367,7 +370,7 @@ const actions = {
 
 const queries = {
   me(s, u) {
-    return { id: u.id, role: u.role, name: u.name, email: u.email, studentId: u.studentId, notify: u.notify, lang: u.lang,
+    return { id: u.id, role: u.role, name: u.name, email: u.email, studentId: u.studentId, notify: u.notify, lang: u.lang, figure: u.figure || '',
       periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' ? qrToken(s, u.studentId) : undefined };
   },
   // The weeks of the assistants who teach a student, once an assistant of the course has confirmed the account.
