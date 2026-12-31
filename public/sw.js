@@ -1,5 +1,5 @@
 // Opened without internet, the site says so instead of the browser's own error page.
-const KEPT = 'offline-1';
+const KEPT = 'offline-2';
 self.addEventListener('install', event => event.waitUntil(caches.open(KEPT).then(c => c.add(new Request('offline.html', { cache: 'reload' }))).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(names => Promise.all(names.filter(n => n !== KEPT).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', event => {

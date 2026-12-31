@@ -57,8 +57,8 @@ const values = f => Object.fromEntries(['name', 'groupLink', 'whatsapp', 'course
 
 function addCourse() {
   const s = sheet(`<h2>${h('add_course')}</h2>
-    <button class="choice" data-do="fresh"><i>${icon('plus')}</i><span><strong>${h('new_course')}</strong></span></button>
-    <button class="choice alt" data-do="join"><i>${icon('people')}</i><span><strong>${h('join_course')}</strong><small>${h('join_course_hint')}</small></span></button>`, {
+    <button class="choice" data-do="fresh">${icon('plus')}<span><strong>${h('new_course')}</strong></span></button>
+    <button class="choice" data-do="join">${icon('people')}<span><strong>${h('join_course')}</strong><small>${h('join_course_hint')}</small></span></button>`, {
     fresh: () => s.set(`<h2>${h('new_course')}</h2><form data-do="create">${courseFields()}<button class="primary wide">${h('create')}</button></form>`),
     join: () => s.set(`<h2>${h('join_course')}</h2><p class="muted">${h('join_course_hint')}</p><form data-do="enter">${field('code', t('code'), 'required maxlength="7" dir="ltr" autocapitalize="characters" autocomplete="off" class="codebox"')}<button class="primary wide">${h('join')}</button></form>`),
     create: async f => { const r = await call('createCourse', values(f)); if (r) { s.close(); celebrate(); go(`#/course/${r.id}`); } },
@@ -88,40 +88,37 @@ export async function course(id) {
   const state = sheetState[id] || c.sheet || {};
   const link = state.url || c.sheet?.url;
   const failed = state.failed?.length ? `<p class="alert">${h('share_failed', { emails: state.failed.join(', ') })}</p>` : '';
-  const sheetCard = !c.students.length ? '' : S.api.preview
-    ? `<button class="sheet-card" data-do="sheet"><i>${icon('eye')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_preview')}</small></span>${icon('next')}</button>`
-    : S.status && !S.status.mail
-      ? `<button class="sheet-card off" data-do="sheet"><i>${icon('eye')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_off')}</small></span>${icon('next')}</button>`
-      : link
-        ? `<a class="sheet-card ready" href="${esc(link)}" target="_blank" rel="noopener"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_open')}</strong><small>${h(c.synced ? 'sheet_synced' : 'sheet_updating')}</small></span>${icon('link')}</a>${failed}`
-        : state.failedSync
-          ? `<button class="sheet-card off" data-do="retry"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_retry')}</small></span></button>`
-          : `<div class="sheet-card busy" data-tip="sheet_making"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_making')}</small></span><b class="spinner"></b></div>`;
+  const sheetCard = S.api.preview || (S.status && !S.status.mail)
+    ? `<button class="sheet-card" data-do="sheet">${icon('sheet')}<span class="grow"><strong>${h('sheet_title')}</strong><small>${h(S.api.preview ? 'sheet_preview' : 'sheet_off')}</small></span>${icon('next')}</button>`
+    : link
+      ? `<a class="sheet-card" href="${esc(link)}" target="_blank" rel="noopener">${icon('sheet')}<span class="grow"><strong>${h('sheet_open')}</strong><small>${h(c.synced ? 'sheet_synced' : 'sheet_updating')}</small></span>${icon('out')}</a>${failed}`
+      : state.failedSync
+        ? `<button class="sheet-card off" data-do="retry">${icon('sheet')}<span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_retry')}</small></span></button>`
+        : `<div class="sheet-card off" data-tip="sheet_making">${icon('sheet')}<span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_making')}</small></span><b class="spinner"></b></div>`;
 
-  const excelCard = !c.students.length ? '' : `<button class="sheet-card ready" data-do="excel"><i>${icon('download')}</i><span class="grow"><strong>${h('excel_title')}</strong><small>${h('excel_hint')}</small></span></button>`;
+  const excelCard = `<button class="sheet-card" data-do="excel">${icon('download')}<span class="grow"><strong>${h('excel_title')}</strong><small>${h('excel_hint')}</small></span></button>`;
 
-  const step = (n, iconName, title, href) => `<a class="step" href="${href}"><b>${n}</b><span class="grow"><strong>${h(title)}</strong></span>${icon(iconName)}</a>`;
-  const action = (href, iconName, label, cls) => `<a class="action ${cls}" href="${href}"><i>${icon(iconName)}</i><span>${h(label)}</span></a>`;
+  const step = (n, title, href) => `<a class="step" href="${href}"><b>${n}</b><strong class="grow">${h(title)}</strong>${icon('next')}</a>`;
+  const action = (href, iconName, label) => `<a class="action" href="${href}">${icon(iconName, true)}<span>${h(label)}</span></a>`;
   return `${topbar(bdi(c.name), { back: '#/courses' })}
     <section class="hero">${avatar(c.name, 'xl')}<p>${[h('n_students', { n: c.students.length }), h('n_tas', { n: c.tas.length })].join(' · ')}</p></section>
-    ${!c.students.length ? step(1, 'people', 'step_students', `#/students/${id}`) : ''}
-    ${!c.items.length ? step(c.students.length ? 1 : 2, 'chart', 'step_items', `#/items/${id}`) : ''}
-    <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance', 'g1')}${action(`#/grade/${id}`, 'edit', 'grades', 'g2')}</div>
-    ${sheetCard}
-    ${excelCard}
+    ${!c.students.length ? step(1, 'step_students', `#/students/${id}`) : ''}
+    ${!c.items.length ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
+    <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance')}${action(`#/grade/${id}`, 'mark', 'grades')}</div>
+    ${c.students.length ? `<div class="group">${sheetCard}${excelCard}</div>` : ''}
     ${waiting ? `<a class="notice" href="#/students/${id}"><b class="badge">${waiting}</b><span class="grow">${h('accounts_waiting')}</span>${icon('next')}</a>` : ''}
     <div class="list">
-      ${row({ lead: `<i class="bubble b1">${icon('people')}</i>`, title: h('students'), end: `<em>${c.students.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/students/${id}"`, i: 0 })}
-      ${row({ lead: `<i class="bubble b2">${icon('chart')}</i>`, title: h('items'), end: `<em>${c.items.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/items/${id}"`, i: 1 })}
-      ${row({ lead: `<i class="bubble b3">${icon('user')}</i>`, title: h('course_tas'), end: `<em>${c.tas.length}</em>${icon('next')}`, attrs: 'data-do="team"', i: 2 })}
-      ${row({ lead: `<i class="bubble b4">${icon('send')}</i>`, title: h('course_info'), end: icon('next'), attrs: 'data-do="info"', i: 3 })}
+      ${row({ ic: 'people', title: h('students'), end: `<em>${c.students.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/students/${id}"`, i: 0 })}
+      ${row({ ic: 'chart', title: h('items'), end: `<em>${c.items.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/items/${id}"`, i: 1 })}
+      ${row({ ic: 'user', title: h('course_tas'), end: `<em>${c.tas.length}</em>${icon('next')}`, attrs: 'data-do="team"', i: 2 })}
+      ${row({ ic: 'tune', title: h('course_info'), end: icon('next'), attrs: 'data-do="info"', i: 3 })}
     </div>`;
 }
 
 export async function students(id) {
   const c = await call('course', { course: id }); if (!c) return '';
   const waiting = c.students.filter(p => p.status === 'waiting');
-  const chip = p => p.status === 'ok' ? `<span class="chip green">${icon('check')}</span>` : p.status === 'waiting' ? `<span class="chip amber">${h('waiting_chip')}</span>` : '';
+  const chip = p => p.status === 'ok' ? `<span class="is-in">${icon('check', true)}</span>` : p.status === 'waiting' ? `<span class="chip amber">${h('waiting_chip')}</span>` : '';
   const changed = async () => { queueSync(id); await S.render(); };
   const answer = async (student, accept) => {
     const asked = c.requests.find(x => x.id === student);
@@ -186,7 +183,7 @@ export async function students(id) {
     ${asks ? `<h2 class="section">${h('requests')}</h2>${asks}` : ''}
     <form data-do="add" data-tip="add_students" class="composer"><textarea name="list" dir="ltr" spellcheck="false" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('step_students')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
-    ${row({ lead: `<i class="bubble b2">${icon('send')}</i>`, title: `<bdi class="course-code" dir="ltr">${esc(c.studentCode)}</bdi>`, sub: h('request_code'), end: icon('copy'), attrs: 'data-do="code"' })}
+    ${row({ ic: 'send', title: `<bdi class="course-code" dir="ltr">${esc(c.studentCode)}</bdi>`, sub: h('request_code'), end: icon('copy'), attrs: 'data-do="code"' })}
     ${waiting.length ? `<div class="notice"><b class="badge">${waiting.length}</b><span class="grow">${h('accounts_waiting')}</span><button class="pill solid" data-do="all">${h('confirm_all')}</button></div>` : ''}
     ${c.students.length > 8 ? `<label class="search">${icon('search')}<input type="search" data-on="find" placeholder="${esc(t('search'))}" aria-label="${h('search')}"></label>` : ''}
     <div class="list">${c.students.map((p, i) => row({ lead: avatar(p.name), title: bdi(p.name), sub: bdi(p.id), end: chip(p), attrs: `data-do="student" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"`, i: Math.min(i, 12) })).join('')}</div>`;
@@ -215,7 +212,7 @@ export async function items(id) {
   on.item = b => edit(c.items.find(x => x.id === b.dataset.id));
   const unused = PRESETS.map(k => t(k)).filter(name => !c.items.some(i => i.name === name));
   return `${topbar(h('items'), { back: `#/course/${id}` })}
-    <div class="list">${c.items.map((x, i) => row({ lead: `<i class="bubble b${(i % 4) + 1}">${icon('chart')}</i>`, title: bdi(x.name), sub: x.max ? h('out_of', { n: x.max }) : '', end: icon('edit'), attrs: `data-do="item" data-id="${x.id}"`, i })).join('')}</div>
+    <div class="list">${c.items.map((x, i) => row({ title: bdi(x.name), end: `${x.max ? `<em>${h('out_of', { n: x.max })}</em>` : ''}${icon('edit')}`, attrs: `data-do="item" data-id="${x.id}"`, i })).join('')}</div>
     <h2 class="section">${h('quick_add')}</h2>
-    <div class="chips big">${unused.map((name, i) => `<button class="chip-btn" style="--i:${i}" data-do="preset" data-v="${esc(name)}">${icon('plus')}${bdi(name)}</button>`).join('')}<button class="chip-btn dashed" data-do="custom">${icon('edit')}${h('other_item')}</button></div>`;
+    <div class="chips big">${unused.map((name, i) => `<button class="chip-btn" style="--i:${i}" data-do="preset" data-v="${esc(name)}">${icon('plus')}${bdi(name)}</button>`).join('')}<button class="chip-btn line" data-do="custom">${icon('edit')}${h('other_item')}</button></div>`;
 }

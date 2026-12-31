@@ -49,7 +49,7 @@ export async function downloadExcel(id) {
 export async function showTables(id) {
   const book = await workbook(id); if (!book) return;
   const tables = book.tabs.map(tab => ({ name: tab.name, header: tab.titles, rows: tab.rows.slice(tab.head).map(row => tab.titles.map((_, i) => String(row[i + tab.skip]?.t ?? row[i + tab.skip]?.v ?? ''))) }));
-  const html = n => `<div class="segmented" dir="ltr">${tables.map((tab, i) => `<button data-do="tab" data-n="${i}" class="${i === n ? 'on' : ''}">${esc(tab.name)}</button>`).join('')}</div>
+  const html = n => `<div class="tabline" dir="ltr">${tables.map((tab, i) => `<button data-do="tab" data-n="${i}" class="${i === n ? 'on' : ''}">${esc(tab.name)}</button>`).join('')}</div>
     <div class="table-scroll" tabindex="0" dir="ltr"><table><thead><tr>${tables[n].header.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${tables[n].rows.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <button class="wide primary" data-do="excel">${icon('download')}${h('download_excel')}</button>
     <button class="wide soft" data-do="copy" data-n="${n}">${icon('copy')}${h('copy_table')}</button>`;

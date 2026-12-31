@@ -112,8 +112,8 @@ function close() {
   before?.focus?.({ preventScroll: true }); before = null;
 }
 
-// Squares of a code: they gather around the finger, and fly off when the bubble opens.
-const DUST = Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg;--i:${i};--c:${i % 3}"></i>`).join('');
+// A ring that closes around the finger until the press counts, and widens away when the bubble opens.
+const CIRCLE = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/></svg>';
 // Names in English and words in Arabic stand side by side here, so every part keeps its own direction.
 const parts = value => [value].flat().filter(x => x || x === 0).map(bdi).join(' · ');
 const inside = ({ title, text, note, list, line, copy = [], acts = [] }) => `${line ? `<div class="hold-line" style="--size:${lineSize(line)}px">${lineHtml(line)}</div>` : ''}
@@ -126,7 +126,7 @@ function show(found, x, y, byKeyboard) {
   close();
   const el = document.createElement('div');
   el.className = `hold ${found.typed ? 'aside' : ''}`;   // a box to type in stays in the reader's hands
-  el.innerHTML = `<button class="hold-veil" tabindex="-1" aria-label="${h('close')}"></button><i class="hold-spot"></i><div class="hold-dust" style="left:${x}px;top:${y}px" aria-hidden="true">${DUST}</div><div class="hold-card" role="dialog" tabindex="-1" aria-label="${esc(found.title || t('quote'))}"></div>`;
+  el.innerHTML = `<button class="hold-veil" tabindex="-1" aria-label="${h('close')}"></button><i class="hold-spot"></i><div class="hold-ring gone" style="left:${x}px;top:${y}px" aria-hidden="true">${CIRCLE}</div><div class="hold-card" role="dialog" tabindex="-1" aria-label="${esc(found.title || t('quote'))}"></div>`;
   document.body.append(el);
   bubble = el; lit = found.el;
   el.querySelector('.hold-veil').onclick = close;
@@ -181,7 +181,7 @@ addEventListener('pointerdown', e => {
   const { clientX: x, clientY: y, target } = e, now = { x, y, touch: e.pointerType !== 'mouse' };
   now.soon = setTimeout(() => {
     if (still()) return;
-    now.ring = Object.assign(document.createElement('div'), { className: 'hold-ring', innerHTML: DUST });
+    now.ring = Object.assign(document.createElement('div'), { className: 'hold-ring', innerHTML: CIRCLE });
     now.ring.style.cssText = `left:${x}px;top:${y}px`;
     document.body.append(now.ring);
   }, RING);

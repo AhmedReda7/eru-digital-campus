@@ -4,6 +4,7 @@ import { esc } from './util.js';
 import { icon } from './icons.js';
 import { FIGURES } from './core.js';
 import { TIPS } from './tips.js';
+import { portrait } from './scene.js';
 export { esc, icon };
 
 export const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -22,10 +23,10 @@ export const bdi = v => `<bdi>${esc(v)}</bdi>`;
 export const listed = parts => parts.join(S.lang === 'ar' ? '، ' : ', ');
 // For boxes that take a name: names are written in English, in either language of the screen.
 export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellcheck="false"';
-// Your figure in the opening: three faces, one picked. Native radios, so forms and screen readers know them.
-const FACES = { man: '👨', scarf: '🧕', hair: '👩' };
-export const face = figure => FACES[figure] || '🙂';
-export const figurePicker = (picked, attrs) => `<div class="faces" role="radiogroup" aria-label="${h('your_figure')}">${FIGURES.map(f => `<label><input type="radio" name="figure" value="${f}" aria-label="${h('figure_' + f)}" ${f === picked ? 'checked' : ''} ${attrs}><span aria-hidden="true">${FACES[f]}</span></label>`).join('')}</div>`;
+// Your figure in the opening, as a round picture. Whoever has none yet gets their letters.
+export const face = (me, cls = '') => { const src = portrait(me.role, me.figure); return src ? `<span class="avatar ${cls}"><img src="${src}" alt=""></span>` : avatar(me.name, cls); };
+// Three figures, one picked. Native radios, so forms and screen readers know them.
+export const figurePicker = (role, picked, attrs) => `<div class="faces" role="radiogroup" aria-label="${h('your_figure')}">${FIGURES.map(f => `<label><input type="radio" name="figure" value="${f}" aria-label="${h('figure_' + f)}" ${f === picked ? 'checked' : ''} ${attrs}><img src="${portrait(role, f)}" alt=""></label>`).join('')}</div>`;
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB' }[S.lang]);
 export const dayName = (d, style = 'long') => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2026, 7, 2 + d)); // 2 August 2026 is a Sunday
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -94,7 +95,7 @@ export function slideAway(el, gone, { hold = () => {}, rest = () => {} } = {}) {
 export function banner(title, body, note = '') {
   const el = document.createElement('button');
   el.className = 'push-banner';
-  el.innerHTML = `<b>${icon('cap')}</b><span><strong>${esc(title)}</strong><small>${esc(body)}</small>${note ? `<small class="why">${esc(note)}</small>` : ''}</span>`;
+  el.innerHTML = `<b dir="ltr">ERU</b><span><strong>${esc(title)}</strong><small>${esc(body)}</small>${note ? `<small class="why">${esc(note)}</small>` : ''}</span>`;
   document.body.append(el);
   let timer = setTimeout(() => el.remove(), 5500);
   slideAway(el, () => el.remove(), { hold: () => clearTimeout(timer), rest: () => { timer = setTimeout(() => el.remove(), 4000); } });
@@ -102,21 +103,32 @@ export function banner(title, body, note = '') {
 }
 
 /* ---------- pieces ---------- */
+// Everyone and every course keeps one of eight flat colours, here and wherever else it stands.
+export const colorOf = name => `c${[...String(name || '?').trim()].reduce((a, c) => a + c.codePointAt(0), 0) % 8}`;
 export const avatar = (name, cls = '') => {
-  const text = String(name || '?').trim(), n = [...text].reduce((a, c) => a + c.codePointAt(0), 0) % 6;
+  const text = String(name || '?').trim();
   const words = text.split(/\s+/).filter(w => /^[\p{L}\p{N}]/u.test(w)), letters = /^[A-Za-zА-Яа-я]/.test(text) && words[1] ? words[0][0] + words[1][0] : [...text][0];   // "(trial)" is not a name
-  return `<span class="avatar g${n} ${cls}" aria-hidden="true">${esc(letters.toUpperCase())}</span>`;
+  return `<span class="avatar ${colorOf(name)} ${cls}" aria-hidden="true">${esc(letters.toUpperCase())}</span>`;
 };
 export const topbar = (title, { back, actions = '' } = {}) => `<header class="top">${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : ''}<h1>${title}</h1><div class="actions">${actions}</div></header>`;
 export const field = (name, label, attrs = '') => `<label class="field"><input name="${name}" placeholder=" " ${attrs}><span>${esc(label)}</span></label>`;
-// The foot of every page: a line that tells of press and hold, beside the squares that gather around a finger, and who made the site.
-// The ring starts where it would be by now, so drawing the page again does not make it jump.
-const ring = Array.from({ length: 8 }, (_, i) => `<b style="--i:${i}"></b>`).join('');
-const holdHint = () => `<p class="hold-hint" data-tip="hint_self"><i aria-hidden="true" style="--from:-${Math.round(performance.now() % 4000)}ms">${ring}</i><span>${h('hold_hint')}</span></p>`;
-const credit = () => `<p class="credit"><span>${h('credit')}</span><a href="https://wa.me/7med_reda" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('courses')}@7med_reda</a></p>`;
+// The foot of every page: a line that tells of press and hold, and who made the site.
+const holdHint = () => `<p class="hold-hint" data-tip="hint_self">${icon('press')}<span>${h('hold_hint')}</span></p>`;
+const credit = () => `<p class="credit"><span>${h('credit')}</span><a href="https://wa.me/7med_reda" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('chat')}@7med_reda</a></p>`;
 export const foot = () => `<div class="foot">${holdHint()}${credit()}</div>`;
-export const empty = (iconName, text, extra = '') => `<div class="empty"><i>${icon(iconName)}</i><p>${esc(text)}</p>${extra}</div>`;
-export const row = ({ lead, title, sub = '', end = '', tag = 'button', attrs = '', i = 0 }) => `<${tag} class="row-item" style="--i:${i}" ${attrs}>${lead}<span class="grow"><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span>${end}</${tag}>`;
+// A picture in a thin ring, for a page with nothing in it.
+export const ring = name => `<i class="ring">${icon(name)}</i>`;
+export const empty = (iconName, text, extra = '') => `<div class="empty">${ring(iconName)}<p>${esc(text)}</p>${extra}</div>`;
+// A row starts with a picture (`lead`) or with an icon by its name (`ic`).
+export const row = ({ lead = '', ic, title, sub = '', end = '', tag = 'button', attrs = '', i = 0 }) => `<${tag} class="row-item" style="--i:${i}" ${attrs}>${ic ? `<i class="glyph">${icon(ic)}</i>` : lead}<span class="grow"><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span>${end}</${tag}>`;
+
+// Draws the page again, and the line under the chosen tab slides over from where it was.
+export async function renderTab(tabs) {
+  const was = $(`${tabs} .on`)?.getBoundingClientRect();
+  await S.render();
+  const tab = $(`${tabs} .on`), at = tab?.getBoundingClientRect();
+  if (was && at && was.left !== at.left && !still()) tab.animate([{ transform: `translateX(${was.left - at.left}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)', pseudoElement: '::after' });
+}
 
 /* ---------- bottom sheets ---------- */
 const open = [];
@@ -169,7 +181,7 @@ export function pick(title, options, current, { grid = false, note = '' } = {}) 
 export function confirmSheet(question, yes, danger) {
   return new Promise(done => {
     let answer = false;
-    const s = sheet(`<p class="question">${esc(question)}</p><button class="wide ${danger ? 'red' : 'primary'}" data-do="yes">${esc(yes)}</button><button class="wide soft" data-close>${h('cancel')}</button>`,
+    const s = sheet(`<p class="question">${esc(question)}</p><button class="wide ${danger ? 'soft red' : 'primary'}" data-do="yes">${esc(yes)}</button><button class="wide soft" data-close>${h('cancel')}</button>`,
       { yes: () => { answer = true; s.close(); } }, { onClose: () => done(answer) });
   });
 }
@@ -201,7 +213,7 @@ export function celebrate(text) {
   document.getElementById('toast').className = ''; // an old message must not sit over the tick
   const el = document.createElement('div');
   el.className = 'burst'; el.setAttribute('role', 'status');
-  el.innerHTML = `<div class="burst-mark">${Array.from({ length: 14 }, (_, i) => `<i style="--a:${i * 360 / 14}deg;--c:${i % 3}"></i>`).join('')}<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-17"/></svg></div>${text ? `<p>${esc(text)}</p>` : ''}`;
+  el.innerHTML = `<div class="burst-mark">${Array.from({ length: 14 }, (_, i) => `<i class="b${i % 3}" style="--a:${i * 360 / 14}deg"></i>`).join('')}<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-17"/></svg></div>${text ? `<p>${esc(text)}</p>` : ''}`;
   document.body.append(el);
   setTimeout(() => el.remove(), 950);
 }

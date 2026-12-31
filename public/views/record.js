@@ -1,5 +1,5 @@
 // Recording: attendance (by ID or by scanning) and scores (by ID).
-import { S, on, tell, t, h, esc, icon, bdi, call, pick, confirmSheet, celebrate, toast, topbar, empty, avatar, scanner, stopCamera, still, $ } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, call, pick, confirmSheet, celebrate, toast, topbar, empty, avatar, renderTab, scanner, stopCamera, still, $ } from '../ui.js';
 import { WEEKS, MIDTERM, OPEN_WEEKS, digits, totals } from '../core.js';
 import { itemGroup, taken, less } from '../workbook.js';
 import { queueSync } from '../sheets.js';
@@ -43,7 +43,7 @@ export async function attend(id) {
   const placeName = from => ({ bonus: t('place_bonus'), attendance: t('place_attendance') })[from] || c.items.find(i => i.id === from)?.name || '';
   const card = () => {
     const w = current.weeks[week()] || blank;
-    const chips = [w.bonus ? `<button class="chip blue pop" data-do="undo" data-k="bonus" aria-label="${h('undo_bonus')}"><bdi dir="ltr">+${w.bonus}</bdi> ${h('bonus')}${icon('x')}</button>` : '',
+    const chips = [w.bonus ? `<button class="chip green pop" data-do="undo" data-k="bonus" aria-label="${h('undo_bonus')}"><bdi dir="ltr">+${w.bonus}</bdi> ${h('bonus')}${icon('x')}</button>` : '',
       ...placesOf(w).map(([from, n]) => `<button class="chip red pop" data-do="undo" data-k="minus" data-from="${from}" aria-label="${h('undo_minus')} ${h('taken_from', { name: placeName(from) })}"><bdi dir="ltr">−${n}</bdi> ${h('taken_from', { name: placeName(from) })}${icon('x')}</button>`)].join('');
     return `<div class="who-card">${head(current.name, current.id)}<div class="chips center">${chips}</div>
       <button class="wide submit ${w.present ? 'done' : ''}" data-do="present" data-tip="${w.present ? 'present_done' : 'present'}">${icon('check')}<span>${h(w.present ? 'submitted' : 'submit_attendance')} · ${h('week_n', { n: week() })}</span></button>
@@ -61,7 +61,7 @@ export async function attend(id) {
     const chosen = await pick(t('week'), Array.from({ length: WEEKS }, (_, i) => [i + 1, i + 1, i + 1 === MIDTERM ? t('midterm') : '', i + 1 === MIDTERM]), week(), { grid: true });
     if (chosen) { weekOf[id] = Number(chosen); S.render(); }
   };
-  on.mode = b => { if (modeOf[id] !== b.dataset.v) { modeOf[id] = b.dataset.v; stopCamera(); S.render(); } };
+  on.mode = b => { if (modeOf[id] !== b.dataset.v) { modeOf[id] = b.dataset.v; stopCamera(); renderTab('.tabline'); } };
   on.find = input => {
     const p = find(c, input.value);
     if (p) { if (current !== p) { current = p; via = 'id'; show(true); } return; }
@@ -133,7 +133,7 @@ export async function attend(id) {
 
   return `${topbar(h('attendance'), { back: `#/course/${id}` })}
     <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('present')}</span><bdi>${esc(c.name)}</bdi></p>
-    <div class="segmented" data-on-index="${mode === 'qr' ? 1 : 0}"><button data-do="mode" data-tip="mode_id" data-v="id" class="${mode === 'id' ? 'on' : ''}">${icon('edit')}${h('by_id')}</button><button data-do="mode" data-tip="mode_qr" data-v="qr" class="${mode === 'qr' ? 'on' : ''}">${icon('qr')}${h('by_qr')}</button><i></i></div>
+    <div class="tabline"><button data-do="mode" data-tip="mode_id" data-v="id" class="${mode === 'id' ? 'on' : ''}" aria-pressed="${mode === 'id'}">${icon('card')}${h('by_id')}</button><button data-do="mode" data-tip="mode_qr" data-v="qr" class="${mode === 'qr' ? 'on' : ''}" aria-pressed="${mode === 'qr'}">${icon('qr')}${h('by_qr')}</button></div>
     <button class="week-bar" data-do="week"><span>${h('week')}</span><b>${week()}</b><em>${h('change')}${icon('down')}</em></button>
     ${mode === 'id' ? idBox() : `<div id="cam" class="cam" hidden></div><button class="wide primary" data-do="camera">${icon('scan')}${h('open_camera')}</button>
       ${S.api.sampleQr ? `<button class="wide soft" data-do="pretend">${icon('qr')}${h('pretend_scan')}</button>` : ''}`}

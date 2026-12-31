@@ -98,7 +98,7 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
 
 test('the pages and the opening are served with their types', async t => {
   const { base } = await start(t, { store: fileStore(null) });
-  for (const [path, type] of [['/', 'text/html'], ['/theme.js', 'text/javascript'], ['/brand.js', 'text/javascript'], ['/intro.js', 'text/javascript'], ['/scene.js', 'text/javascript'], ['/quote.js', 'text/javascript'], ['/quotes.json', 'application/json'], ['/icon-192.png', 'image/png'], ['/badge.png', 'image/png'], ['/manifest.webmanifest', 'application/manifest+json']]) {
+  for (const [path, type] of [['/', 'text/html'], ['/theme.js', 'text/javascript'], ['/brand.js', 'text/javascript'], ['/intro.js', 'text/javascript'], ['/scene.js', 'text/javascript'], ['/quote.js', 'text/javascript'], ['/quotes.json', 'application/json'], ['/icon-192.png', 'image/png'], ['/fonts/reddit-sans-latin-wght-normal.woff2', 'font/woff2'], ['/licenses/mingcute.txt', 'text/plain'], ['/badge.png', 'image/png'], ['/manifest.webmanifest', 'application/manifest+json']]) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
     assert.ok(r.headers.get('content-type').startsWith(type), path);

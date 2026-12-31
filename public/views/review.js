@@ -8,9 +8,9 @@ const SAYS = {
   new: { title: 'is_approved', act: 'start', mark: 'M15 27l8 8 15-17' },
   refused: { title: 'is_refused', text: 'is_refused_text', act: 'sign_up_again', mark: 'M18 18l16 16M34 18L18 34' },
 };
-const BITS = Array.from({ length: 16 }, (_, i) => `<i style="--a:${i * 22.5}deg;--c:${i % 3}"></i>`).join('');
-// A patch of code squares on the card, lit row by row as the beam goes down.
-const PATCH = ['##.#.##', '#..##.#', '.##.#..', '#.#..##'].flatMap((row, y) => [...row].map((c, x) => c === '#' ? `<i style="--x:${x};--y:${y};--c:${(x + y) % 3}"></i>` : '')).join('');
+const BITS = Array.from({ length: 16 }, (_, i) => `<i class="b${i % 3}" style="--a:${i * 22.5}deg"></i>`).join('');
+// A strip of bars on the card, as on a real one. It says nothing.
+const BARS = [...'3112213112321131221312211'].map((w, i) => `<i style="flex:${w}" class="${i % 2 ? 'gap' : ''}"></i>`).join('');
 
 export async function review() {
   const me = S.me, says = SAYS[me.state], number = me.studentId || me.staffId;
@@ -23,9 +23,9 @@ export async function review() {
   return `<header class="bare-top"><button class="pill" data-do="logout">${icon('exit')}${h('logout')}</button></header>
     <section class="review ${me.state}">
       <div class="id-card" data-tip="id_card">
-        <span class="id-face" aria-hidden="true">${face(me.figure)}</span>
+        ${face(me, 'id-face')}
         <div class="id-lines"><strong>${bdi(me.name)}</strong><b dir="ltr">${esc(number)}</b><em>${h(me.role + (me.figure && me.figure !== 'man' ? '_f' : ''))}</em></div>
-        <div class="id-patch" aria-hidden="true">${PATCH}</div>
+        <div class="id-bars" aria-hidden="true">${BARS}</div>
         ${says.mark ? `<div class="stamp" aria-hidden="true">${me.state === 'new' ? BITS : ''}<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="${says.mark}"/></svg></div>` : '<i class="id-scan" aria-hidden="true"><b></b></i>'}
       </div>
       <div class="says" role="status"><h1 ${me.state === 'pending' ? 'data-tip="page_review"' : ''}>${h(says.title)}</h1>${says.text ? `<p>${h(says.text)}</p>` : ''}</div>

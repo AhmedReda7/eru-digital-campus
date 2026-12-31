@@ -1,5 +1,17 @@
 # سجل التغييرات
 
+## 1.14.0 — A new look, flat and without blue
+- Black on white, or white on black, with one accent: the red of the university's logo. The blue-violet-red gradients, the tinted cards and the glows are gone from every page, the opening and the app icon.
+- All icons are new, from one family (MingCute): an outline at rest, solid when chosen or on. None of them stands in a coloured tile any more.
+- The timetable: days are tabs with a line that slides to the chosen one, and today is red. Periods are a list, each with its course's letters, the kind on their corner, and the hours at the end. The running period has a red ring and "Now". The twelve weeks are thin bars, and the running one fills up day by day.
+- A line or a story stands on a flat block of one colour, a different one each time.
+- A student's marks are lines of a list, and the line under each fills up to the mark. The QR code stands on the student's own colour.
+- The faces for the opening are now the drawn figures themselves instead of emojis. Your own is also your picture on the account tab and page, on the card that waits for approval, and nobody else sees it.
+- Two ways to do one thing (by ID or by QR, my timetable or the assistants') are tabs. A choice that deletes something is written in red on a quiet button, so it does not look like the main one.
+- Press and hold: a ring closes around the finger, then opens the bubble.
+- Typefaces: Reddit Sans for Latin letters and digits, IBM Plex Sans Arabic for Arabic. The font files are almost a third smaller than before.
+- Fixed: "Who are you?" on the sign-up page no longer stands in a grey box.
+
 ## 1.13.0 — Slow or lost internet
 - A strip at the top says when the internet is slow (an answer takes over five seconds), gone, and back.
 - A page that cannot be read says so and opens by itself when the line is back. Opening the site without internet shows its own page, after one visit with internet. Nobody is sent to the sign-in page because of a lost line.

@@ -14,18 +14,18 @@ function hint(a) {
   if (a.clash) return `<span class="chip ${a.clash === 'used' ? 'red' : 'amber'}">${h(a.clash === 'used' ? 'id_in_use' : 'same_id')}</span>`;
   return a.listed ? `<span class="chip ${a.same ? 'green' : 'amber'}">${a.same ? `${icon('check')}${h('on_list')}` : h('listed_as', { name: a.listed })}</span>` : '';
 }
-const card = (a, i = 0) => `<article class="ask" data-tip="ask_card" data-id="${a.id}" style="--i:${Math.min(i, 8)}">
-    <div class="ask-head">${avatar(a.name)}<div class="grow"><h2>${bdi(a.name)}</h2><p><bdi dir="ltr">${esc(a.number)}</bdi></p><div class="ask-hint">${hint(a)}</div></div></div>
+const card = (a, i = 0) => `<article class="applicant" data-tip="ask_card" data-id="${a.id}" style="--i:${Math.min(i, 8)}">
+    <div class="who-head">${avatar(a.name)}<div class="grow"><h2>${bdi(a.name)}</h2><p class="id"><bdi dir="ltr">${esc(a.number)}</bdi></p><div class="says-hint">${hint(a)}</div></div></div>
     <div class="two"><button class="wide soft red" data-do="refuse">${h('refuse')}</button><button class="wide yes" data-do="approve" ${a.clash === 'used' ? 'disabled' : ''}>${icon('check')}${h('approve')}</button></div>
     <div class="seal" aria-hidden="true"><svg viewBox="0 0 52 52"><path class="tick" d="M12 27l10 10 19-22"/><path class="cross" d="M14 14l24 24M38 14L14 38"/></svg></div></article>`;
-const nobody = () => empty('shield', t('none_asking'));
+const nobody = () => empty('checks', t('none_asking'));
 
 export async function approvals() {
   asks = (await call('accounts') || asks).filter(a => !leaving.has(a.id));
   const waiting = S.api.waiting?.();   // in the preview: whoever came here from their own waiting account
   if (waiting && within(waiting.role).length) box = waiting.role;
   else if (!within(box).length && asks.length) box = asks[0].role;   // open on the box that has someone in it
-  const find = el => asks.find(a => a.id === el.closest('.ask').dataset.id);
+  const find = el => asks.find(a => a.id === el.closest('.applicant').dataset.id);
   const when = at => new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(at);
 
   on.logout = () => signOut();
@@ -39,19 +39,19 @@ export async function approvals() {
     settle();
   };
   tell.ask_card = el => { const a = find(el); return a && { title: a.name, text: [a.number, a.email], list: [[t('signed_up'), when(a.at)]], copy: [[t('copy_id'), a.number], [t('copy_name'), a.name]] }; };
-  on.approve = b => answer([b.closest('.ask')], true, b);
-  on.refuse = async b => { const a = find(b); if (a && await confirmSheet(t('refuse_ask', { name: a.name }), t('refuse'), true) && b.isConnected) answer([b.closest('.ask')], false, b); };
+  on.approve = b => answer([b.closest('.applicant')], true, b);
+  on.refuse = async b => { const a = find(b); if (a && await confirmSheet(t('refuse_ask', { name: a.name }), t('refuse'), true) && b.isConnected) answer([b.closest('.applicant')], false, b); };
   on.all = async () => {
     const sure = within(box).filter(a => !a.clash), left = within(box).length - sure.length;   // two with one ID are left for a closer look
     if (sure.length && !await confirmSheet(t(ROLES[box].all, { n: sure.length }), t('approve_all'))) return;
     const ids = new Set(sure.map(a => a.id));
     if (left) toast(t('left_same_id', { n: left }));
-    answer($$('.ask').filter(el => ids.has(el.dataset.id)), true);
+    answer($$('.applicant').filter(el => ids.has(el.dataset.id)), true);
   };
   on.after = () => { S.timers.push(setInterval(() => { if (!document.hidden) refresh(); }, LOOK)); };
 
   return `${topbar(h('approvals'), { actions: `<button class="pill" data-do="logout">${icon('exit')}${h('logout')}</button>` })}
-    <div class="boxes" role="tablist">${Object.entries(ROLES).map(([role, r]) => `<button class="box ${role === box ? 'on' : ''}" role="tab" aria-selected="${role === box}" data-do="box" data-tip="box_${role}" data-v="${role}"><b>${within(role).length}</b><i>${icon(r.icon)}</i><span>${h(r.name)}</span></button>`).join('')}</div>
+    <div class="boxes" role="tablist">${Object.entries(ROLES).map(([role, r]) => `<button class="box ${role === box ? 'on' : ''}" role="tab" aria-selected="${role === box}" data-do="box" data-tip="box_${role}" data-v="${role}"><b>${within(role).length}</b>${icon(r.icon)}<span>${h(r.name)}</span></button>`).join('')}</div>
     <div class="fold ${within(box).length > 1 ? '' : 'shut'}"><div><button class="wide primary" data-do="all" data-tip="approve_all">${icon('checks')}${h('approve_all')}</button></div></div>
     <div class="asks" role="tabpanel">${within(box).map(card).join('') || nobody()}</div>
     ${waiting ? `<button class="link" data-do="back_to_account">${h('back_to_account', { name: waiting.name })}</button>` : ''}`;
@@ -108,13 +108,13 @@ async function refresh() {
   const holder = $('.asks');
   if (!holder) return;
   asks = list.filter(a => !leaving.has(a.id));
-  const shown = new Map($$('.ask').map(el => [el.dataset.id, el])), wanted = within(box);
+  const shown = new Map($$('.applicant').map(el => [el.dataset.id, el])), wanted = within(box);
   for (const [id, el] of shown) if (!leaving.has(id) && !wanted.some(a => a.id === id)) el.remove();
   if (wanted.length) holder.querySelector('.empty')?.remove();
   for (const a of wanted) {
     const el = shown.get(a.id);
     if (!el) { holder.insertAdjacentHTML('beforeend', card(a)); continue; }
-    el.querySelector('.ask-hint').innerHTML = hint(a); el.querySelector('[data-do=approve]').disabled = a.clash === 'used';
+    el.querySelector('.says-hint').innerHTML = hint(a); el.querySelector('[data-do=approve]').disabled = a.clash === 'used';
   }
   settle();
 }

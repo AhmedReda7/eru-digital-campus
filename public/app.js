@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, tell, app, t, h, esc, icon, store, call, closeSheets, stopCamera, paintChrome, foot, LOST } from './ui.js';
+import { S, on, tell, app, t, h, esc, icon, ring, face, store, call, closeSheets, stopCamera, paintChrome, foot, LOST } from './ui.js';
 import { NAME } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
@@ -27,11 +27,12 @@ const TABS = {
   ta: [['home', 'schedule', 'home'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
   student: [['home', 'schedule', 'home'], ['qr', 'my_qr_short', 'qr'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
 };
-const nav = tab => `<nav class="tabs"><span class="tabs-mark" dir="ltr"><i>${icon('cap')}</i><b>${esc(NAME)}</b></span>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}><i>${icon(ic)}</i><span>${h(label)}</span></a>`).join('')}</nav>`;
+// The tab you are on has a solid icon, and your own picture stands for your account.
+const nav = tab => `<nav class="tabs"><b class="tabs-mark" dir="ltr">${esc(NAME)}</b>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}>${ic === 'user' ? face(S.me) : icon(ic, page === tab || ic === 'qr')}<span>${h(label)}</span></a>`).join('')}</nav>`;
 const frame = (html, tab, motion) => `${tab ? nav(tab) : ''}<main class="screen ${tab ? '' : 'bare'} ${motion ? 'in-' + motion : 'still'}">${html}${foot()}</main>`;
 
 // In place of a page that could not be read.
-const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; return `<section class="lost"><i>${icon(k === 'lost' ? 'wifi_off' : 'wifi')}</i><h1>${h(k)}</h1><p>${h(k + '_text')}</p><button class="primary wide" data-do="reopen">${h('retry')}</button></section>`; };
+const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; return `<section class="lost">${ring(k === 'lost' ? 'wifi_off' : 'wifi')}<h1>${h(k)}</h1><p>${h(k + '_text')}</p><button class="primary wide" data-do="reopen">${h('retry')}</button></section>`; };
 
 let turn = 0, last = null, tries = 0;
 S.render = async function render() {

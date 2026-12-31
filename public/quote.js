@@ -27,10 +27,10 @@ export async function nextLine() {
 
 // What a line is. A lesson is nobody's words, so it never stands in quotation marks.
 export const lineKind = line => line.person ? 'moment' : line.attribution_status === 'lesson' ? 'lesson' : 'quote';
-// Their marks are built from squares: quotation marks, a way down and up again, and steps going up.
-const mark = rows => rows.flatMap((row, y) => [...row].flatMap((c, x) => c === '#' ? [[x, y]] : []));
-const MARKS = { quote: mark(['.##..##', '##..##.', '###.###', '###.###']), moment: mark(['##...##', '###.###', '.#####.', '..###..']), lesson: mark(['.....##', '...####', '.######', '#######']) };
-const hue = x => x < 3 ? `color-mix(in srgb, var(--violet) ${Math.round(x / 3 * 100)}%, var(--blue))` : `color-mix(in srgb, var(--red) ${Math.round((x - 3) / 3 * 100)}%, var(--violet))`;
+const kindHtml = line => { const kind = lineKind(line); return `<p class="q-kind">${icon(kind, true)}${kind === 'moment' ? `<span>${h('moment')}</span>` : ''}</p>`; };
+// Each line stands on a colour of its own, with white on it at 6:1 or better.
+const TONES = ['#8f1d2c', '#1d6b45', '#8a5300', '#842a4c', '#3c3c41', '#a33c12', '#5c3d2e', '#0f5f57'];
+const tone = line => TONES[Number(String(line.id).replace(/\D/g, '')) % TONES.length];
 
 const text = (words, lang, cls) => `<p class="${cls}" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">${words.split(' ').map((w, i) => `<span style="--i:${i}">${esc(w)}</span>`).join(' ')}</p>`;
 // Who it is, in the language of the screen, with a way to read about them.
@@ -41,11 +41,11 @@ const by = line => {
 };
 // The language of the screen leads. A quotation keeps its original English beside the translation; a story is told once.
 export function lineHtml(line) {
-  if (line.person) return `<p class="q-kind">${h('moment')}</p>${text(line['text_' + S.lang], S.lang, 'q-main')}<i class="q-bar"></i>${by(line)}`;
+  if (line.person) return `${kindHtml(line)}${text(line['text_' + S.lang], S.lang, 'q-main')}${by(line)}`;
   const other = S.lang === 'ar' ? 'en' : 'ar';
-  return `${text(line['quote_' + S.lang], S.lang, 'q-main')}<i class="q-bar"></i>${text(line['quote_' + other], other, 'q-other')}${by(line)}`;
+  return `${kindHtml(line)}${text(line['quote_' + S.lang], S.lang, 'q-main')}${text(line['quote_' + other], other, 'q-other')}${by(line)}`;
 }
-export const lineSize = line => { const n = line[(line.person ? 'text_' : 'quote_') + S.lang].length; return n < 45 ? 22 : n < 85 ? 19 : n < 125 ? 17.5 : 16; };
+export const lineSize = line => { const n = line[(line.person ? 'text_' : 'quote_') + S.lang].length; return n < 45 ? 25 : n < 85 ? 21 : n < 125 ? 19 : 17; };
 export const lineText = line => {
   const { name } = personOf(speaker(line), people, S.lang), kind = lineKind(line), said = line[(line.person ? 'text_' : 'quote_') + S.lang];
   return kind === 'quote' ? `“${said}”\n${name}` : `${said}\n${kind === 'lesson' ? `${t('lesson_from')} ${name}` : name}`;
@@ -62,8 +62,7 @@ export function keepSecret(el, line, wait = 0) {
   setTimeout(reveal, wait + line['text_' + S.lang].split(' ').length * READING + GUESSING);
 }
 
-const card = line => `<section class="quote" aria-label="${h(lineKind(line))}" style="--size:${lineSize(line)}px">
-    <svg class="q-mark" viewBox="0 0 7 4" aria-hidden="true">${MARKS[lineKind(line)].map(([x, y], i) => `<rect x="${x + .07}" y="${y + .07}" width=".86" height=".86" rx=".14" style="fill:${hue(x)};--i:${i}"/>`).join('')}</svg>
+const card = line => `<section class="quote" aria-label="${h(lineKind(line))}" style="--size:${lineSize(line)}px;--tone:${tone(line)}">
     <button class="q-close" data-tip="close_line" aria-label="${h('close')}">${icon('x')}</button>
     ${lineHtml(line)}</section>`;
 // The line standing on the home page, for whoever holds it.
