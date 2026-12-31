@@ -5,12 +5,26 @@ export const csv = rows => '\ufeff' + rows.map(r => r.map(v => { let s = String(
 export const onApple = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 // Opened from its icon on the home screen, not in a browser tab.
 export const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-// A quotation not seen yet, by someone other than the last one quoted while there is a choice. Once all have been seen it starts over.
-export function pickQuote(quotes, seen, random = Math.random) {
-  const active = quotes.filter(q => q.is_active), last = active.find(q => q.id === seen.at(-1));
-  let left = active.filter(q => !seen.includes(q.id));
-  if (!left.length) { seen = []; left = active.filter(q => q !== last || active.length === 1); }
-  const others = left.filter(q => q.author !== last?.author), pool = others.length ? others : left;
-  const quote = pool[Math.floor(random() * pool.length)];
-  return { quote, seen: [...seen, quote.id] };
+// Four kinds of line: a hard moment in someone's life, a saying by Ronaldo, one by a founder, and every other quotation.
+const OWN = ['Cristiano Ronaldo', 'Entrepreneurs'];
+export const kindOf = x => x.person ? 'Moments' : OWN.includes(x.category) ? x.category : 'Quotations';
+export const speaker = x => x.person || x.author;
+// A line not seen yet, of another kind and about another person than the last one while there is a choice. Once all have been seen it starts over.
+export function pickLine(lines, seen, random = Math.random) {
+  const active = lines.filter(x => x.is_active), last = active.find(x => x.id === seen.at(-1));
+  let left = active.filter(x => !seen.includes(x.id));
+  if (!left.length) { seen = []; left = active.filter(x => x !== last || active.length === 1); }
+  const prefer = keep => { const rest = left.filter(keep); if (rest.length) left = rest; };
+  if (last) { prefer(x => speaker(x) !== speaker(last)); prefer(x => kindOf(x) !== kindOf(last)); }
+  const any = list => list[Math.floor(random() * list.length)], kind = any([...new Set(left.map(kindOf))]), line = any(left.filter(x => kindOf(x) === kind));
+  return { line, seen: [...seen, line.id] };
+}
+const article = (lang, title) => `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(' ', '_'))}`;
+// Someone's name in the language of the screen, and where to read about them: Wikipedia in that language, else in English, else pictures of them.
+export function personOf(name, people, lang) {
+  const p = people[name] || {}, own = p['wiki_' + lang];
+  return {
+    name: lang === 'ar' && p.name_ar || name, role: p['role_' + lang] || '', article: !!(own || p.wiki_en),
+    href: own ? article(lang, own) : p.wiki_en ? article('en', p.wiki_en) : `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(name)}`,
+  };
 }

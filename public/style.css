@@ -283,6 +283,7 @@ a.row-item:hover, button.row-item:hover { background: var(--fill); }
 @keyframes q-word { from { opacity: 0; filter: blur(4px); } }
 @keyframes q-square { from { opacity: 0; transform: translateY(26px) scale(.2) rotate(90deg); } }
 @keyframes q-bar { from { opacity: 0; transform: scaleX(0); } }
+@keyframes q-told { from { opacity: 0; clip-path: inset(0 50%); filter: blur(5px); } to { clip-path: inset(0 -5%); } }
 @keyframes q-other { from { opacity: 0; transform: translateY(9px); filter: blur(3px); } }
 @keyframes dot { 0%, 70%, 100% { opacity: .2; } 35% { opacity: 1; } }
 .week-bar { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; margin-bottom: 12px; padding: 8px 20px; border-radius: 20px; background: var(--grad); color: #fff; font-size: 22px; font-weight: 600; }
@@ -454,10 +455,20 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .q-main span, .q-other span { display: inline-block; }
 .q-bar { display: block; width: 45px; height: 3px; margin: 9px auto 8px; border-radius: 9px; background: linear-gradient(90deg, var(--flag) 0 33.3%, var(--blue) 33.3% 66.6%, var(--red) 66.6%); }
 .q-other { color: var(--muted); font-size: 14.5px; line-height: 1.5; text-wrap: balance; }
-.q-by { margin-top: 8px; font-size: 14px; }
+/* Who said it: the name opens their page. A story keeps its name back for a moment, in the room the name will take. */
+.q-by { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 6px; margin-top: 4px; font-size: 14.5px; }
 .q-by small { color: var(--muted); font-size: 12.5px; }
-.q-by cite { font-style: normal; font-weight: 600; }
-.quote.waiting :is(.q-main, .q-other, .q-by, .q-bar, .q-mark, .q-close) { opacity: 0; }
+.q-by .q-role { flex-basis: 100%; margin-top: -7px; padding-bottom: 6px; }
+.q-who { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding-inline: 4px; }
+.q-who cite { font-style: normal; font-weight: 600; }
+.q-who span { display: inline-flex; align-items: center; gap: 4px; color: var(--blue); font-size: 12.5px; font-weight: 600; }
+.q-who .ic { width: 13px; height: 13px; }
+.q-kind { width: max-content; margin: 0 auto 6px; padding: 1px 12px; border-radius: 99px; background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); font-size: 13px; font-weight: 600; }
+.q-by.kept > :not(.q-ask) { visibility: hidden; }
+.q-ask { position: absolute; inset: 0; margin: auto; width: max-content; height: 40px; padding-inline: 18px; border-radius: 99px; background: var(--grad); color: #fff; font-size: 14px; font-weight: 600; }
+.q-by.told > * { animation: q-told .6s var(--out) both; }
+.quote.waiting :is(.q-kind, .q-main, .q-other, .q-by, .q-bar, .q-mark, .q-close) { opacity: 0; }
+.quote.playing .q-kind { animation: fade .4s .9s both; }
 .quote.playing { animation: turn 2.8s cubic-bezier(.45, 0, .2, 1) .3s both; }
 .quote.playing .q-main span { animation: q-word .4s var(--out) var(--d, 1s) both; }
 .quote.playing .q-mark rect { animation: q-square .5s var(--spring) both; animation-delay: calc(1.05s + var(--i) * 26ms); }
@@ -466,6 +477,48 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .quote.playing .q-by { animation: rise .55s var(--spring) 2.1s both; }
 .quote.playing .q-close { animation: fade .4s 2.4s both; }
 .quote.leaving { opacity: 0; scale: .94; transition: opacity .2s, scale .2s; }
+
+/* ---------- press and hold ---------- */
+.hold { position: fixed; inset: 0; z-index: 95; }
+.hold-veil { position: absolute; inset: 0; width: 100%; height: 100%; cursor: default; touch-action: none; }
+.hold .hold-veil:active { transform: none; }
+.hold-spot { position: absolute; pointer-events: none; box-shadow: 0 0 0 2px var(--violet), 0 0 0 200vmax #000000a8; animation: fade .2s both; }
+.hold-spot.none { inset: 0; width: auto !important; height: auto !important; border-radius: 0 !important; box-shadow: none; background: #000000a8; }
+.hold-card { position: absolute; width: max-content; max-width: min(100vw - 24px, 340px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px 16px; border-radius: 24px; background: var(--sheet); box-shadow: 0 0 0 1px var(--line), 0 18px 50px #00000059; outline: 0; transform-origin: var(--ox, 50%) var(--oy, 50%); animation: hold-in .34s var(--spring) both; }
+.hold-card.again { animation: q-other .35s var(--out) both; }
+.hold-card > strong { display: block; font: 600 17px/1.45 'Alexandria', 'Plex', sans-serif; overflow-wrap: anywhere; }
+.hold-card > p { font-size: 15px; overflow-wrap: anywhere; }
+.hold-card > .hold-note { color: var(--muted); }
+.hold-card ul + .hold-note { margin-top: 8px; }
+.hold-card ul { margin-top: 6px; }
+.hold-card li { display: flex; align-items: baseline; justify-content: space-between; gap: 22px; padding-block: 5px; font-size: 14.5px; }
+.hold-card li + li { border-top: 1px solid var(--line); }
+.hold-card li span { flex: none; max-width: 60%; color: var(--muted); }
+.hold-card li span::first-letter { text-transform: uppercase; }
+.hold-card li b { text-align: end; }
+.hold-card li small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+.hold-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hold-line { padding-top: 6px; text-align: center; }
+.hold-line + .hold-acts { justify-content: center; margin-top: 8px; }
+.hold.aside { pointer-events: none; }
+.hold.aside .hold-card { pointer-events: auto; }
+.hold.aside .hold-veil { display: none; }
+.hold.aside .hold-spot { box-shadow: 0 0 0 2px var(--violet); }
+.hold.out { pointer-events: none; opacity: 0; transition: opacity .16s; }
+.hold-ring, .hold-dust { position: fixed; width: 0; height: 0; pointer-events: none; }
+.hold-ring { z-index: 96; }
+:is(.hold-ring, .hold-dust) i { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 2px; background: var(--blue); transform: rotate(var(--a)) translateY(-44px); }
+:is(.hold-ring, .hold-dust) i[style*="--c:1"] { background: var(--red); } :is(.hold-ring, .hold-dust) i[style*="--c:2"] { background: var(--violet); }
+.hold-ring i { animation: hold-gather .13s var(--out) both; animation-delay: calc(var(--i) * 15ms); }
+.hold-dust i { animation: hold-scatter .55s var(--out) forwards; }
+@keyframes hold-gather { from { opacity: 0; transform: rotate(var(--a)) translateY(-70px) scale(.3); } }
+@keyframes hold-scatter { to { opacity: 0; transform: rotate(var(--a)) translateY(-116px) scale(.4); } }
+@keyframes hold-in { from { opacity: 0; transform: scale(.5); } }
+/* On a phone the finger is ours: nothing is selected or previewed under it, except what is being typed. */
+@media (hover: none) and (pointer: coarse) {
+  body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+}
 
 /* ---------- who made it ---------- */
 .credit { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 8px; padding-top: 34px; color: var(--muted); font-size: 13px; }

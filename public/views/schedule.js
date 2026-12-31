@@ -1,5 +1,5 @@
 // The week's timetable: days as circles, periods as cards. This is the home screen.
-import { S, on, t, h, esc, icon, bdi, call, go, sheet, pickTime, celebrate, topbar, field, empty, avatar, dayName, toast, still, ENGLISH_INPUT } from '../ui.js';
+import { S, on, tell, tip, t, h, esc, icon, bdi, call, go, sheet, pickTime, celebrate, topbar, field, empty, avatar, dayName, toast, still, ENGLISH_INPUT } from '../ui.js';
 import { DAYS, DAY_TYPES, KINDS, CLASSES, minutesOf } from '../core.js';
 import { setNotify, ringing } from '../notify.js';
 import { showQuote } from '../quote.js';
@@ -23,13 +23,22 @@ function week(who, day, own) {
     return `<button class="story ${d === day ? 'on' : ''} ${d === now.getDay() ? 'today' : ''} ${away ? 'away' : ''}" data-do="day" data-d="${d}" aria-pressed="${d === day}" aria-label="${esc(dayName(d))}${away ? ` - ${h(away.name)}` : ''}" style="--i:${n}"><span><b>${esc(names[n])}</b></span><small>${'<i></i>'.repeat(Math.min(count, 4))}</small></button>`;
   }).join('');
   const type = who.days?.[day], away = AWAY[type];
+  // Holding a day lists what is in it; holding a period says what, where and when.
+  tell.day = b => {
+    const d = Number(b.dataset.d), gone = AWAY[who.days?.[d]], filled = gone ? [] : who.periods.filter(p => who.schedule[`${d}:${p.id}`]);
+    return { title: dayName(d), note: gone ? t(gone.title) : filled.length ? '' : tip('day_empty'), list: filled.map(p => { const slot = who.schedule[`${d}:${p.id}`]; return [clock(p.from), slot.course || t('k_' + slot.kind), place(slot)]; }) };
+  };
+  tell.slot = b => {
+    const p = who.periods.find(x => x.id === b.dataset.p), slot = who.schedule[`${day}:${p.id}`], hours = `${clock(p.from)} – ${clock(p.to)}`;
+    return slot ? { title: slot.course || t('k_' + slot.kind), text: [slot.course && t('k_' + slot.kind), place(slot), hours], note: own ? tip('slot_mine') : '' } : { title: hours, note: tip(own ? 'slot_free' : 'slot_theirs') };
+  };
   const periods = () => who.periods.map((p, n) => {
     const slot = who.schedule[`${day}:${p.id}`], live = day === now.getDay() && minutes >= minutesOf(p.from) && minutes < minutesOf(p.to);
     const inside = slot
       ? `<i>${icon(ICONS[slot.kind])}</i><span class="grow"><strong>${slot.course ? bdi(slot.course) : h('k_' + slot.kind)}</strong><small>${slot.course ? [h('k_' + slot.kind), esc(place(slot))].filter(Boolean).join(' · ') : ''}</small></span>`
       : `<i>${icon(own ? 'plus' : 'cup')}</i><span class="grow"><small>${h(own ? 'free' : 'empty_slot')}</small></span>`;
     const tag = own ? 'button' : 'div';
-    return `<li class="${live ? 'live' : ''}" style="--i:${n}"><time><b>${esc(clock(p.from))}</b><span>${esc(clock(p.to))}</span></time><${tag} class="slot ${slot ? 'k-' + slot.kind : 'free'}" ${own ? `data-do="slot" data-p="${p.id}"` : ''}>${inside}${live ? `<em>${h('now')}</em>` : ''}</${tag}></li>`;
+    return `<li class="${live ? 'live' : ''}" style="--i:${n}"><time><b>${esc(clock(p.from))}</b><span>${esc(clock(p.to))}</span></time><${tag} class="slot ${slot ? 'k-' + slot.kind : 'free'}" ${own ? 'data-do="slot"' : 'data-tip="slot"'} data-p="${p.id}">${inside}${live ? `<em>${h('now')}</em>` : ''}</${tag}></li>`;
   }).join('');
   return {
     circles: `<div class="stories">${circles}</div>`,
@@ -51,12 +60,12 @@ function greeting(me) {
       document.querySelector('.away-card')?.classList.add('pop-in');
     });
   };
-  const bell = `<button class="round ${rings ? 'lit' : ''}" data-do="bell" aria-pressed="${rings}" aria-label="${h('notifications')}">${icon(rings ? 'bell' : 'bell_off')}</button>`;
+  const bell = `<button class="round ${rings ? 'lit' : ''}" data-do="bell" data-tip="${rings ? 'bell_on' : 'bell_off'}" aria-pressed="${rings}" aria-label="${h('notifications')}">${icon(rings ? 'bell' : 'bell_off')}</button>`;
   return topbar(h('hello', { name: me.name.trim().split(/\s+/)[0] }), { actions: bell });
 }
 
 // A student switches between their own week and their assistants'.
-const switcher = own => `<div class="segmented">${[['#/', 'my_schedule', own], ['#/tas', 'ta_schedules', !own]].map(([to, label, current]) => `<button data-do="page" data-v="${to}" class="${current ? 'on' : ''}" ${current ? 'aria-current="page"' : ''}>${h(label)}</button>`).join('')}</div>`;
+const switcher = own => `<div class="segmented">${[['#/', 'my_schedule', own], ['#/tas', 'ta_schedules', !own]].map(([to, label, current]) => `<button data-do="page" data-tip="${label === 'my_schedule' ? 'page_mine' : 'page_theirs'}" data-v="${to}" class="${current ? 'on' : ''}" ${current ? 'aria-current="page"' : ''}>${h(label)}</button>`).join('')}</div>`;
 
 export async function schedule() {
   const me = S.me, day = S.day ?? today(), type = me.days?.[day] || '', top = greeting(me), { circles, body } = week(me, day, true);
@@ -69,7 +78,7 @@ export async function schedule() {
     S.me = await call('me') || S.me;
     S.render().then(() => { if (!still()) document.querySelector('.away-card')?.classList.add('pop-in'); });
   };
-  const dayType = `<div class="segmented day-type">${['', ...DAY_TYPES[me.role]].map(v => `<button data-do="daytype" data-v="${v}" class="${type === v ? 'on' : ''}" aria-pressed="${type === v}">${v ? icon(AWAY[v].icon) : ''}${h(v ? AWAY[v].name : 'day_work')}</button>`).join('')}</div>`;
+  const dayType = `<div class="segmented day-type">${['', ...DAY_TYPES[me.role]].map(v => `<button data-do="daytype" data-tip="daytype_${v || 'work'}" data-v="${v}" class="${type === v ? 'on' : ''}" aria-pressed="${type === v}">${v ? icon(AWAY[v].icon) : ''}${h(v ? AWAY[v].name : 'day_work')}</button>`).join('')}</div>`;
 
   return `${top}<div id="quote" class="quote-slot"></div>
     ${me.role === 'student' ? switcher(true) : ''}
@@ -89,6 +98,7 @@ export async function tas() {
   const written = Object.keys(ta.schedule).length || Object.keys(ta.days).length;
 
   on.ta = b => { S.ta = b.dataset.id; S.render(); };
+  tell.ta = b => { const x = r.tas.find(y => y.id === b.dataset.id); return { title: x.name, text: x.courses }; };
   return `${top}
     <div class="ta-row">${r.tas.map(x => `<button class="ta-chip ${x.id === ta.id ? 'on' : ''}" data-do="ta" data-id="${x.id}" aria-pressed="${x.id === ta.id}">${avatar(x.name)}<span>${bdi(x.name)}</span></button>`).join('')}</div>
     <p class="ta-courses">${ta.courses.map(bdi).join(' · ')}</p>
@@ -108,7 +118,7 @@ async function editSlot(day, period) {
     <div class="two">${field('building', t('building'), `maxlength="40" value="${esc(old?.building || '')}"`)}${field('lab', t('lab'), `maxlength="40" value="${esc(old?.lab || '')}"`)}</div>
     <button class="primary wide">${h('save')}</button></form>`;
   const s = sheet(`<h2>${esc(dayName(day))}</h2><p class="muted">${esc(clock(period.from))} – ${esc(clock(period.to))}</p>
-    <div class="kinds">${KINDS[me.role].map(k => `<button class="kind k-${k} ${old?.kind === k ? 'on' : ''}" data-do="kind" data-v="${k}"><i>${icon(ICONS[k])}</i>${h('k_' + k)}</button>`).join('')}<button class="kind k-free ${old ? '' : 'on'}" data-do="kind" data-v=""><i>${icon('cup')}</i>${h('k_free')}</button></div>
+    <div class="kinds">${KINDS[me.role].map(k => `<button class="kind k-${k} ${old?.kind === k ? 'on' : ''}" data-do="kind" data-v="${k}"><i>${icon(ICONS[k])}</i>${h('k_' + k)}</button>`).join('')}<button class="kind k-free ${old ? '' : 'on'}" data-do="kind" data-tip="kind_free" data-v=""><i>${icon('cup')}</i>${h('k_free')}</button></div>
     <div data-form>${CLASSES.includes(old?.kind) ? form(old.kind) : ''}</div>`, {
     kind: (b, _, from) => {
       // The last choice leaves the period empty.
@@ -126,7 +136,7 @@ async function editSlot(day, period) {
 function editPeriods() {
   let draft = S.me.periods.map(p => ({ ...p }));
   const list = () => `<h2>${h('periods')}</h2><ol class="periods">${draft.map((p, n) => `<li><span>${n + 1}</span><button class="time" data-do="time" data-n="${n}" data-k="from">${esc(clock(p.from))}</button><i>–</i><button class="time" data-do="time" data-n="${n}" data-k="to">${esc(clock(p.to))}</button><button class="round" data-do="drop" data-n="${n}" aria-label="${h('delete')}" ${draft.length < 2 ? 'disabled' : ''}>${icon('trash')}</button></li>`).join('')}</ol>
-    ${draft.length < 10 ? `<button class="wide soft" data-do="add">${icon('plus')}${h('add_period')}</button>` : ''}<button class="wide primary" data-do="save">${h('save')}</button>`;
+    ${draft.length < 10 ? `<button class="wide soft" data-do="add" data-tip="add_period">${icon('plus')}${h('add_period')}</button>` : ''}<button class="wide primary" data-do="save" data-tip="save_periods">${h('save')}</button>`;
   const later = (time, by) => { const m = Math.min(23 * 60 + 55, minutesOf(time) + by); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
   const s = sheet(list(), {
     time: async b => {

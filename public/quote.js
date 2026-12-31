@@ -1,45 +1,75 @@
-// A quotation that is new each time the site is opened. The squares of a code fly out and write it,
-// the way the opening writes the university's name. The quotations themselves are in quotes.json.
-import { S, h, esc, bdi, icon, store, still, slideAway, $ } from './ui.js';
-import { pickQuote } from './util.js';
+// A line that is new each time the site is opened: a quotation, or a hard moment in the life of someone well known.
+// The squares of a code fly out and write it, the way the opening writes the university's name.
+// The lines are in quotes.json and moments.json, the people in people.json: all three can grow without touching the code.
+import { S, t, h, esc, bdi, icon, store, still, slideAway, $ } from './ui.js';
+import { pickLine, personOf, speaker } from './util.js';
 import { CODE, clamp, span, lerp, inOut, curve } from './scene.js';
 import { introOver, rgb, tone, paint } from './intro.js';
 
 const AWAY = 10_000;   // out of sight this long, coming back counts as opening the site again
 const START = .55;     // seconds until the squares leave the code
 const SPREAD = .6;     // from the first word to the last
-let library = null, chosen = null, played = false, leftAt = 0;
+const READING = 280;   // milliseconds to read a word: a story's name waits until the story has been read
+const GUESSING = 1700; // and a moment more to guess
+let library = null, people = {}, chosen = null, played = false, leftAt = 0;
 
-async function choose() {
-  library ||= S.api.quotes();
-  let list = [], seen = [];
-  try { list = await library; } catch { library = null; }
+// The next line nobody has seen on this device.
+export async function nextLine() {
+  library ||= S.api.library();
+  let all;
+  try { all = await library; } catch { library = null; return null; }
+  people = all.people;
+  let seen = [];
   try { seen = JSON.parse(store.get('eru-quotes')) || []; } catch {}
-  if (!list.length) return null;
-  const next = pickQuote(list, seen);
+  const next = pickLine([...all.quotes, ...all.moments], seen);
   store.set('eru-quotes', JSON.stringify(next.seen));
-  return next.quote;
+  return next.line;
 }
 
-// Opening quotation marks built from the squares of a code.
-const MARK = ['.##..##', '##..##.', '###.###', '###.###'].flatMap((row, y) => [...row].flatMap((c, x) => c === '#' ? [[x, y]] : []));
+// Two marks built from the squares of a code: quotation marks, and for a hard moment a way down and up again.
+const mark = rows => rows.flatMap((row, y) => [...row].flatMap((c, x) => c === '#' ? [[x, y]] : []));
+const QUOTED = mark(['.##..##', '##..##.', '###.###', '###.###']), FELL = mark(['##...##', '###.###', '.#####.', '..###..']);
 const hue = x => x < 3 ? `color-mix(in srgb, var(--violet) ${Math.round(x / 3 * 100)}%, var(--blue))` : `color-mix(in srgb, var(--red) ${Math.round((x - 3) / 3 * 100)}%, var(--violet))`;
-const text = (quote, lang, cls) => `<p class="${cls}" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">${quote[`quote_${lang}`].split(' ').map(w => `<span>${esc(w)}</span>`).join(' ')}</p>`;
-function card(quote) {
-  // The language of the screen leads, the other one follows.
-  const [first, second] = S.lang === 'ar' ? ['ar', 'en'] : ['en', 'ar'], length = quote[`quote_${first}`].length;
-  return `<section class="quote" aria-label="${h('quote')}" style="--size:${length < 45 ? 22 : length < 85 ? 19 : length < 125 ? 17.5 : 16}px">
-    <svg class="q-mark" viewBox="0 0 7 4" aria-hidden="true">${MARK.map(([x, y], i) => `<rect x="${x + .07}" y="${y + .07}" width=".86" height=".86" rx=".14" style="fill:${hue(x)};--i:${i}"/>`).join('')}</svg>
-    <button class="q-close" aria-label="${h('close')}">${icon('x')}</button>
-    ${text(quote, first, 'q-main')}<i class="q-bar"></i>${text(quote, second, 'q-other')}
-    <p class="q-by">${quote.attribution_status === 'verified' ? '' : `<small>${h('attributed')}</small> `}<cite>${bdi(quote.author)}</cite></p></section>`;
+
+const text = (words, lang, cls) => `<p class="${cls}" lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">${words.split(' ').map(w => `<span>${esc(w)}</span>`).join(' ')}</p>`;
+// Who it is, in the language of the screen, with a way to read about them.
+const by = line => {
+  const p = personOf(speaker(line), people, S.lang), where = h(p.article ? 'wiki' : 'pictures');
+  return `<div class="q-by">${line.person || line.attribution_status === 'verified' ? '' : `<small>${h('attributed')}</small>`}<a class="q-who" href="${p.href}" target="_blank" rel="noopener" aria-label="${esc(p.name)} - ${where}"><cite>${bdi(p.name)}</cite><span>${where}${icon('out')}</span></a>${p.role ? `<small class="q-role">${esc(p.role)}</small>` : ''}</div>`;
+};
+const kindName = line => h(line.person ? 'moment' : 'quote');
+// The language of the screen leads. A quotation keeps its original English beside the translation; a story is told once.
+export function lineHtml(line) {
+  if (line.person) return `<p class="q-kind">${kindName(line)}</p>${text(line['text_' + S.lang], S.lang, 'q-main')}<i class="q-bar"></i>${by(line)}`;
+  const other = S.lang === 'ar' ? 'en' : 'ar';
+  return `${text(line['quote_' + S.lang], S.lang, 'q-main')}<i class="q-bar"></i>${text(line['quote_' + other], other, 'q-other')}${by(line)}`;
 }
+export const lineSize = line => { const n = line[(line.person ? 'text_' : 'quote_') + S.lang].length; return n < 45 ? 22 : n < 85 ? 19 : n < 125 ? 17.5 : 16; };
+export const lineText = line => line.person ? `${line['text_' + S.lang]}\n${personOf(line.person, people, S.lang).name}` : `“${line['quote_' + S.lang]}”\n${personOf(line.author, people, S.lang).name}`;
+
+// A story keeps its name back until it has been read, or until someone asks.
+export function keepSecret(el, line, wait = 0) {
+  if (!line.person || still()) return;
+  const box = el.querySelector('.q-by'), ask = document.createElement('button');
+  ask.className = 'q-ask'; ask.dataset.tip = 'guess'; ask.textContent = t('guess');
+  box.append(ask); box.classList.add('kept');
+  const reveal = () => { if (ask.isConnected) { ask.remove(); box.classList.replace('kept', 'told'); } };
+  ask.onclick = reveal;
+  setTimeout(reveal, wait + line['text_' + S.lang].split(' ').length * READING + GUESSING);
+}
+
+const card = line => `<section class="quote ${line.person ? 'moment' : ''}" aria-label="${kindName(line)}" style="--size:${lineSize(line)}px">
+    <svg class="q-mark" viewBox="0 0 7 4" aria-hidden="true">${(line.person ? FELL : QUOTED).map(([x, y], i) => `<rect x="${x + .07}" y="${y + .07}" width=".86" height=".86" rx=".14" style="fill:${hue(x)};--i:${i}"/>`).join('')}</svg>
+    <button class="q-close" data-tip="close_line" aria-label="${h('close')}">${icon('x')}</button>
+    ${lineHtml(line)}</section>`;
+// The line standing on the home page, for whoever holds it.
+export const standing = () => chosen;
 
 // Fills the place kept for it on the home page. It plays once per opening; after that it simply stands there.
 export async function showQuote() {
-  const quote = await (chosen ||= choose()), slot = $('#quote');
-  if (!quote || !slot) return;
-  slot.innerHTML = card(quote);
+  const line = await (chosen ||= nextLine()), slot = $('#quote');
+  if (!line || !slot) return;
+  slot.innerHTML = card(line);
   const el = slot.firstElementChild;
   slideAway(el, () => dismiss(slot));
   el.querySelector('.q-close').onclick = () => { el.classList.add('leaving'); setTimeout(() => dismiss(slot), still() ? 0 : 200); };
@@ -50,6 +80,7 @@ export async function showQuote() {
   await new Promise(done => setTimeout(done, 220));   // the page has settled
   if (played || !el.isConnected) return;
   played = true;
+  keepSecret(el, line, 1600);
   try { write(el); } catch { el.classList.remove('waiting'); el.querySelector('canvas')?.remove(); }
 }
 

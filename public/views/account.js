@@ -1,5 +1,5 @@
 // Account: reminders, language, the look, sign out.
-import { S, on, t, h, esc, icon, bdi, call, pick, confirmSheet, restart, topbar, row, avatar, store, look, setLook, figurePicker, $$ } from '../ui.js';
+import { S, on, t, tip, h, esc, icon, bdi, call, pick, confirmSheet, restart, topbar, row, avatar, store, look, setLook, figurePicker, $$ } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed } from '../util.js';
 import { LANGS } from '../i18n.js';
@@ -37,7 +37,7 @@ export async function account() {
   return `${topbar(h('account'))}
     <section class="hero">${avatar(me.name, 'xl')}<h2>${bdi(me.name)}</h2><p><bdi dir="ltr">${esc(me.email)}</bdi></p>${me.studentId ? `<p class="id"><bdi dir="ltr">${esc(me.studentId)}</bdi></p>` : ''}</section>
     <div class="list">
-      ${row({ lead: `<i class="bubble b1">${icon('bell')}</i>`, title: h('notifications'), sub: h('notify_hint'), end: `<span class="switch ${bell ? 'on' : ''}"><i></i></span>`, attrs: `data-do="notify" role="switch" aria-checked="${bell}"`, i: 0 })}
+      ${row({ lead: `<i class="bubble b1">${icon('bell')}</i>`, title: h('notifications'), sub: h('notify_hint'), end: `<span class="switch ${bell ? 'on' : ''}"><i></i></span>`, attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}
       ${bell ? row({ lead: `<i class="bubble b1">${icon('send')}</i>`, title: h('try_note'), sub: h('try_hint'), end: icon('next'), attrs: 'data-do="try"', i: 1 }) : ''}
       ${steps ? row({ lead: `<i class="bubble b1">${icon('device')}</i>`, title: h('ios_title'), sub: h('ios_row'), end: icon('next'), attrs: 'data-do="steps"', i: 1 }) : ''}
       ${row({ lead: `<i class="bubble b2">${icon('globe')}</i>`, title: h('language'), end: `<em>${esc(LANGS.find(l => l[0] === S.lang)[1])}</em>${icon('next')}`, attrs: 'data-do="language"', i: 2 })}
@@ -45,8 +45,9 @@ export async function account() {
     <h3 class="section">${h('your_figure')}</h3>
     ${figurePicker(me.figure, 'data-on="figure"')}
     <h3 class="section">${h('look')}</h3>
-    <div class="segmented looks">${LOOKS.map(([v, ic, key]) => `<button data-do="look" data-v="${v}" class="${look() === v ? 'on' : ''}" aria-pressed="${look() === v}">${icon(ic)}<span>${h(key)}</span></button>`).join('')}</div>
+    <div class="segmented looks">${LOOKS.map(([v, ic, key]) => `<button data-do="look" data-tip="look_${v || 'system'}" data-v="${v}" class="${look() === v ? 'on' : ''}" aria-pressed="${look() === v}">${icon(ic)}<span>${h(key)}</span></button>`).join('')}</div>
     <button class="wide soft red" data-do="logout">${icon('exit')}${h('logout')}</button>
     ${S.api.preview ? `<p class="fine">${h('preview_note')}</p><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}
+    <p class="fine">${esc(tip('hint'))}</p>
     <p class="fine">${h('unofficial')}</p>`;
 }

@@ -2,7 +2,9 @@
 import { boot } from '../public/app.js';
 import { run, signUp, cleanEmail, sha256, qrToken } from '../public/core.js';
 import { seed, hashed, TRIAL, SECRET } from './demo-seed.js';
-import QUOTES from '../public/quotes.json';
+import quotes from '../public/quotes.json';
+import moments from '../public/moments.json';
+import people from '../public/people.json';
 
 const KEY = 'eru-one-7';
 let state, who = null;
@@ -20,7 +22,7 @@ let pending = null;
 boot({
   preview: true,
   status: async () => ({ mail: true, taCode: false }),
-  quotes: async () => QUOTES,
+  library: async () => ({ quotes, moments, people }),
   demo: role => state.users.some(u => u.email === TRIAL[role].email) ? TRIAL[role] : (state = seed(), save(), TRIAL[role]),
   signup: async v => change(s => { who = signUp(s, { role: v.role, name: v.name, email: v.email, studentId: v.studentId, lang: v.lang, figure: v.figure, pass: strong(v.password) }); }),
   login: async v => {

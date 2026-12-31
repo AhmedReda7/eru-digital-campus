@@ -42,6 +42,9 @@ export function welcome(me, { again = false } = {}) {
   if (me?.figure && (again || !seen().includes(tag(me)))) play(me);
 }
 
+// Asked for by hand.
+export const replay = me => play(me?.figure ? me : read('localStorage', WHO, null));
+
 let over = Promise.resolve(), finish = () => {};
 // Settles once the opening no longer covers the page.
 export const introOver = () => over;

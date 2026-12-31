@@ -3,18 +3,23 @@ import { translate, knownLang } from './i18n.js';
 import { esc } from './util.js';
 import { icon } from './icons.js';
 import { FIGURES } from './core.js';
+import { TIPS } from './tips.js';
 export { esc, icon };
 
 export const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 export const S = { lang: knownLang(store.get('lang')), api: null, me: null, timers: [], camera: null };
 export const on = {};
+// What a tap does is in `on`; what a long press says about the same thing is in `tell`, when the screen knows more than the fixed tip in tips.js.
+export const tell = {};
 export const app = document.getElementById('app');
 export const $ = s => app.querySelector(s);
 export const $$ = s => [...app.querySelectorAll(s)];
 
 export const t = (key, vars) => translate(S.lang, key, vars);
 export const h = (key, vars) => esc(t(key, vars));
+export const tip = key => TIPS[S.lang][key];
 export const bdi = v => `<bdi>${esc(v)}</bdi>`;
+export const listed = parts => parts.join(S.lang === 'ar' ? '، ' : ', ');
 // For boxes that take a name: names are written in English, in either language of the screen.
 export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellcheck="false"';
 // Your figure in the opening: three faces, one picked. Native radios, so forms and screen readers know them.

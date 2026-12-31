@@ -1,5 +1,12 @@
 # سجل التغييرات
 
+## 1.10.0 — Ronaldo, founders, hard moments, and press and hold
+- 122 more quotations: 38 by Cristiano Ronaldo and 84 by founders (Elon Musk, Mark Zuckerberg, Jeff Bezos, Steve Jobs and others). There are 313 now.
+- 80 true stories of failure, poverty or a hard past, about 74 well-known names, in public/moments.json. A story hides whose it is until it has been read, or until "Guess who?" is tapped.
+- Ronaldo, founders, stories and the other quotations take turns, and the same person never comes twice running.
+- Names are in the language of the screen. Each one opens their Wikipedia page in that language, or in English where there is none. Four people have no page, so their name opens pictures of them.
+- Press and hold anything: a control says what it does, a day lists what is in it, a student shows their attendance and scores, a grade shows its percentage, a name or an ID can be copied, the university's name replays the opening, and an empty spot hands over another line. It works in every screen and sheet, signed in or not, with a finger, a mouse or the keyboard (Shift+F10). Holding never presses the button underneath.
+
 ## 1.9.0 — A quotation with every opening, and who made the site
 - The home page shows a quotation, in English and Arabic with its author, new each time the site is opened (or returned to after ten seconds). None comes back until all have been seen. A code is scanned, breaks up, and its squares write the words. It can be pushed away to either side or closed.
 - 191 quotations in public/quotes.json, from the owner's list of 220: 28 repeats and one song lyric left out, 14 credited to who really said them, and those without a known source shown as "attributed to".

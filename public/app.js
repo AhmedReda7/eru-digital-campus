@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, app, t, h, esc, icon, store, call, closeSheets, stopCamera, paintChrome, credit } from './ui.js';
+import { S, on, tell, app, t, h, esc, icon, store, call, closeSheets, stopCamera, paintChrome, credit } from './ui.js';
 import { NAME } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
@@ -9,6 +9,7 @@ import { attend, grade } from './views/record.js';
 import { qr } from './views/student.js';
 import { account } from './views/account.js';
 import { intro, remember } from './intro.js';
+import './hold.js';
 
 // depth decides which way a screen slides in.
 const PAGES = {
@@ -28,7 +29,7 @@ let turn = 0, last = null;
 S.render = async function render() {
   const mine = ++turn;
   S.timers.forEach(clearInterval); S.timers = []; stopCamera();
-  for (const key of Object.keys(on)) delete on[key];
+  for (const list of [on, tell]) for (const key of Object.keys(list)) delete list[key];
   document.documentElement.lang = S.lang;
   document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
   document.title = NAME;

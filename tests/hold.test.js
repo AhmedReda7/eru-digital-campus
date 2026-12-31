@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { TIPS } from '../public/tips.js';
+
+const root = new URL('../public/', import.meta.url);
+const read = file => readFileSync(new URL(file, root), 'utf8');
+const views = readdirSync(new URL('views/', root)).map(f => `views/${f}`), source = [...views, 'ui.js', 'quote.js', 'app.js', 'intro.js'].map(f => [f, read(f)]);
+const known = new Set(source.flatMap(([, s]) => [...s.matchAll(/\btell\.(\w+) = /g)].map(m => m[1])));
+// The words a key can turn into: either itself, or the choices inside its template.
+const keys = value => value.includes('${') ? [...value.matchAll(/[?:] '(\w+)'/g)].map(m => m[1]) : [value];
+
+test('both languages say something about the same things', () => {
+  assert.deepEqual(Object.keys(TIPS.ar).sort(), Object.keys(TIPS.en).sort());
+  for (const [key, text] of Object.entries(TIPS.ar)) assert.ok(/[\u0600-\u06ff]/.test(text) && /^[^\u0600-\u06ff]+$/.test(TIPS.en[key]), key);
+});
+
+test('every control on every screen has something to say when it is held', () => {
+  let seen = 0;
+  for (const [file, s] of source) for (const [, before, action, after] of s.matchAll(/<([^<>]*?)data-do="([^"]+)"((?:[^<>]|=>)*)/g)) {
+    const own = (before + after).match(/data-tip="((?:\$\{[^}]*\}|[^"])+)"/)?.[1] ?? action;
+    if (own.startsWith('daytype_') || own.startsWith('look_')) continue;   // checked below, by value
+    for (const key of keys(own)) { seen++; assert.ok(TIPS.ar[key] || known.has(key) || known.has(action), `${file}: data-do="${action}" (${key})`); }
+  }
+  assert.ok(seen > 50, `only ${seen} controls were found`);
+  for (const key of ['daytype_work', 'daytype_off', 'daytype_research', 'look_light', 'look_dark', 'look_system']) assert.ok(TIPS.ar[key], key);
+});
+
+test('so does every link inside the site, and every page', () => {
+  const pages = [...read('app.js').matchAll(/(\w+): \{ view: /g)].map(m => m[1]);
+  assert.ok(pages.length > 7);
+  for (const page of pages) assert.ok(TIPS.ar[`page_${page}`], page);
+  const links = new Set(source.flatMap(([, s]) => [...s.matchAll(/href="#\/(\w+)/g)].map(m => m[1])));
+  for (const page of links) assert.ok(TIPS.ar[`go_${page}`] || page === 'courses', page);
+  for (const key of ['go_home', 'go_courses_ta', 'go_courses_student', 'go_new_ta', 'go_new_student', 'back']) assert.ok(TIPS.ar[key], key);
+});

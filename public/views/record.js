@@ -1,5 +1,5 @@
 // Recording: attendance (by ID or by scanning) and scores (by ID).
-import { S, on, t, h, esc, icon, bdi, call, pick, confirmSheet, celebrate, toast, topbar, empty, avatar, scanner, stopCamera, still, $ } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, call, pick, confirmSheet, celebrate, toast, topbar, empty, avatar, scanner, stopCamera, still, $ } from '../ui.js';
 import { WEEKS, digits } from '../core.js';
 import { queueSync } from '../sheets.js';
 
@@ -42,7 +42,7 @@ export async function attend(id) {
     const chips = [w.bonus ? `<button class="chip blue pop" data-do="undo" data-k="bonus" aria-label="${h('undo_bonus')}"><bdi dir="ltr">+${w.bonus}</bdi> ${h('bonus')}${icon('x')}</button>` : '',
       w.minus ? `<button class="chip red pop" data-do="undo" data-k="minus" aria-label="${h('undo_minus')}"><bdi dir="ltr">−${w.minus}</bdi> ${h('minus')}${icon('x')}</button>` : ''].join('');
     return `<div class="who-card">${head(current.name, current.id)}<div class="chips center">${chips}</div>
-      <button class="wide submit ${w.present ? 'done' : ''}" data-do="present">${icon('check')}<span>${h(w.present ? 'submitted' : 'submit_attendance')} · ${h('week_n', { n: week() })}</span></button>
+      <button class="wide submit ${w.present ? 'done' : ''}" data-do="present" data-tip="${w.present ? 'present_done' : 'present'}">${icon('check')}<span>${h(w.present ? 'submitted' : 'submit_attendance')} · ${h('week_n', { n: week() })}</span></button>
       <div class="two"><button class="adjust minus" data-do="minus">${icon('minus')}${h('minus')}</button><button class="adjust bonus" data-do="bonus">${icon('plus')}${h('bonus')}</button></div>${mode === 'qr' ? onward() : ''}</div>`;
   };
   const show = (animate = false) => {
@@ -52,6 +52,7 @@ export async function attend(id) {
   };
   const apply = result => { current.weeks = result.record.weeks; current.status = result.status; show(); $('#count').textContent = count(); queueSync(id); };
 
+  tell.week = () => ({ title: t('week_n', { n: week() }) });
   on.week = async () => {
     const chosen = await pick(t('week'), Array.from({ length: WEEKS }, (_, i) => [i + 1, i + 1]), week(), { grid: true });
     if (chosen) { weekOf[id] = Number(chosen); S.render(); }
@@ -117,7 +118,7 @@ export async function attend(id) {
 
   return `${topbar(h('attendance'), { back: `#/course/${id}` })}
     <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('present')}</span><bdi>${esc(c.name)}</bdi></p>
-    <div class="segmented" data-on-index="${mode === 'qr' ? 1 : 0}"><button data-do="mode" data-v="id" class="${mode === 'id' ? 'on' : ''}">${icon('edit')}${h('by_id')}</button><button data-do="mode" data-v="qr" class="${mode === 'qr' ? 'on' : ''}">${icon('qr')}${h('by_qr')}</button><i></i></div>
+    <div class="segmented" data-on-index="${mode === 'qr' ? 1 : 0}"><button data-do="mode" data-tip="mode_id" data-v="id" class="${mode === 'id' ? 'on' : ''}">${icon('edit')}${h('by_id')}</button><button data-do="mode" data-tip="mode_qr" data-v="qr" class="${mode === 'qr' ? 'on' : ''}">${icon('qr')}${h('by_qr')}</button><i></i></div>
     <button class="week-bar" data-do="week"><span>${h('week')}</span><b>${week()}</b><em>${h('change')}${icon('down')}</em></button>
     ${mode === 'id' ? idBox() : `<div id="cam" class="cam" hidden></div><button class="wide primary" data-do="camera">${icon('scan')}${h('open_camera')}</button>
       ${S.api.sampleQr ? `<button class="wide soft" data-do="pretend">${icon('qr')}${h('pretend_scan')}</button>` : ''}`}
@@ -136,7 +137,7 @@ export async function grade(id) {
   const card = () => {
     const have = current.scores[item().id];
     return `<div class="who-card">${head(current.name, current.id)}
-      <form data-do="save"><label class="scorebox"><input name="score" inputmode="decimal" autocomplete="off" dir="ltr" maxlength="6" required aria-label="${h('score')}" placeholder="—">${item().max ? `<span dir="ltr">/ ${item().max}</span>` : ''}</label>
+      <form data-do="save" data-tip="save_score"><label class="scorebox"><input name="score" inputmode="decimal" autocomplete="off" dir="ltr" maxlength="6" required aria-label="${h('score')}" placeholder="—">${item().max ? `<span dir="ltr">/ ${item().max}</span>` : ''}</label>
       ${have !== undefined ? `<p class="note">${h('already', { score: have })}</p>` : ''}<button class="wide submit">${icon('check')}${h('submit_score')}</button></form></div>`;
   };
   on.item = b => { itemOf[id] = b.dataset.id; S.render(); };
@@ -169,7 +170,7 @@ export async function grade(id) {
   };
 
   return `${topbar(h('grades'), { back: `#/course/${id}` })}
-    <div class="chips scroll">${c.items.map(i => `<button class="chip-btn ${i.id === item().id ? 'on' : ''}" data-do="item" data-id="${i.id}">${bdi(i.name)}</button>`).join('')}</div>
+    <div class="chips scroll">${c.items.map(i => `<button class="chip-btn ${i.id === item().id ? 'on' : ''}" data-do="item" data-tip="pick_item" data-id="${i.id}">${bdi(i.name)}</button>`).join('')}</div>
     <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('recorded')}</span><bdi>${esc(c.name)}</bdi></p>
     ${idBox()}<div id="student" aria-live="polite"></div>`;
 }

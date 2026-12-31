@@ -42,7 +42,7 @@ const push = {
 boot({
   push,
   status: () => post('status'),
-  quotes: () => fetch('quotes.json').then(r => r.json()),
+  library: async () => { const [quotes, moments, people] = await Promise.all(['quotes', 'moments', 'people'].map(name => fetch(name + '.json').then(r => r.json()))); return { quotes, moments, people }; },
   signup: v => post('signup', v),
   login: v => post('login', v),
   forgot: v => post('forgot', v),

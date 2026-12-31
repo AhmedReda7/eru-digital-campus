@@ -1,5 +1,5 @@
 // The list of courses, and everything an assistant sets up inside one.
-import { S, on, t, h, esc, icon, bdi, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, field, empty, row, avatar, $, ENGLISH_INPUT } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, listed, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, field, empty, row, avatar, $, ENGLISH_INPUT } from '../ui.js';
 import { queueSync, sheetState, showTables, downloadExcel } from '../sheets.js';
 import { FACULTY, termOf } from '../core.js';
 import { studentCourse } from './student.js';
@@ -10,7 +10,7 @@ export async function courses() {
     on.ask = askToJoin;
     const card = (c, i) => row(c.requested
       ? { lead: avatar(c.name), title: bdi(c.name), sub: h('ask_waiting'), end: icon('clock'), tag: 'div', i }
-      : { lead: avatar(c.name), title: bdi(c.name), sub: c.confirmed ? c.tas.map(bdi).join('، ') : h('waiting_ta'), end: icon(c.confirmed ? 'next' : 'lock'), tag: 'a', attrs: `href="#/course/${c.id}"`, i });
+      : { lead: avatar(c.name), title: bdi(c.name), sub: c.confirmed ? listed(c.tas.map(bdi)) : h('waiting_ta'), end: icon(c.confirmed ? 'next' : 'lock'), tag: 'a', attrs: `href="#/course/${c.id}"`, i });
     return `${topbar(h('courses'))}${list.length ? `<div class="list">${list.map(card).join('')}</div><button class="wide soft" data-do="ask">${icon('plus')}${h('ask_join')}</button>`
       : empty('courses', t('no_courses_student'), `<button class="primary" data-do="ask">${icon('plus')}${h('ask_join')}</button>`)}`;
   }
@@ -19,8 +19,8 @@ export async function courses() {
   return `${topbar(h('courses'))}${list.length ? `<div class="list">${list.map((c, i) => row({
     lead: avatar(c.name), title: bdi(c.name), sub: [h('n_students', { n: c.students }), c.tas > 1 ? h('n_tas', { n: c.tas }) : ''].filter(Boolean).join(' · '),
     end: c.waiting ? `<b class="badge">${c.waiting}</b>` : icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div>`
-    : empty('courses', t('no_courses_ta'), `<button class="primary" data-do="add">${icon('plus')}${h('add_course')}</button>`)}
-    ${list.length ? `<button class="fab" data-do="add" aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
+    : empty('courses', t('no_courses_ta'), `<button class="primary" data-do="add" data-tip="add_course">${icon('plus')}${h('add_course')}</button>`)}
+    ${list.length ? `<button class="fab" data-do="add" data-tip="add_course" aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
 }
 
 // For a student who joined late: the course's code, and the request goes to its assistants.
@@ -79,7 +79,7 @@ export async function course(id) {
       <p class="muted">${h('invite_hint')}</p><button class="code-chip" data-do="copy" dir="ltr">${esc(c.code)}${icon('copy')}</button>`, { copy: () => copyText(c.code) });
   };
   on.info = () => {
-    const s = sheet(`<h2>${h('course_info')}</h2><form data-do="save">${courseFields(c)}<button class="primary wide">${h('save')}</button></form>`, {
+    const s = sheet(`<h2>${h('course_info')}</h2><form data-do="save" data-tip="save_course">${courseFields(c)}<button class="primary wide">${h('save')}</button></form>`, {
       save: async f => { if (await call('saveCourse', { course: id, ...values(f) })) { s.close(); celebrate(); queueSync(id); S.render(); } },
     });
   };
@@ -95,7 +95,7 @@ export async function course(id) {
         ? `<a class="sheet-card ready" href="${esc(link)}" target="_blank" rel="noopener"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_open')}</strong><small>${h(c.synced ? 'sheet_synced' : 'sheet_updating')}</small></span>${icon('link')}</a>${failed}`
         : state.failedSync
           ? `<button class="sheet-card off" data-do="retry"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_retry')}</small></span></button>`
-          : `<div class="sheet-card busy"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_making')}</small></span><b class="spinner"></b></div>`;
+          : `<div class="sheet-card busy" data-tip="sheet_making"><i>${icon('sheet')}</i><span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_making')}</small></span><b class="spinner"></b></div>`;
 
   const excelCard = !c.students.length ? '' : `<button class="sheet-card ready" data-do="excel"><i>${icon('download')}</i><span class="grow"><strong>${h('excel_title')}</strong><small>${h('excel_hint')}</small></span></button>`;
 
@@ -148,15 +148,22 @@ export async function students(id) {
     for (const el of document.querySelectorAll('[data-hay]')) el.hidden = !!q && !el.dataset.hay.includes(q);
   };
   on.all = async () => {
-    if (!await confirmSheet(t('confirm_all_ask', { names: waiting.slice(0, 5).map(p => `${p.name} (${p.email})`).join('، '), n: waiting.length }), t('confirm_all'))) return;
+    if (!await confirmSheet(t('confirm_all_ask', { names: listed(waiting.slice(0, 5).map(p => `${p.name} (${p.email})`)), n: waiting.length }), t('confirm_all'))) return;
     if (await call('confirm', { course: id, student: 'all' })) { celebrate(); S.render(); }
+  };
+  tell.student = b => {
+    const p = c.students.find(x => x.id === b.dataset.id), weeks = Object.values(p.weeks), sum = key => weeks.reduce((n, w) => n + (w[key] || 0), 0);
+    return {
+      title: p.name, text: p.id, list: [[t('attendance'), weeks.filter(w => w.present).length], [t('bonus'), sum('bonus')], [t('minus'), sum('minus')], ...c.items.filter(x => p.scores[x.id] !== undefined).map(x => [x.name, `${p.scores[x.id]}${x.max ? ` / ${x.max}` : ''}`])],
+      copy: [[t('copy_id'), p.id], [t('copy_name'), p.name]],
+    };
   };
   on.student = b => {
     const p = c.students.find(x => x.id === b.dataset.id);
     const s = sheet(`<section class="hero small">${avatar(p.name, 'xl')}<h2>${bdi(p.name)}</h2><p dir="ltr">${esc(p.id)}</p></section>
-      ${p.status === 'waiting' ? `<p class="note">${h('registered_as', { name: p.registered, email: p.email })}</p><button class="wide primary" data-do="ok">${h('confirm_account')}</button>` : ''}
+      ${p.status === 'waiting' ? `<p class="note">${h('registered_as', { name: p.registered, email: p.email })}</p><button class="wide primary" data-do="ok" data-tip="ok_account">${h('confirm_account')}</button>` : ''}
       ${p.status === 'none' ? `<p class="muted center">${h('no_account_yet')}</p>` : `<button class="wide soft" data-do="unlink">${h('reset_account')}</button>`}
-      <button class="wide soft red" data-do="remove">${icon('trash')}${h('remove_student')}</button>`, {
+      <button class="wide soft red" data-do="remove" data-tip="remove_student">${icon('trash')}${h('remove_student')}</button>`, {
       ok: async () => { if (await call('confirm', { course: id, student: p.id })) { s.close(); celebrate(); S.render(); } },
       unlink: async () => {
         if (!await confirmSheet(t('reset_ask', { name: p.name }), t('reset_account'), true)) return;
@@ -175,7 +182,7 @@ export async function students(id) {
 
   return `${topbar(h('students'), { back: `#/course/${id}` })}
     ${asks ? `<h2 class="section">${h('requests')}</h2>${asks}` : ''}
-    <form data-do="add" class="composer"><textarea name="list" dir="ltr" spellcheck="false" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('paste_hint')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
+    <form data-do="add" data-tip="add_students" class="composer"><textarea name="list" dir="ltr" spellcheck="false" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('step_students')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
     ${row({ lead: `<i class="bubble b2">${icon('send')}</i>`, title: `<bdi class="course-code" dir="ltr">${esc(c.studentCode)}</bdi>`, sub: h('request_code'), end: icon('copy'), attrs: 'data-do="code"' })}
     ${waiting.length ? `<div class="notice"><b class="badge">${waiting.length}</b><span class="grow">${h('accounts_waiting')}</span><button class="pill solid" data-do="all">${h('confirm_all')}</button></div>` : ''}
@@ -187,11 +194,11 @@ const PRESETS = ['p_quiz1', 'p_quiz2', 'p_quiz3', 'p_practical', 'p_assignment',
 export async function items(id) {
   const c = await call('course', { course: id }); if (!c) return '';
   const edit = item => {
-    const s = sheet(`<h2>${item.id ? h('edit_item') : h('add_item')}</h2><form data-do="save">
+    const s = sheet(`<h2>${item.id ? h('edit_item') : h('add_item')}</h2><form data-do="save" data-tip="save_item">
       ${field('name', t('item_name'), `required maxlength="40" ${ENGLISH_INPUT} value="${esc(item.name || '')}"`)}
       ${field('max', t('item_max'), `inputmode="decimal" maxlength="6" dir="ltr" value="${esc(item.max ?? '')}"`)}
       <button class="primary wide">${h('save')}</button></form>
-      ${item.id ? `<button class="wide soft red" data-do="remove">${icon('trash')}${h('delete')}</button>` : ''}`, {
+      ${item.id ? `<button class="wide soft red" data-do="remove" data-tip="remove_item">${icon('trash')}${h('delete')}</button>` : ''}`, {
       save: async f => { if (await call('saveItem', { course: id, item: item.id, name: f.elements.name.value, max: f.max.value })) { s.close(); celebrate(); queueSync(id); S.render(); } },
       remove: async () => {
         if (!await confirmSheet(t('remove_item_ask', { name: item.name }), t('delete'), true)) return;
@@ -200,6 +207,7 @@ export async function items(id) {
     });
     s.$(item.name ? 'input[name=max]' : 'input[name=name]')?.focus();
   };
+  tell.item = b => { const x = c.items.find(y => y.id === b.dataset.id); return { title: x.name, list: [...(x.max ? [[t('full_mark'), x.max]] : []), [t('recorded'), `${c.students.filter(p => p.scores[x.id] !== undefined).length} / ${c.students.length}`]] }; };
   on.preset = b => edit({ name: b.dataset.v });
   on.custom = () => edit({});
   on.item = b => edit(c.items.find(x => x.id === b.dataset.id));
