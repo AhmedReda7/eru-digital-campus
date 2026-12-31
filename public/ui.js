@@ -52,32 +52,40 @@ export async function call(name, args) {
   catch (e) { oops(e); if (e.code === 'auth') { S.me = null; restart(); } return null; }
 }
 
+// Lets something be pushed off to either side, like a phone's own notifications. `hold` runs when a finger lands on it, `rest` when it is let go and stays.
+export function slideAway(el, gone, { hold = () => {}, rest = () => {} } = {}) {
+  let from = null, far = 0;
+  el.addEventListener('pointerdown', e => { if (e.button) return; from = e.clientX; far = 0; hold(); });
+  el.addEventListener('pointermove', e => {
+    if (from === null) return;
+    far = e.clientX - from;
+    if (Math.abs(far) < 8) return;
+    el.setPointerCapture(e.pointerId);
+    el.style.transition = 'none';
+    el.style.translate = `${far}px 0`; el.style.opacity = Math.max(.25, 1 - Math.abs(far) / 320);
+  });
+  const end = () => {
+    if (from === null) return;
+    from = null;
+    const off = Math.abs(far) > 70;
+    el.style.transition = 'translate .22s ease-out, opacity .22s';
+    el.style.translate = off ? `${Math.sign(far) * innerWidth}px 0` : '0 0'; el.style.opacity = off ? 0 : 1;
+    if (off) setTimeout(gone, 230); else rest();
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  // Pushing it is not tapping it.
+  el.addEventListener('click', e => { if (Math.abs(far) >= 8) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+}
+
 // The banner a phone would show, used where real notifications are not available.
 export function banner(title, body, note = '') {
   const el = document.createElement('button');
   el.className = 'push-banner';
   el.innerHTML = `<b>${icon('cap')}</b><span><strong>${esc(title)}</strong><small>${esc(body)}</small>${note ? `<small class="why">${esc(note)}</small>` : ''}</span>`;
   document.body.append(el);
-  let timer = setTimeout(() => el.remove(), 5500), from = null, far = 0;
-  // Slides away to either side, or goes with a tap, like a phone's own.
-  el.onpointerdown = e => { from = e.clientX; far = 0; clearTimeout(timer); el.setPointerCapture(e.pointerId); };
-  el.onpointermove = e => {
-    if (from === null) return;
-    far = e.clientX - from;
-    if (Math.abs(far) < 6) return;
-    el.style.animation = el.style.transition = 'none';
-    el.style.transform = `translateX(calc(-50% + ${far}px))`; el.style.opacity = Math.max(.25, 1 - Math.abs(far) / 320);
-  };
-  el.onpointerup = el.onpointercancel = () => {
-    if (from === null) return;
-    from = null;
-    el.style.transition = 'transform .22s ease-out, opacity .22s';
-    const gone = Math.abs(far) > 70;
-    el.style.transform = gone ? `translateX(calc(-50% + ${Math.sign(far) * innerWidth}px))` : 'translateX(-50%)';
-    el.style.opacity = gone ? 0 : 1;
-    timer = setTimeout(() => el.remove(), gone ? 230 : 4000);
-  };
-  el.onclick = () => { if (Math.abs(far) < 6) el.remove(); };
+  let timer = setTimeout(() => el.remove(), 5500);
+  slideAway(el, () => el.remove(), { hold: () => clearTimeout(timer), rest: () => { timer = setTimeout(() => el.remove(), 4000); } });
+  el.addEventListener('click', () => el.remove());
 }
 
 /* ---------- pieces ---------- */
@@ -88,6 +96,8 @@ export const avatar = (name, cls = '') => {
 };
 export const topbar = (title, { back, actions = '' } = {}) => `<header class="top">${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : ''}<h1>${title}</h1><div class="actions">${actions}</div></header>`;
 export const field = (name, label, attrs = '') => `<label class="field"><input name="${name}" placeholder=" " ${attrs}><span>${esc(label)}</span></label>`;
+// Who made the site, at the foot of every page.
+export const credit = () => `<p class="credit"><span>${h('credit')}</span><a href="https://wa.me/7med_reda" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('courses')}@7med_reda</a></p>`;
 export const empty = (iconName, text, extra = '') => `<div class="empty"><i>${icon(iconName)}</i><p>${esc(text)}</p>${extra}</div>`;
 export const row = ({ lead, title, sub = '', end = '', tag = 'button', attrs = '', i = 0 }) => `<${tag} class="row-item" style="--i:${i}" ${attrs}>${lead}<span class="grow"><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span>${end}</${tag}>`;
 

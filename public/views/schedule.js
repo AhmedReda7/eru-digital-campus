@@ -2,6 +2,7 @@
 import { S, on, t, h, esc, icon, bdi, call, go, sheet, pickTime, celebrate, topbar, field, empty, avatar, dayName, toast, still, ENGLISH_INPUT } from '../ui.js';
 import { DAYS, DAY_TYPES, KINDS, CLASSES, minutesOf } from '../core.js';
 import { setNotify, ringing } from '../notify.js';
+import { showQuote } from '../quote.js';
 
 const ICONS = { section: 'board', lecture: 'cap', office: 'office', quality: 'shield' };
 // A day that holds nothing: its picture, its name on the choice, and its title.
@@ -60,6 +61,7 @@ const switcher = own => `<div class="segmented">${[['#/', 'my_schedule', own], [
 export async function schedule() {
   const me = S.me, day = S.day ?? today(), type = me.days?.[day] || '', top = greeting(me), { circles, body } = week(me, day, true);
 
+  on.after = showQuote;
   on.periods = () => editPeriods();
   on.slot = b => editSlot(day, me.periods.find(p => p.id === b.dataset.p));
   on.daytype = async b => {
@@ -69,7 +71,7 @@ export async function schedule() {
   };
   const dayType = `<div class="segmented day-type">${['', ...DAY_TYPES[me.role]].map(v => `<button data-do="daytype" data-v="${v}" class="${type === v ? 'on' : ''}" aria-pressed="${type === v}">${v ? icon(AWAY[v].icon) : ''}${h(v ? AWAY[v].name : 'day_work')}</button>`).join('')}</div>`;
 
-  return `${top}
+  return `${top}<div id="quote" class="quote-slot"></div>
     ${me.role === 'student' ? switcher(true) : ''}
     ${circles}
     ${Object.keys(me.schedule).length ? '' : `<div class="nudge"><i>${icon('edit')}</i><p><strong>${h('write_schedule')}</strong><span>${h('write_schedule_hint')}</span></p></div>`}

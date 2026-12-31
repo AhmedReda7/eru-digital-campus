@@ -42,6 +42,7 @@ const push = {
 boot({
   push,
   status: () => post('status'),
+  quotes: () => fetch('quotes.json').then(r => r.json()),
   signup: v => post('signup', v),
   login: v => post('login', v),
   forgot: v => post('forgot', v),

@@ -42,6 +42,10 @@ export function welcome(me, { again = false } = {}) {
   if (me?.figure && (again || !seen().includes(tag(me)))) play(me);
 }
 
+let over = Promise.resolve(), finish = () => {};
+// Settles once the opening no longer covers the page.
+export const introOver = () => over;
+
 function play(me) {
   write('sessionStorage', SEEN, [...new Set([...seen(), tag(me)])]);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -55,6 +59,7 @@ function play(me) {
   if (!g) return;
   document.body.append(el);
   root.classList.add('opening');
+  over = new Promise(done => { finish = done; });
 
   const css = getComputedStyle(root), color = name => css.getPropertyValue(name).trim();
   const theme = { ink: color('--ink'), fill: color('--flag'), blue: color('--blue'), violet: color('--violet'), red: color('--red') };
@@ -78,13 +83,13 @@ function play(me) {
   let frame = 0, safety = 0, start = 0, name = null, landed = false;
   const done = () => {
     cancelAnimationFrame(frame); clearTimeout(safety); removeEventListener('resize', fit);
-    el.remove(); root.classList.remove('opening');
+    el.remove(); root.classList.remove('opening'); finish();
   };
   // The page shows through: its name is already where the squares are, the rest rises in.
   const land = () => {
     landed = true;
     document.querySelector('.campus-name')?.classList.add('still');
-    root.classList.remove('opening');
+    root.classList.remove('opening'); finish();
     el.classList.add('landed');
     setTimeout(done, 500);
   };
@@ -187,10 +192,10 @@ function breakUp(w, h, ratio, s, ox, oy, theme) {
   return { dust, to, step, mask, left, width, area, ink: rgb(theme.ink), inPage: !!letters.length };
 }
 
-function rgb(value) {
+export function rgb(value) {
   if (value.startsWith('rgb')) return value.match(/\d+/g).slice(0, 3).map(Number);
   const hex = value.slice(1), full = hex.length === 3 ? [...hex].map(c => c + c).join('') : hex;
   return [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16) || 0);
 }
-const tone = (a, b, p) => a.map((v, i) => Math.round(lerp(v, b[i], p)));
-const paint = (a, b, p) => `rgb(${tone(a, b, clamp(p)).join(',')})`;
+export const tone = (a, b, p) => a.map((v, i) => Math.round(lerp(v, b[i], p)));
+export const paint = (a, b, p) => `rgb(${tone(a, b, clamp(p)).join(',')})`;

@@ -1,5 +1,11 @@
 # سجل التغييرات
 
+## 1.9.0 — A quotation with every opening, and who made the site
+- The home page shows a quotation, in English and Arabic with its author, new each time the site is opened (or returned to after ten seconds). None comes back until all have been seen. A code is scanned, breaks up, and its squares write the words. It can be pushed away to either side or closed.
+- 191 quotations in public/quotes.json, from the owner's list of 220: 28 repeats and one song lyric left out, 14 credited to who really said them, and those without a known source shown as "attributed to".
+- Every page ends with "Developed by Ahmed Reda" and his WhatsApp.
+- The preview's notification closes with a tap again on phones.
+
 ## 1.8.2 — Clearer recording
 - The week is a large bar right above the ID box or the camera, and its number is on the submit button too.
 - One box to type in, saying "type the ID"; the empty card below it is gone, for attendance and for scores.

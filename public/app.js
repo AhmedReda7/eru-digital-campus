@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, app, t, h, esc, icon, store, call, closeSheets, stopCamera, paintChrome } from './ui.js';
+import { S, on, app, t, h, esc, icon, store, call, closeSheets, stopCamera, paintChrome, credit } from './ui.js';
 import { NAME } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
@@ -22,7 +22,7 @@ const TABS = {
   student: [['home', 'schedule', 'home'], ['qr', 'my_qr_short', 'qr'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
 };
 const frame = (html, tab, motion) => `<nav class="tabs"><span class="tabs-mark" dir="ltr"><i>${icon('cap')}</i><b>${esc(NAME)}</b></span>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}><i>${icon(ic)}</i><span>${h(label)}</span></a>`).join('')}</nav>
-  <main class="screen ${motion ? 'in-' + motion : 'still'}">${html}</main>`;
+  <main class="screen ${motion ? 'in-' + motion : 'still'}">${html}${credit()}</main>`;
 
 let turn = 0, last = null;
 S.render = async function render() {
