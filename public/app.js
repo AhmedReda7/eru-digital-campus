@@ -3,7 +3,7 @@ import { S, on, app, t, h, esc, icon, store, call, closeSheets, stopCamera, pain
 import { NAME } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
-import { schedule } from './views/schedule.js';
+import { schedule, tas } from './views/schedule.js';
 import { courses, course, students, items } from './views/courses.js';
 import { attend, grade } from './views/record.js';
 import { qr } from './views/student.js';
@@ -12,7 +12,7 @@ import { intro } from './intro.js';
 
 // depth decides which way a screen slides in.
 const PAGES = {
-  home: { view: schedule, depth: 0 }, courses: { view: courses, depth: 0 }, qr: { view: qr, depth: 0, role: 'student' }, account: { view: account, depth: 0 },
+  home: { view: schedule, depth: 0 }, tas: { view: tas, depth: 0, tab: 'home', role: 'student' }, courses: { view: courses, depth: 0 }, qr: { view: qr, depth: 0, role: 'student' }, account: { view: account, depth: 0 },
   course: { view: course, depth: 1, tab: 'courses' },
   attend: { view: attend, depth: 2, tab: 'courses', role: 'ta' }, grade: { view: grade, depth: 2, tab: 'courses', role: 'ta' },
   students: { view: students, depth: 2, tab: 'courses', role: 'ta' }, items: { view: items, depth: 2, tab: 'courses', role: 'ta' },

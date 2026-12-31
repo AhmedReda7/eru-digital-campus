@@ -30,3 +30,5 @@
 - D-26 (2026-12-31): light, dark or the phone's look, chosen per device.
 - D-27 (2026-12-31): Russian is paused; the site is Arabic and English for now (changes D-01).
 - D-28 (2026-12-31): the owner dislikes the picture opening. The picture is dropped; a drawn scene between a student and an assistant turns into the university name (changes D-25).
+- D-29 (2026-12-31): an assistant can make a whole weekday a day off or a research day. It is empty and silent; its entries are kept, not deleted (Claude's choice, told to the owner).
+- D-30 (2026-12-31): students see the timetables of the assistants who teach them (adds to the D-21 list). Only after the account is confirmed, as with grades (Claude's choice, told to the owner).

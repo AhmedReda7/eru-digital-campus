@@ -1,9 +1,11 @@
 // The week's timetable: days as circles, periods as cards. This is the home screen.
-import { S, on, t, h, esc, icon, bdi, call, sheet, pickTime, celebrate, topbar, field, dayName, toast, still } from '../ui.js';
-import { DAYS, KINDS, CLASSES, minutesOf } from '../core.js';
+import { S, on, t, h, esc, icon, bdi, call, go, sheet, pickTime, celebrate, topbar, field, empty, avatar, dayName, toast, still } from '../ui.js';
+import { DAYS, DAY_TYPES, KINDS, CLASSES, minutesOf } from '../core.js';
 import { setNotify } from '../notify.js';
 
 const ICONS = { section: 'board', lecture: 'cap', office: 'office', quality: 'shield' };
+// An assistant's day that holds nothing: its picture, its name on the choice, and its title.
+const AWAY = { off: { icon: 'cup', name: 'day_off', title: 'away_off' }, research: { icon: 'book', name: 'day_research', title: 'away_research' } };
 export const clock = time => {
   const [hour, minute] = time.split(':').map(Number);
   return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${t(hour < 12 ? 'am' : 'pm')}`;
@@ -11,35 +13,83 @@ export const clock = time => {
 const place = slot => [slot.building && t('building_n', { n: slot.building }), slot.lab && t('lab_n', { n: slot.lab })].filter(Boolean).join(' · ');
 const today = () => { const d = new Date().getDay(); return DAYS.includes(d) ? d : DAYS[0]; };
 
-export async function schedule() {
-  const me = S.me, day = S.day ?? today(), now = new Date(), minutes = now.getHours() * 60 + now.getMinutes();
-  const names = t('days_short').split(',');
-  const days = DAYS.map((d, n) => {
-    const count = me.periods.filter(p => me.schedule[`${d}:${p.id}`]).length;
-    return `<button class="story ${d === day ? 'on' : ''} ${d === now.getDay() ? 'today' : ''}" data-do="day" data-d="${d}" aria-pressed="${d === day}" aria-label="${esc(dayName(d))}" style="--i:${n}"><span><b>${esc(names[n])}</b></span><small>${'<i></i>'.repeat(Math.min(count, 4))}</small></button>`;
+// One person's week: the day circles, and what one day holds. Only your own week can be changed.
+function week(who, day, own) {
+  const names = t('days_short').split(','), now = new Date(), minutes = now.getHours() * 60 + now.getMinutes();
+  const circles = DAYS.map((d, n) => {
+    const away = AWAY[who.days?.[d]];
+    const count = away ? 0 : who.periods.filter(p => who.schedule[`${d}:${p.id}`]).length;
+    return `<button class="story ${d === day ? 'on' : ''} ${d === now.getDay() ? 'today' : ''} ${away ? 'away' : ''}" data-do="day" data-d="${d}" aria-pressed="${d === day}" aria-label="${esc(dayName(d))}${away ? ` - ${h(away.name)}` : ''}" style="--i:${n}"><span><b>${esc(names[n])}</b></span><small>${'<i></i>'.repeat(Math.min(count, 4))}</small></button>`;
   }).join('');
-  const slots = me.periods.map((p, n) => {
-    const slot = me.schedule[`${day}:${p.id}`], live = day === now.getDay() && minutes >= minutesOf(p.from) && minutes < minutesOf(p.to);
+  const type = who.days?.[day], away = AWAY[type];
+  const periods = () => who.periods.map((p, n) => {
+    const slot = who.schedule[`${day}:${p.id}`], live = day === now.getDay() && minutes >= minutesOf(p.from) && minutes < minutesOf(p.to);
     const inside = slot
       ? `<i>${icon(ICONS[slot.kind])}</i><span class="grow"><strong>${slot.course ? bdi(slot.course) : h('k_' + slot.kind)}</strong><small>${slot.course ? [h('k_' + slot.kind), esc(place(slot))].filter(Boolean).join(' · ') : ''}</small></span>`
-      : `<i>${icon('plus')}</i><span class="grow"><small>${h('free')}</small></span>`;
-    return `<li class="${live ? 'live' : ''}" style="--i:${n}"><time><b>${esc(clock(p.from))}</b><span>${esc(clock(p.to))}</span></time><button class="slot ${slot ? 'k-' + slot.kind : 'free'}" data-do="slot" data-p="${p.id}">${inside}${live ? `<em>${h('now')}</em>` : ''}</button></li>`;
+      : `<i>${icon(own ? 'plus' : 'cup')}</i><span class="grow"><small>${h(own ? 'free' : 'empty_slot')}</small></span>`;
+    const tag = own ? 'button' : 'div';
+    return `<li class="${live ? 'live' : ''}" style="--i:${n}"><time><b>${esc(clock(p.from))}</b><span>${esc(clock(p.to))}</span></time><${tag} class="slot ${slot ? 'k-' + slot.kind : 'free'}" ${own ? `data-do="slot" data-p="${p.id}"` : ''}>${inside}${live ? `<em>${h('now')}</em>` : ''}</${tag}></li>`;
   }).join('');
+  return {
+    circles: `<div class="stories">${circles}</div>`,
+    body: away ? `<div class="away-card ${type}"><i>${icon(away.icon)}</i><strong>${h(away.title)}</strong><span>${h(own ? 'away_mine' : 'away_theirs')}</span></div>` : `<ol class="slots">${periods()}</ol>`,
+  };
+}
 
+// The greeting with the bell, and what both timetable screens answer to.
+function greeting(me) {
+  on.bell = async () => { if (await setNotify(!S.me.notify)) S.render(); };
+  on.page = b => go(b.dataset.v);
   on.day = b => {
     const next = Number(b.dataset.d), forward = DAYS.indexOf(next) > DAYS.indexOf(S.day ?? today());
-    S.day = next; S.render().then(() => { if (!still()) document.querySelector('.slots')?.classList.add(forward ? 'swipe-next' : 'swipe-prev'); });
+    S.day = next;
+    S.render().then(() => {
+      if (still()) return;
+      document.querySelector('.slots')?.classList.add(forward ? 'swipe-next' : 'swipe-prev');
+      document.querySelector('.away-card')?.classList.add('pop-in');
+    });
   };
-  on.bell = async () => { if (await setNotify(!S.me.notify)) S.render(); };
+  const bell = `<button class="round ${me.notify ? 'lit' : ''}" data-do="bell" aria-pressed="${me.notify}" aria-label="${h('notifications')}">${icon(me.notify ? 'bell' : 'bell_off')}</button>`;
+  return topbar(h('hello', { name: me.name.trim().split(/\s+/)[0] }), { actions: bell });
+}
+
+// A student switches between their own week and their assistants'.
+const switcher = own => `<div class="segmented">${[['#/', 'my_schedule', own], ['#/tas', 'ta_schedules', !own]].map(([to, label, current]) => `<button data-do="page" data-v="${to}" class="${current ? 'on' : ''}" ${current ? 'aria-current="page"' : ''}>${h(label)}</button>`).join('')}</div>`;
+
+export async function schedule() {
+  const me = S.me, day = S.day ?? today(), type = me.days?.[day] || '', top = greeting(me), { circles, body } = week(me, day, true);
+
   on.periods = () => editPeriods();
   on.slot = b => editSlot(day, me.periods.find(p => p.id === b.dataset.p));
+  on.daytype = async b => {
+    if (b.dataset.v === type || !await call('saveDay', { day, type: b.dataset.v })) return;
+    S.me = await call('me') || S.me;
+    S.render().then(() => { if (!still()) document.querySelector('.away-card')?.classList.add('pop-in'); });
+  };
+  const dayType = `<div class="segmented day-type">${['', ...DAY_TYPES].map(v => `<button data-do="daytype" data-v="${v}" class="${type === v ? 'on' : ''}" aria-pressed="${type === v}">${v ? icon(AWAY[v].icon) : ''}${h(v ? AWAY[v].name : 'day_work')}</button>`).join('')}</div>`;
 
-  const bell = `<button class="round ${me.notify ? 'lit' : ''}" data-do="bell" aria-pressed="${me.notify}" aria-label="${h('notifications')}">${icon(me.notify ? 'bell' : 'bell_off')}</button>`;
-  return `${topbar(h('hello', { name: me.name.trim().split(/\s+/)[0] }), { actions: bell })}
-    <div class="stories">${days}</div>
+  return `${top}
+    ${me.role === 'student' ? switcher(true) : ''}
+    ${circles}
     ${Object.keys(me.schedule).length ? '' : `<div class="nudge"><i>${icon('edit')}</i><p><strong>${h('write_schedule')}</strong><span>${h('write_schedule_hint')}</span></p></div>`}
     <div class="day-title"><h2>${esc(dayName(day))}</h2><button class="pill" data-do="periods">${icon('clock')}${h('edit_periods')}</button></div>
-    <ol class="slots">${slots}</ol>`;
+    ${me.role === 'ta' ? dayType : ''}
+    ${body}`;
+}
+
+// The weeks of the assistants who teach a student. Nothing in it can be changed.
+export async function tas() {
+  const r = await call('taSchedules'); if (!r) return '';
+  const top = `${greeting(S.me)}${switcher(false)}`;
+  if (!r.tas.length) return `${top}${empty(r.waiting ? 'lock' : 'people', t(r.waiting ? 'tas_waiting' : 'tas_none'))}`;
+  const ta = r.tas.find(x => x.id === S.ta) || r.tas[0], day = S.day ?? today(), { circles, body } = week(ta, day, false);
+  const written = Object.keys(ta.schedule).length || Object.keys(ta.days).length;
+
+  on.ta = b => { S.ta = b.dataset.id; S.render(); };
+  return `${top}
+    <div class="ta-row">${r.tas.map(x => `<button class="ta-chip ${x.id === ta.id ? 'on' : ''}" data-do="ta" data-id="${x.id}" aria-pressed="${x.id === ta.id}">${avatar(x.name)}<span>${bdi(x.name)}</span></button>`).join('')}</div>
+    <p class="ta-courses">${ta.courses.map(bdi).join(' · ')}</p>
+    ${written ? `${circles}<div class="day-title"><h2>${esc(dayName(day))}</h2></div>${body}` : empty('clock', t('ta_no_schedule'))}`;
 }
 
 async function editSlot(day, period) {

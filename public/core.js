@@ -38,6 +38,8 @@ export const WEEKS = 16;
 export const NAME = 'Egyptian Russian University';
 export const KINDS = { ta: ['section', 'office', 'quality'], student: ['lecture', 'section'] };
 export const CLASSES = ['section', 'lecture']; // the kinds that have a course and a place
+// An assistant's whole day that holds nothing: a day off, or a day kept for research.
+export const DAY_TYPES = ['off', 'research'];
 const DEFAULT_PERIODS = [['09:00', '10:30'], ['10:30', '12:00'], ['12:00', '12:30'], ['12:30', '15:00']];
 const MAX_STUDENTS = 600;
 
@@ -165,6 +167,15 @@ const actions = {
     return { ok: true };
   },
 
+  // An empty type makes it a working day again. What was written on it is kept, but is neither shown nor rung meanwhile.
+  saveDay(s, u, { day, type }) {
+    need(u, 'ta');
+    if (!DAYS.includes(day) || !['', ...DAY_TYPES].includes(type)) fail('bad_input');
+    u.days ||= {};
+    if (type) u.days[day] = type; else delete u.days[day];
+    return { ok: true };
+  },
+
   createCourse(s, u, { name, groupLink, whatsapp }) {
     need(u, 'ta');
     const c = { id: nid(s, 'c'), name: text(name, 80), tas: [u.id], students: [], items: [], att: {}, scores: {}, confirmed: [], groupLink: cleanGroup(groupLink), contacts: {}, sheet: null, rev: 1, syncedRev: 0, lang: u.lang };
@@ -289,7 +300,21 @@ const actions = {
 const queries = {
   me(s, u) {
     return { id: u.id, role: u.role, name: u.name, email: u.email, studentId: u.studentId, notify: u.notify, lang: u.lang,
-      periods: u.periods, schedule: u.schedule, qr: u.role === 'student' ? qrToken(s, u.studentId) : undefined };
+      periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' ? qrToken(s, u.studentId) : undefined };
+  },
+  // The weeks of the assistants who teach a student, once an assistant of the course has confirmed the account.
+  taSchedules(s, u) {
+    need(u, 'student');
+    const enrolledIn = s.courses.filter(c => c.students.some(p => p.id === u.studentId)), tas = new Map();
+    for (const c of enrolledIn.filter(c => c.confirmed.includes(u.id))) {
+      for (const ta of c.tas.map(id => person(s, id)).filter(Boolean)) {
+        const days = ta.days || {}, open = Object.entries(ta.schedule).filter(([key]) => !days[key.split(':')[0]]);
+        const row = tas.get(ta.id) || { id: ta.id, name: ta.name, courses: [], periods: ta.periods, days, schedule: Object.fromEntries(open) };
+        row.courses.push(c.name);
+        tas.set(ta.id, row);
+      }
+    }
+    return { tas: [...tas.values()], waiting: enrolledIn.some(c => !c.confirmed.includes(u.id)) };
   },
   courses(s, u) {
     if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, students: c.students.length, tas: c.tas.length, waiting: c.students.filter(p => statusOf(s, c, p.id) === 'waiting').length }));
@@ -357,7 +382,7 @@ export function dueReminders(s, now) {
   const at = wallClock(now), due = [];
   for (const [key, when] of Object.entries(s.sent)) if (now - when > 2 * 864e5) delete s.sent[key];
   for (const u of s.users) {
-    if (!u.notify || !u.push?.length) continue;
+    if (!u.notify || !u.push?.length || u.days?.[at.day]) continue;
     for (const p of u.periods) {
       const slot = u.schedule[`${at.day}:${p.id}`], left = minutesOf(p.from) - at.minutes, key = `${at.date}|${u.id}|${p.id}|${p.from}`;
       if (!slot || left > LEAD || left <= -5 || s.sent[key]) continue;

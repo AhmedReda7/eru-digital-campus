@@ -214,3 +214,37 @@ test('reminders ring once before a filled period, in Cairo time, and never for e
   assert.equal(reminder('ru', { ...due[0], left: 0 }).title, 'Section DS now');
   assert.deepEqual(['ar', 'en', 'ru', 'xx', null].map(knownLang), ['ar', 'en', 'en', 'ar', 'ar']);
 });
+
+test('a day off or a research day shows nothing and never rings, and only an assistant sets one', () => {
+  const { s, at, ta, stu } = setup();
+  at(ta, 'saveSlot', { day: 4, period: 'p2', kind: 'office' });
+  for (const args of [{ day: 5, type: 'off' }, { day: 4, type: 'holiday' }, { day: 4 }]) assert.throws(() => at(ta, 'saveDay', args), code('bad_input'), JSON.stringify(args));
+  assert.throws(() => at(stu, 'saveDay', { day: 4, type: 'off' }), code('forbidden'));
+  at(ta, 'saveDay', { day: 4, type: 'research' });
+  assert.deepEqual(at(ta, 'me').days, { 4: 'research' });
+  Object.assign(s.users.find(u => u.id === ta), { notify: true, push: [{ endpoint: 'x' }] });
+  assert.deepEqual(dueReminders(s, T), []); // 10 minutes before p2 on a Thursday
+  at(ta, 'saveDay', { day: 4, type: '' });
+  assert.deepEqual(at(ta, 'me').days, {});
+  assert.deepEqual(at(ta, 'me').schedule['4:p2'], { kind: 'office' }); // what was written is back
+  assert.equal(dueReminders(s, T).length, 1);
+});
+
+test('a student sees the weeks of their own assistants only, and only once confirmed', () => {
+  const { at, ta, other, stu, course, person } = setup();
+  at(ta, 'saveSlot', { day: 6, period: 'p1', kind: 'section', course: 'DS', building: 'B', lab: '3' });
+  at(ta, 'saveSlot', { day: 0, period: 'p1', kind: 'office' });
+  at(ta, 'saveDay', { day: 0, type: 'off' });
+  at(other, 'createCourse', { name: 'Graphics' }); // Mariam is not in it
+  assert.deepEqual(at(stu, 'taSchedules'), { tas: [], waiting: true });
+  at(ta, 'confirm', { course, student: '900001' });
+  const seen = at(stu, 'taSchedules');
+  assert.equal(seen.waiting, false);
+  assert.deepEqual(seen.tas.map(x => [x.name, x.courses, x.days, Object.keys(x.schedule)]), [['Ahmed', ['DS'], { 0: 'off' }, ['6:p1']]]);
+  assert.deepEqual(Object.keys(seen.tas[0]).sort(), ['courses', 'days', 'id', 'name', 'periods', 'schedule']); // no email, nothing else
+  assert.throws(() => at(ta, 'taSchedules'), code('forbidden'));
+  const outsider = person('student', 'Sara', 'sara@eru.test', '900009');
+  assert.deepEqual(at(outsider, 'taSchedules'), { tas: [], waiting: false });
+  at(ta, 'removeStudent', { course, student: '900001' });
+  assert.deepEqual(at(stu, 'taSchedules').tas, []);
+});

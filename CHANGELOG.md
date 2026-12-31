@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 1.4.0 — Days off, and students see their assistants' timetables
+- An assistant marks any weekday as a day off or a research day: it shows empty and sends no reminder. What was written on it is kept and comes back with a working day.
+- A student has a second view beside their own timetable: the weeks of the assistants who teach them, to read only, once an assistant has confirmed their account.
+
 ## 1.3.1 — Leave a period empty
 - Writing the timetable, both the assistant and the student now have the choice "Leave empty". It replaces the assistant's separate red button.
 

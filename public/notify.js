@@ -8,7 +8,7 @@ export function nextSlot(me, now = new Date()) {
   const minutes = now.getHours() * 60 + now.getMinutes();
   for (let ahead = 0; ahead < 8; ahead++) {
     const day = (now.getDay() + ahead) % 7;
-    if (!DAYS.includes(day)) continue;
+    if (!DAYS.includes(day) || me.days?.[day]) continue;
     for (const p of me.periods) {
       const slot = me.schedule[`${day}:${p.id}`];
       if (slot && (ahead || Number(p.from.slice(0, 2)) * 60 + Number(p.from.slice(3)) > minutes)) return { slot, from: p.from, left: 10 };

@@ -48,6 +48,9 @@ export function seed(now = Date.now()) {
     if (i % 2 === 0) slot(ta, day, 'p4', i % 4 ? 'quality' : 'office');
     slot(student, day, 'p1', i % 2 ? 'section' : 'lecture', i % 2 ? c1 : c2, 'B', i % 2 ? '3' : '');
     if (i % 3 !== 1) slot(student, day, 'p2', 'section', c1, 'A', '1');
+    if (i % 2) slot(second, day, 'p2', 'section', c1, 'C', '2');
+    slot(second, day, 'p4', 'office');
   });
+  at(second, 'saveDay', { day: 1, type: 'research' });
   return s;
 }
