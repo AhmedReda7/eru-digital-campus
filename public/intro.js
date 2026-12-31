@@ -1,72 +1,161 @@
-// The opening: the campus gathers piece by piece, a burst of light, then the university's name.
+// The opening: a student shows her code, the assistant scans it, and the code's own squares
+// fly off to write the university's name where the sign-in page keeps it.
 // Once per visit; a tap skips it; not shown when the phone asks for less motion.
-import { nameLetters } from './brand.js';
+import { STAGE, SCENE_END, FLOOR, CODE, clamp, span, lerp, inOut, curve, drawScene, drawFloor, codeAt, card } from './scene.js';
+import { NAME } from './core.js';
 
-const COLS = 8, ROWS = 5;
-const spread = n => Math.round((Math.random() * 2 - 1) * n);
+const FLIGHT = 1.3;          // seconds from the code breaking up to the name being solid
+const CODE_INK = [16, 19, 31];
 
 export function intro() {
   let seen = false;
-  try { seen = !!sessionStorage.getItem('eru-intro-2'); sessionStorage.setItem('eru-intro-2', '1'); } catch {}
+  try { seen = !!sessionStorage.getItem('eru-intro-3'); sessionStorage.setItem('eru-intro-3', '1'); } catch {}
   if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  // Each piece starts far away and turned; the middle ones land first.
-  let pieces = '';
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    const dx = c - (COLS - 1) / 2, dy = r - (ROWS - 1) / 2;
-    pieces += `<i style="--c:${c};--r:${r};--x:${Math.round(dx * 70) + spread(90)}px;--y:${Math.round(dy * 110) + spread(170)}px;--z:${150 + Math.abs(spread(450))}px;--rx:${spread(170)}deg;--ry:${spread(170)}deg;--d:${Math.round(Math.hypot(dx, dy * 1.6) * 85)}ms"></i>`;
-  }
-  const sparks = Array.from({ length: 64 }, (_, n) => `<i style="--a:${Math.round(n * 5.625) + spread(5)}deg;--l:${130 + Math.abs(spread(170))}px;--k:${n % 4};--d:${Math.abs(spread(220))}ms"></i>`).join('');
-
-  const el = document.createElement('div');
-  el.className = 'intro wait';
-  el.dir = 'ltr';
-  el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = `<div class="intro-back"></div>
-    <div class="intro-stage"><div class="intro-photo">${pieces}<b></b></div><em></em><em></em><div class="intro-sparks">${sparks}</div></div>
-    <h1>${nameLetters()}</h1>
-    <p class="intro-flag"><i></i><i></i><i></i></p>`;
-  document.body.append(el);
   const root = document.documentElement;
+  const el = document.createElement('div');
+  el.className = 'intro';
+  el.setAttribute('aria-hidden', 'true');
+  const canvas = el.appendChild(document.createElement('canvas'));
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  document.body.append(el);
   root.classList.add('opening');
 
-  let timer = 0;
-  const done = () => { clearTimeout(timer); el.remove(); root.classList.remove('opening', 'arriving'); };
-  // Leaving: the picture flies to its place at the top of the sign-in page while the cover lifts.
-  const leave = () => {
-    const photo = el.querySelector('.intro-photo'), target = document.querySelector('.campus');
+  const css = getComputedStyle(root), color = name => css.getPropertyValue(name).trim();
+  const theme = { ink: color('--ink'), fill: color('--flag'), blue: color('--blue'), violet: color('--violet'), red: color('--red') };
+
+  // The stage is fitted to the screen and re-fitted if the screen changes size.
+  let w = 0, h = 0, s = 1, ox = 0, oy = 0, ratio = 1;
+  const fit = () => {
+    ratio = Math.min(devicePixelRatio || 1, 2);
+    w = el.clientWidth; h = el.clientHeight;
+    canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+    s = Math.min(w / STAGE.w, h / (STAGE.h + 40), 1.55);
+    ox = (w - STAGE.w * s) / 2; oy = (h - STAGE.h * s) / 2 - 22 * s;
+    el.style.setProperty('--s', s.toFixed(3));
+  };
+  const stage = () => g.setTransform(ratio * s, 0, 0, ratio * s, ratio * ox, ratio * oy);
+  const screen = () => g.setTransform(ratio, 0, 0, ratio, 0, 0);
+  fit();
+  addEventListener('resize', fit);
+
+  let frame = 0, safety = 0, start = 0, name = null, landed = false;
+  const done = () => {
+    cancelAnimationFrame(frame); clearTimeout(safety); removeEventListener('resize', fit);
+    el.remove(); root.classList.remove('opening');
+  };
+  // The page shows through: its name is already where the squares are, the rest rises in.
+  const land = () => {
+    landed = true;
+    document.querySelector('.campus-name')?.classList.add('still');
     root.classList.remove('opening');
-    // Clear up when the movement has really ended; the timer is only a safety net for a stalled phone.
-    timer = setTimeout(done, 2000);
-    const end = animation => animation.finished.then(done, done);
-    if (!target) return void end(el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.14)' }], { duration: 550, easing: 'ease-in', fill: 'forwards' }));
-    // The pieces are hidden behind the whole picture by now; dropping them keeps the flight light.
-    for (const piece of photo.querySelectorAll('i')) piece.remove();
-    // The page's own picture stays hidden until the flying one lands on it, cropped and rounded the same way.
-    root.classList.add('arriving');
-    const a = photo.getBoundingClientRect(), b = target.getBoundingClientRect(), look = getComputedStyle(target);
-    const scale = Math.max(b.width / a.width, b.height / a.height);
-    const x = b.left + b.width / 2 - (a.left + a.width * scale / 2), y = b.top + b.height / 2 - (a.top + a.height * scale / 2);
-    const cx = (a.width - b.width / scale) / 2, cy = (a.height - b.height / scale) / 2;
-    const round = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map(k => `${parseFloat(look[k]) / scale}px`).join(' ');
-    const dim = getComputedStyle(root).getPropertyValue('--photo').trim();
-    const flight = { duration: 750, easing: 'cubic-bezier(.65, 0, .25, 1)', fill: 'forwards' };
-    el.classList.add('leave');
-    for (const part of el.querySelectorAll('.intro-back, h1, .intro-flag, .intro-sparks')) part.animate([{ opacity: 0 }], { duration: 220, fill: 'forwards' });
-    end(photo.animate([{ transform: 'none', clipPath: 'inset(-120px -120px -120px -120px round 22px)' }, { transform: `translate(${x}px, ${y}px) scale(${scale})`, clipPath: `inset(${cy}px ${cx}px ${cy}px ${cx}px round ${round})` }], flight));
-    photo.querySelector('b').animate([{ borderRadius: '22px' }, { borderRadius: '0px', boxShadow: '0 0 0 0 transparent' }], flight);
-    // The dark look shows the picture a little dimmer.
-    if (dim && dim !== 'none') photo.querySelector('b').animate([{ filter: 'brightness(1)' }, { filter: dim }], flight);
+    el.classList.add('landed');
+    setTimeout(done, 500);
   };
   el.onclick = done;
 
-  // Start moving only when the picture has arrived, or after a short wait on a slow line.
-  const src = getComputedStyle(root).getPropertyValue('--campus').match(/url\(["']?(.*?)["']?\)/)?.[1];
-  const picture = new Image();
-  picture.src = src || '';
-  Promise.race([picture.decode().catch(() => {}), new Promise(r => setTimeout(r, 1800))]).then(() => {
-    if (!el.isConnected) return;
-    el.classList.remove('wait');
-    timer = setTimeout(leave, 4200);
-  });
+  const tick = now => {
+    start ||= now;
+    const t = (now - start) / 1000;
+    screen(); g.clearRect(0, 0, w, h);
+    if (t < SCENE_END) { stage(); drawScene(g, t, theme); }
+    else {
+      name ||= breakUp(w, h, ratio, s, ox, oy, theme);
+      flight(t - SCENE_END);
+      if (!landed && name.inPage && t >= SCENE_END + FLIGHT) land();
+      // Signed in already, so there is no name on the page to land on: show it, then leave.
+      if (!landed && !name.inPage && t >= SCENE_END + FLIGHT + .7) land();
+    }
+    frame = requestAnimationFrame(run);
+  };
+  // Whatever goes wrong while drawing, the page must not stay covered.
+  const run = now => { try { tick(now); } catch { done(); } };
+
+  function flight(t) {
+    const { dust, to, ink, left, width, mask, step, area } = name;
+    stage();
+    const at = codeAt(SCENE_END), gone = span(t, 0, .28);
+    if (gone < 1) { g.save(); g.globalAlpha = 1 - gone; card(g, at.x, at.y, at.scale, { screen: false }); g.restore(); }
+    screen();
+    // The bar the two stood behind becomes the line under the name.
+    const bar = inOut(span(t, .05, .95)), from = { x: ox + FLOOR.x * s, y: oy + FLOOR.y * s, w: FLOOR.w * s, h: FLOOR.h * s };
+    drawFloor(g, lerp(from.x, to.x, bar), lerp(from.y, to.y, bar), lerp(from.w, to.w, bar), lerp(from.h, to.h, bar), theme);
+    // The code lights up in the university's colours, breaks up, and the letters set solid
+    // from left to right behind the arriving squares.
+    const lit = span(t, 0, .24), edge = left - 30 + (width + 70) * span(t, .84, FLIGHT);
+    for (const p of dust) {
+      const gone = clamp((edge - p.to[0]) / 30);
+      if (gone >= 1) continue;
+      const q = clamp((t - p.wait) / p.time), e = inOut(q), [x, y] = curve(p.from, p.via, p.to, e), size = lerp(p.size, step * 1.15, e);
+      g.globalAlpha = 1 - gone;
+      g.fillStyle = q > .68 ? paint(p.tint, ink, (q - .68) / .32) : paint(CODE_INK, p.tint, lit);
+      g.fillRect(x - size / 2, y - size / 2, size, size);
+    }
+    for (const [from, to, alpha] of [[0, edge - 14, 1], [edge - 14, edge, .5]]) {
+      if (to <= left - 30) continue;
+      g.save(); g.beginPath(); g.rect(from, 0, Math.max(0, to - from), h); g.clip(); g.globalAlpha = alpha;
+      g.drawImage(mask, area.x * ratio, area.y * ratio, area.w * ratio, area.h * ratio, area.x, area.y, area.w, area.h); g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+
+  safety = setTimeout(done, 9000);
+  frame = requestAnimationFrame(run);
 }
+
+// Every dark square of the code gets a place inside the letters of the name.
+function breakUp(w, h, ratio, s, ox, oy, theme) {
+  // The name as it will finally look, at the screen's own sharpness.
+  const mask = document.createElement('canvas');
+  mask.width = Math.round(w * ratio); mask.height = Math.round(h * ratio);
+  const c = mask.getContext('2d', { willReadFrequently: true });
+  c.setTransform(ratio, 0, 0, ratio, 0, 0);
+  c.fillStyle = theme.ink;
+  const letters = [...document.querySelectorAll('.campus-name i')];
+  let size, to;
+  if (letters.length) {
+    const title = letters[0].closest('h1'), look = getComputedStyle(title), box = title.getBoundingClientRect();
+    size = parseFloat(look.fontSize);
+    c.font = `${look.fontWeight} ${look.fontSize} ${look.fontFamily}`;
+    const m = c.measureText(NAME), up = m.fontBoundingBoxAscent ?? size * .97, down = m.fontBoundingBoxDescent ?? size * .25;
+    for (const i of letters) { const r = i.getBoundingClientRect(); c.fillText(i.textContent, r.left, r.top + (r.height - up - down) / 2 + up); }
+    to = { x: box.left + box.width / 2 - 66, y: box.bottom - 4, w: 132, h: 4 };
+  } else {
+    size = Math.min(38, w * .084);
+    c.font = `800 ${size}px Alexandria, Plex, sans-serif`; c.textAlign = 'center';
+    ['Egyptian Russian', 'University'].forEach((text, n) => c.fillText(text, w / 2, h * .46 + n * size * 1.35));
+    to = { x: w / 2 - 66, y: h * .46 + size * 1.95, w: 132, h: 4 };
+  }
+
+  const data = c.getImageData(0, 0, mask.width, mask.height).data, step = Math.max(1.8, size / 15), points = [];
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {
+    if (data[((y * ratio | 0) * mask.width + (x * ratio | 0)) * 4 + 3] > 120) points.push([x, y]);
+  }
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]), left = Math.min(...xs), width = Math.max(1, Math.max(...xs) - left);
+  const area = { x: Math.floor(left - 8), y: Math.floor(Math.min(...ys) - 8), w: Math.ceil(width + 16), h: Math.ceil(Math.max(...ys) - Math.min(...ys) + 16) };
+  const [blue, violet, red] = [theme.blue, theme.violet, theme.red].map(rgb);
+  const code = codeAt(SCENE_END).box, cell = code.size / CODE.n * s;
+  const middle = [ox + (code.x + code.size / 2) * s, oy + (code.y + code.size / 2) * s];
+  const dust = points.map(([x, y], n) => {
+    const [cx, cy] = CODE.cells[(n * 37) % CODE.cells.length];
+    const from = [ox + code.x * s + (cx + Math.random()) * cell, oy + code.y * s + (cy + Math.random()) * cell];
+    const along = (x - left) / width;
+    // Every square leaves in the same turning direction, so the burst reads as one swirl.
+    const turn = .9 + Math.random() * .7;
+    return {
+      from, to: [x, y], via: [(from[0] + x) / 2 - (from[1] - middle[1]) * turn, (from[1] + y) / 2 + (from[0] - middle[0]) * turn],
+      wait: .08 + along * .34 + Math.random() * .1, time: .6 + Math.random() * .16, size: cell * 1.02,
+      tint: along < .5 ? tone(blue, violet, along * 2) : tone(violet, red, along * 2 - 1),
+    };
+  });
+  return { dust, to, step, mask, left, width, area, ink: rgb(theme.ink), inPage: !!letters.length };
+}
+
+function rgb(value) {
+  if (value.startsWith('rgb')) return value.match(/\d+/g).slice(0, 3).map(Number);
+  const hex = value.slice(1), full = hex.length === 3 ? [...hex].map(c => c + c).join('') : hex;
+  return [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16) || 0);
+}
+const tone = (a, b, p) => a.map((v, i) => Math.round(lerp(v, b[i], p)));
+const paint = (a, b, p) => `rgb(${tone(a, b, clamp(p)).join(',')})`;

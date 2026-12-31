@@ -67,9 +67,9 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   assert.equal((await rpc(stu.cookie, 'me')).status, 401);
 });
 
-test('the pages, the opening and the campus picture are served with their types', async t => {
+test('the pages and the opening are served with their types', async t => {
   const { base } = await start(t, { store: fileStore(null) });
-  for (const [path, type] of [['/', 'text/html'], ['/theme.js', 'text/javascript'], ['/brand.js', 'text/javascript'], ['/campus.jpg', 'image/jpeg'], ['/icon-192.png', 'image/png'], ['/manifest.webmanifest', 'application/manifest+json']]) {
+  for (const [path, type] of [['/', 'text/html'], ['/theme.js', 'text/javascript'], ['/brand.js', 'text/javascript'], ['/intro.js', 'text/javascript'], ['/scene.js', 'text/javascript'], ['/icon-192.png', 'image/png'], ['/manifest.webmanifest', 'application/manifest+json']]) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
     assert.ok(r.headers.get('content-type').startsWith(type), path);

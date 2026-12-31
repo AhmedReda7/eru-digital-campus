@@ -21,7 +21,7 @@ const TABS = {
   ta: [['home', 'schedule', 'home'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
   student: [['home', 'schedule', 'home'], ['qr', 'my_qr_short', 'qr'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
 };
-const frame = (html, tab, motion) => `<nav class="tabs"><span class="tabs-mark" dir="ltr"><i></i><b>${esc(NAME)}</b></span>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}><i>${icon(ic)}</i><span>${h(label)}</span></a>`).join('')}</nav>
+const frame = (html, tab, motion) => `<nav class="tabs"><span class="tabs-mark" dir="ltr"><i>${icon('cap')}</i><b>${esc(NAME)}</b></span>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}><i>${icon(ic)}</i><span>${h(label)}</span></a>`).join('')}</nav>
   <main class="screen ${motion ? 'in-' + motion : 'still'}">${html}</main>`;
 
 let turn = 0, last = null;

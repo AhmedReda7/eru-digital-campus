@@ -1,5 +1,10 @@
 # سجل التغييرات
 
+## 1.3.0 — A student and an assistant open the site
+- New opening, drawn in the browser: the student shows her code, the assistant scans it, a tick and a bonus, then the code's own squares fly off and write "Egyptian Russian University" where the sign-in page keeps it. About five seconds, once per visit; a tap skips it; off with reduced motion.
+- The campus picture is gone from the opening and the sign-in pages (it is in the history at 1.1.0).
+- On wide screens the side bar shows a cap mark instead of the picture.
+
 ## 1.2.0 — Arabic and English only, for now
 - Russian is removed from the site, its pickers, reminders and fonts. An account or device that had chosen it now reads in English.
 - To bring it back, restore the `ru` words and Cyrillic fonts from 1.1.0 and add `ru` to `LANGS` in `public/i18n.js`.

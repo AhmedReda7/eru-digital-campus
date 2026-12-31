@@ -5,8 +5,7 @@ import { LANGS } from '../i18n.js';
 import { nameLetters } from '../brand.js';
 
 const title = () => `<h1 class="campus-name" dir="ltr" aria-label="${esc(NAME)}">${nameLetters()}</h1>`;
-const shell = (body, { back, photo } = {}) => `<div class="auth ${photo ? 'photo' : ''}">
-  ${photo ? `<figure class="campus" role="img" aria-label="${esc(NAME)}"><i></i></figure>` : ''}
+const shell = (body, { back } = {}) => `<div class="auth">
   <header>${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : '<span></span>'}<button class="pill" data-do="lang">${icon('globe')}${esc(LANGS.find(l => l[0] === S.lang)[1])}</button></header>
   <main class="auth-body">${body}</main></div>`;
 const password = (label = t('password'), auto = 'current-password') => `<div class="secret">${field('password', label, `type="password" required minlength="8" autocomplete="${auto}" dir="ltr"`)}<button type="button" class="peek" data-do="peek" aria-label="${h('show_password')}">${icon('eye')}</button></div>`;
@@ -52,7 +51,7 @@ export function auth(page, arg) {
   }
   if (page === 'new') return shell(`${title()}<h2 class="ask">${h('who_are_you')}</h2>
     <a class="role" href="#/new/ta" style="--i:0"><i>${icon('board')}</i><strong>${h('ta')}</strong>${icon('next')}</a>
-    <a class="role alt" href="#/new/student" style="--i:1"><i>${icon('cap')}</i><strong>${h('student')}</strong>${icon('next')}</a>`, { back: '#/', photo: true });
+    <a class="role alt" href="#/new/student" style="--i:1"><i>${icon('cap')}</i><strong>${h('student')}</strong>${icon('next')}</a>`, { back: '#/' });
 
   if (page === 'forgot') {
     if (S.status && !S.status.mail) return shell(`<div class="lead"><i>${icon('lock')}</i></div><h1>${h('forgot_title')}</h1><p class="muted center">${h('forgot_off')}</p>`, { back: '#/' });
@@ -73,5 +72,5 @@ export function auth(page, arg) {
     <a class="link center" href="#/forgot">${h('forgot')}</a>
     ${S.api.demo ? `<div class="trial"><small>${h('trial')}</small><button class="pill" data-do="demo" data-v="ta">${h('ta')}</button><button class="pill" data-do="demo" data-v="student">${h('student')}</button></div>` : ''}
     <footer><span>${h('no_account')}</span> <a href="#/new">${h('new_account')}</a></footer>
-    <p class="fine">${h('unofficial')}</p>`, { photo: true });
+    <p class="fine">${h('unofficial')}</p>`);
 }
