@@ -6,8 +6,11 @@ import { run, emptyState, signUp, sha256, DAYS } from '../public/core.js';
 export const TRIAL = { ta: { email: 'ta@demo.test', pass: 'trial-ta-2026' }, student: { email: 'student@demo.test', pass: 'trial-st-2026' } };
 export const hashed = (password, salt = Math.random().toString(36).slice(2)) => ({ salt, sha: sha256(salt + password) });
 
+// Fixed, so that a trial student's code shown on one device can be scanned on another. Made-up data, this preview only.
+export const SECRET = 'local-preview';
+
 export function seed(now = Date.now()) {
-  const s = emptyState('local-' + Math.random().toString(36).slice(2));
+  const s = emptyState(SECRET);
   const person = (role, name, email, password, studentId) => signUp(s, { role, name, email, studentId, lang: 'ar', pass: hashed(password) });
   const ta = person('ta', 'أحمد (معيد تجريبي)', TRIAL.ta.email, TRIAL.ta.pass);
   const second = person('ta', 'منى (معيدة تجريبية)', 'mona@demo.test', Math.random().toString(36));

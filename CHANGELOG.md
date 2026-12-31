@@ -4,6 +4,7 @@
 - New opening, drawn in the browser: the student (a young man) shows his code, the assistant scans it, a tick and a bonus, then the code's own squares fly off and write "Egyptian Russian University" where the sign-in page keeps it. About five seconds, once per visit; a tap skips it; off with reduced motion.
 - The campus picture is gone from the opening and the sign-in pages (it is in the history at 1.1.0).
 - On wide screens the side bar shows a cap mark instead of the picture.
+- Preview only: a refused camera now says to open the preview in Chrome, and a trial student's code can be scanned from a second device.
 
 ## 1.2.0 — Arabic and English only, for now
 - Russian is removed from the site, its pickers, reminders and fonts. An account or device that had chosen it now reads in English.

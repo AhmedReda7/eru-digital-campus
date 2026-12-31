@@ -92,7 +92,7 @@ export async function attend(id) {
   on.camera = async b => {
     if (S.camera) { stopCamera(); $('#cam').innerHTML = ''; $('#cam').hidden = true; b.innerHTML = `${icon('scan')}${h('open_camera')}`; return; }
     $('#cam').hidden = false;
-    if (!await scanner($('#cam'), scanned)) { $('#cam').hidden = true; return toast(t('no_camera'), true); }
+    if (!await scanner($('#cam'), scanned)) { $('#cam').hidden = true; return toast(t(S.api.preview ? 'no_camera_preview' : 'no_camera'), true); }
     b.innerHTML = `${icon('x')}${h('close_camera')}`;
   };
   // The preview cannot use the camera, so this stands in for pointing it at a student.

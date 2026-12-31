@@ -1,12 +1,13 @@
 // Single-device preview: the same rules as the server, with everything kept in this browser and trial accounts.
 import { boot } from '../public/app.js';
 import { run, signUp, cleanEmail, sha256, qrToken } from '../public/core.js';
-import { seed, hashed, TRIAL } from './demo-seed.js';
+import { seed, hashed, TRIAL, SECRET } from './demo-seed.js';
 
 const KEY = 'eru-one-4';
 let state, who = null;
 try { state = JSON.parse(localStorage.getItem(KEY)); who = localStorage.getItem(KEY + '-who'); } catch {}
 if (!state || state.v !== 2) state = seed();
+state.secret = SECRET; // also for a preview saved before the key was fixed
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY + '-who', who || ''); } catch {} };
 const stop = code => { throw Object.assign(new Error(code), { code }); };
 const strong = v => { if (typeof v !== 'string' || v.length < 8) stop('weak'); return hashed(v); };
