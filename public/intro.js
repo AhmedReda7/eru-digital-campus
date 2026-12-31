@@ -7,7 +7,7 @@ const spread = n => Math.round((Math.random() * 2 - 1) * n);
 
 export function intro() {
   let seen = false;
-  try { seen = !!sessionStorage.getItem('eru-intro'); sessionStorage.setItem('eru-intro', '1'); } catch {}
+  try { seen = !!sessionStorage.getItem('eru-intro-2'); sessionStorage.setItem('eru-intro-2', '1'); } catch {}
   if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
   // Each piece starts far away and turned; the middle ones land first.
