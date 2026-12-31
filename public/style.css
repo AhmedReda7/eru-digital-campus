@@ -273,7 +273,12 @@ a.row-item:hover, button.row-item:hover { background: var(--fill); }
 .looks button.on .ic { animation: pop .45s var(--spring); }
 .idbox input { width: 100%; height: 72px; border-radius: 20px; border: 2px solid transparent; background: var(--fill); text-align: center; font: 600 32px/1 'Plex', sans-serif; letter-spacing: .1em; outline: 0; transition: border-color .2s; }
 .idbox input:focus { border-color: var(--violet); }
-.idbox input::placeholder { color: var(--muted); opacity: .5; }
+.idbox input::placeholder { color: var(--muted); opacity: .8; font-size: 24px; letter-spacing: 0; }
+[dir=rtl] .idbox input:placeholder-shown { direction: rtl; letter-spacing: 0; }
+.week-bar { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; margin-bottom: 12px; padding: 8px 20px; border-radius: 20px; background: var(--grad); color: #fff; font-size: 22px; font-weight: 600; }
+.week-bar b { font: 700 46px/1 'Alexandria', 'Plex', sans-serif; }
+.week-bar em { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; font-style: normal; font-size: 15px; }
+.week-bar .ic { width: 18px; height: 18px; }
 .who-card { display: grid; justify-items: center; gap: 2px; margin-top: 14px; padding: 18px 16px 16px; border-radius: 26px; background: var(--fill); text-align: center; }
 .who-card { scroll-margin-bottom: calc(var(--tabs) + 14px); }
 .who-head { display: flex; align-items: center; gap: 14px; width: 100%; text-align: start; }
@@ -282,7 +287,6 @@ a.row-item:hover, button.row-item:hover { background: var(--fill); }
 .who-card .id { color: var(--muted); letter-spacing: .08em; }
 .who-card form, .who-card > .wide, .who-card .two { width: 100%; }
 .who-card .two { margin-top: 10px; }
-.who-card.ghost { background: none; border: 1.5px dashed var(--fill-2); color: var(--muted); padding-block: 34px; gap: 8px; }
 .who-card.pop-in { animation: card-in .42s var(--spring) both; }
 .who-card.request small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 .row-item .course-code { font: 600 20px/1.5 ui-monospace, monospace; letter-spacing: .2em; }
@@ -291,6 +295,8 @@ a.row-item:hover, button.row-item:hover { background: var(--fill); }
 .adjust { min-height: 52px; font-size: 16px; }
 .adjust.bonus { background: color-mix(in srgb, var(--blue) 15%, var(--bg)); color: var(--blue); }
 .adjust.minus { background: color-mix(in srgb, var(--red) 13%, var(--bg)); color: var(--red); }
+.adjust.go-next { background: var(--ink); color: var(--bg); }
+.adjust.go-search { background: var(--bg); color: var(--ink); }
 .who-card .chips { margin-block: 4px; }
 .who-card .chips:empty { display: none; }
 .who-card > .wide { margin-top: 10px; }

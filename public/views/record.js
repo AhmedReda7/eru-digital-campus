@@ -15,12 +15,14 @@ const float = (from, text, cls) => {
 };
 const find = (c, value) => { const id = digits(value).trim().toLowerCase(); return id ? c.students.find(p => p.id.toLowerCase() === id) : null; };
 const missing = (c, value) => digits(value).trim().length >= Math.min(20, ...c.students.map(p => p.id.length));
-const waitingCard = text => `<div class="who-card ghost">${icon('search')}<p>${esc(text)}</p></div>`;
+// One line under the box, only when there is something to say.
+const line = (text, bad) => text ? `<p class="${bad ? 'alert' : 'hint'} center">${esc(text)}</p>` : '';
+const notFound = (c, value) => line(missing(c, value) ? t('not_in_list') : '', true);
 const head = (name, id) => `<div class="who-head">${avatar(name)}<div class="grow"><h2>${bdi(name)}</h2><p class="id"><bdi dir="ltr">${esc(id)}</bdi></p></div></div>`;
 // Another ID that goes on from what is typed, so the typing may not be over.
 const longer = (c, p) => c.students.some(x => x !== p && x.id.toLowerCase().startsWith(p.id.toLowerCase()));
 const needStudents = (id, title) => `${topbar(h(title), { back: `#/course/${id}` })}${empty('people', t('no_students'), `<a class="btn primary" href="#/students/${id}">${h('step_students')}</a>`)}`;
-const idBox = () => `<label class="idbox"><input id="sid" data-on="find" inputmode="numeric" maxlength="20" autocomplete="off" dir="ltr" placeholder="ID" aria-label="${h('student_id')}"></label>`;
+const idBox = () => `<label class="idbox"><input id="sid" data-on="find" inputmode="numeric" maxlength="20" autocomplete="off" dir="ltr" placeholder="${h('type_id')}" aria-label="${h('student_id')}"></label>`;
 
 export async function attend(id) {
   const c = await call('course', { course: id }); if (!c) return '';
@@ -31,17 +33,19 @@ export async function attend(id) {
   const week = () => weekOf[id];
   const count = () => c.students.filter(p => p.weeks[week()]?.present).length;
 
+  // After a scan: on to the next student, or look one up by ID instead.
+  const onward = () => `<div class="two"><button class="adjust go-next" data-do="next">${h('next_student')}${icon('next')}</button><button class="adjust go-search" data-do="search">${icon('search')}${h('search_id')}</button></div>`;
   const card = () => {
     const w = current.weeks[week()] || blank;
     const chips = [w.bonus ? `<button class="chip blue pop" data-do="undo" data-k="bonus" aria-label="${h('undo_bonus')}"><bdi dir="ltr">+${w.bonus}</bdi> ${h('bonus')}${icon('x')}</button>` : '',
       w.minus ? `<button class="chip red pop" data-do="undo" data-k="minus" aria-label="${h('undo_minus')}"><bdi dir="ltr">−${w.minus}</bdi> ${h('minus')}${icon('x')}</button>` : ''].join('');
     return `<div class="who-card">${head(current.name, current.id)}<div class="chips center">${chips}</div>
-      <button class="wide submit ${w.present ? 'done' : ''}" data-do="present">${icon('check')}${h(w.present ? 'submitted' : 'submit_attendance')}</button>
-      <div class="two"><button class="adjust minus" data-do="minus">${icon('minus')}${h('minus')}</button><button class="adjust bonus" data-do="bonus">${icon('plus')}${h('bonus')}</button></div></div>`;
+      <button class="wide submit ${w.present ? 'done' : ''}" data-do="present">${icon('check')}<span>${h(w.present ? 'submitted' : 'submit_attendance')} · ${h('week_n', { n: week() })}</span></button>
+      <div class="two"><button class="adjust minus" data-do="minus">${icon('minus')}${h('minus')}</button><button class="adjust bonus" data-do="bonus">${icon('plus')}${h('bonus')}</button></div>${mode === 'qr' ? onward() : ''}</div>`;
   };
   const show = (animate = false) => {
     const box = $('#student'); if (!box) return;
-    box.innerHTML = current ? card() : waitingCard(mode === 'id' ? t('type_id') : t('point_camera'));
+    box.innerHTML = current ? card() : line(S.camera ? t('point_camera') : '');
     if (animate && current) box.firstElementChild.classList.add('pop-in');
   };
   const apply = result => { current.weeks = result.record.weeks; current.status = result.status; show(); $('#count').textContent = count(); queueSync(id); };
@@ -55,8 +59,7 @@ export async function attend(id) {
     const p = find(c, input.value);
     if (p) { if (current !== p) { current = p; via = 'id'; show(true); } return; }
     current = null;
-    const box = $('#student');
-    box.innerHTML = waitingCard(missing(c, input.value) ? t('not_in_list') : t('type_id'));
+    $('#student').innerHTML = notFound(c, input.value);
   };
   on.present = async () => {
     const p = current, was = p.weeks[week()]?.present;
@@ -82,7 +85,7 @@ export async function attend(id) {
     const p = c.students.find(x => x.id === r.id);
     if (p) { current = p; via = 'qr'; show(true); $('#student').firstElementChild.scrollIntoView({ block: 'end', behavior: still() ? 'auto' : 'smooth' }); return; }
     current = null;
-    $('#student').innerHTML = `<div class="who-card pop-in">${head(r.name || r.id, r.id)}<p class="alert">${h('not_in_course')}</p>${r.name ? `<button class="wide soft" data-do="enroll" data-id="${esc(r.id)}" data-name="${esc(r.name)}">${icon('plus')}${h('add_to_course')}</button>` : ''}</div>`;
+    $('#student').innerHTML = `<div class="who-card pop-in">${head(r.name || r.id, r.id)}<p class="alert">${h('not_in_course')}</p>${r.name ? `<button class="wide soft" data-do="enroll" data-id="${esc(r.id)}" data-name="${esc(r.name)}">${icon('plus')}${h('add_to_course')}</button>` : ''}${onward()}</div>`;
   };
   on.enroll = async b => {
     if (!await call('addStudents', { course: id, text: `${b.dataset.id}\t${b.dataset.name}` })) return;
@@ -90,19 +93,30 @@ export async function attend(id) {
     c.students = fresh.students; current = c.students.find(x => x.id === b.dataset.id); via = 'qr'; show(true); queueSync(id);
   };
   on.camera = async b => {
-    if (S.camera) { stopCamera(); $('#cam').innerHTML = ''; $('#cam').hidden = true; b.innerHTML = `${icon('scan')}${h('open_camera')}`; return; }
+    if (S.camera) { stopCamera(); $('#cam').innerHTML = ''; $('#cam').hidden = true; b.innerHTML = `${icon('scan')}${h('open_camera')}`; if (!current) show(); return; }
     $('#cam').hidden = false;
     if (!await scanner($('#cam'), scanned)) { $('#cam').hidden = true; return toast(t(S.api.preview ? 'no_camera_preview' : 'no_camera'), true); }
     b.innerHTML = `${icon('x')}${h('close_camera')}`;
+    if (!current) show();
   };
+  let turned = false; // the preview's button is standing in for the camera
+  on.next = async () => {
+    if (turned && !S.camera) return pretend();
+    current = null; show();
+    scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' });
+    if (!S.camera) await on.camera($('[data-do=camera]'));
+  };
+  on.search = async () => { modeOf[id] = 'id'; stopCamera(); await S.render(); $('#sid')?.focus(); };
   // The preview cannot use the camera, so this stands in for pointing it at a student.
   let turn = 0;
-  on.pretend = async () => scanned(await S.api.sampleQr(c.students[turn++ % c.students.length].id));
+  on.pretend = () => { turned = true; return pretend(); };
+  const pretend = async () => scanned(await S.api.sampleQr(c.students[turn++ % c.students.length].id));
   on.after = () => { show(); $('#sid')?.addEventListener('focus', e => e.target.select()); if (mode === 'id' && matchMedia('(pointer:fine)').matches) $('#sid')?.focus(); };
 
-  return `${topbar(h('attendance'), { back: `#/course/${id}`, actions: `<button class="pill solid" data-do="week">${h('week_n', { n: week() })}${icon('down')}</button>` })}
+  return `${topbar(h('attendance'), { back: `#/course/${id}` })}
     <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('present')}</span><bdi>${esc(c.name)}</bdi></p>
     <div class="segmented" data-on-index="${mode === 'qr' ? 1 : 0}"><button data-do="mode" data-v="id" class="${mode === 'id' ? 'on' : ''}">${icon('edit')}${h('by_id')}</button><button data-do="mode" data-v="qr" class="${mode === 'qr' ? 'on' : ''}">${icon('qr')}${h('by_qr')}</button><i></i></div>
+    <button class="week-bar" data-do="week"><span>${h('week')}</span><b>${week()}</b><em>${h('change')}${icon('down')}</em></button>
     ${mode === 'id' ? idBox() : `<div id="cam" class="cam" hidden></div><button class="wide primary" data-do="camera">${icon('scan')}${h('open_camera')}</button>
       ${S.api.sampleQr ? `<button class="wide soft" data-do="pretend">${icon('qr')}${h('pretend_scan')}</button>` : ''}`}
     <div id="student" aria-live="polite"></div>`;
@@ -133,7 +147,7 @@ export async function grade(id) {
       return;
     }
     current = null;
-    $('#student').innerHTML = waitingCard(missing(c, input.value) ? t('not_in_list') : t('type_id'));
+    $('#student').innerHTML = notFound(c, input.value);
   };
   on.save = async f => {
     const p = current, r = await call('score', { course: id, item: item().id, student: p.id, score: f.elements.score.value });
@@ -143,12 +157,11 @@ export async function grade(id) {
     last = t('last_saved', { name: p.name, score: p.scores[item().id] });
     current = null;
     $('#sid').value = ''; $('#sid').focus();
-    $('#student').innerHTML = waitingCard(last);
+    $('#student').innerHTML = line(last);
     $('#count').textContent = count();
   };
   on.after = () => {
     $('#sid').addEventListener('focus', e => e.target.select());
-    $('#student').innerHTML = waitingCard(t('type_id'));
     $('.chips.scroll .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     if (matchMedia('(pointer:fine)').matches) $('#sid').focus();
   };
