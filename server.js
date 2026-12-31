@@ -5,14 +5,14 @@ import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webpush from 'web-push';
-import { run, isAction, emptyState, signUp, cleanEmail, digits, sheetData, dueReminders, nextReminder, AppError } from './public/core.js';
+import { run, isAction, emptyState, signUp, adminAccount, approved, cleanEmail, digits, sheetData, dueReminders, nextReminder, AppError } from './public/core.js';
 import { translate, reminder, joinNote, testNote } from './public/i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 export const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'" };
-const MINUTE = 60_000, LOCK = 15 * MINUTE, SESSION = 14 * 864e5;
+const MINUTE = 60_000, LOCK = 15 * MINUTE, SESSION = 14 * 864e5, REFUSED = 30 * 864e5;
 const digest = v => createHash('sha256').update(v).digest('hex');
 const scrypt = (pw, salt = randomBytes(16).toString('hex')) => ({ salt, hash: scryptSync(pw, salt, 32).toString('hex') });
 const checks = (pw, p) => !!p && timingSafeEqual(Buffer.from(scrypt(pw, p.salt).hash, 'hex'), Buffer.from(p.hash, 'hex'));
@@ -83,13 +83,24 @@ export function pushTarget(sub) {
 }
 
 /* ---------- API ---------- */
-// openTa: whether assistant accounts may be created when no TA_CODE is set. Only for a machine you run yourself.
-export function createHandler({ store, bridge = null, taCode = '', openTa = true, now = () => Date.now(), push = sendPush, testWait = 8000, site = 'https://eru-campus.vercel.app' }) {
+// admin: { email, password } of the one person who approves new accounts. Without it nobody can sign up, because nobody could let them in.
+export function createHandler({ store, bridge = null, admin = null, now = () => Date.now(), push = sendPush, testWait = 8000, site = 'https://eru-campus.vercel.app' }) {
   const reply = (status, body, extra = {}) => ({ status, body, ...extra });
   // Attempts counted over 15 minutes.
   const hits = (s, key) => { const f = s.failures[key]; return f && now() - f.at < LOCK ? f.n : 0; };
   const hit = (s, key) => { const n = hits(s, key); s.failures[key] = { n: n + 1, at: n ? s.failures[key].at : now() }; };
   const goodPassword = pw => typeof pw === 'string' && pw.length >= 8 && pw.length <= 100;
+  const boss = admin?.email && goodPassword(admin.password) ? { email: admin.email.trim().toLowerCase(), password: admin.password } : null;
+  // The state keeps a salted hash of the admin's password. Once the site's settings hold another password, the sessions opened with the old one are over.
+  let proven = '';
+  const bossStands = s => !!boss && !!s.admin && (proven === s.admin.hash || (checks(boss.password, s.admin) && !!(proven = s.admin.hash)));
+  function signInBoss(s, secure) {
+    if (!bossStands(s)) {
+      s.admin = scrypt(boss.password);
+      for (const [k, v] of Object.entries(s.logins)) if (v.user === 'admin') delete s.logins[k];
+    }
+    return signIn(s, adminAccount(s), secure);
+  }
 
   function signIn(s, user, secure) {
     const token = randomBytes(24).toString('hex');
@@ -97,6 +108,7 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
     for (const [k, v] of Object.entries(s.failures)) if (now() - v.at > LOCK) delete s.failures[k];
     for (const [k, v] of Object.entries(s.resets)) if (v.until < now()) delete s.resets[k];
     if (s.audit.length > 500) s.audit = s.audit.slice(-500);
+    s.users = s.users.filter(u => u.state !== 'refused' || now() - u.at < REFUSED);
     s.logins[digest(token)] = { user, until: now() + SESSION };
     return reply(200, { ok: true }, { dirty: true, cookie: `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION / 1000}${secure ? '; Secure' : ''}` });
   }
@@ -161,24 +173,25 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
 
   function route(s, path, body, sid, ip, secure) {
     const login = s.logins[sid ? digest(sid) : ''];
-    const me = login && login.until >= now() ? s.users.find(u => u.id === login.user) : null;
-    if (path === 'status') return reply(200, { mail: !!bridge, taCode: !!taCode, taClosed: !taCode && !openTa });
+    const me = login && login.until >= now() && (login.user !== 'admin' || bossStands(s)) ? s.users.find(u => u.id === login.user) : null;
+    if (path === 'status') return reply(200, { mail: !!bridge, closed: !boss });
     if (path === 'tick') return bridge && same(body.key, bridge.key) ? tick(s) : reply(403, { error: 'forbidden' });
     if (path === 'signup') {
       const key = `${ip}|signup`;
       // A whole class may sign up from one campus address, so the limit is generous.
       if (hits(s, key) >= 200) return reply(429, { error: 'too_many' });
       hit(s, key);
-      if (body.role === 'ta' && !taCode && !openTa) return reply(400, { error: 'ta_closed' }, { dirty: true });
-      if (body.role === 'ta' && taCode && !same(body.taCode, taCode)) return reply(400, { error: 'bad_ta_code' }, { dirty: true });
+      if (!boss) return reply(400, { error: 'closed' }, { dirty: true });
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
-      try { return signIn(s, signUp(s, { role: body.role, name: body.name, email: body.email, studentId: body.studentId, lang: body.lang, figure: body.figure, pass: scrypt(body.password) }), secure); }
+      try { return signIn(s, signUp(s, { role: body.role, name: body.name, email: body.email, studentId: body.studentId, staffId: body.staffId, lang: body.lang, figure: body.figure, pass: scrypt(body.password) }, now()), secure); }
       catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
     }
     const email = String(body.email ?? '').trim().toLowerCase();
     if (path === 'login') {
       const key = `${ip}|${email}`, all = `*|${email}`;
       if (hits(s, key) >= 5 || hits(s, all) >= 30) return reply(429, { error: 'too_many' });
+      // The admin uses the same page. Their address may also have an account of its own, with another password.
+      if (boss && email === boss.email && same(body.password, boss.password)) { delete s.failures[key]; delete s.failures[all]; return signInBoss(s, secure); }
       const u = email && s.users.find(v => v.email === email);
       if (!u || !checks(String(body.password ?? ''), u.pass)) { hit(s, key); hit(s, all); return reply(401, { error: 'login' }, { dirty: true }); }
       delete s.failures[key]; delete s.failures[all];
@@ -237,6 +250,7 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
         throw e;
       }
     }
+    if (me.role === 'admin' || !approved(me)) return reply(403, { error: me.role === 'admin' ? 'forbidden' : 'pending' });
     if (path === 'push-key') {
       const made = !s.vapid;
       s.vapid ||= webpush.generateVAPIDKeys();
@@ -293,13 +307,13 @@ export function createHandler({ store, bridge = null, taCode = '', openTa = true
       if (out.after) out = { ...out, ...await out.after() };
       send(out.status, out.body, out.cookie ? { 'set-cookie': out.cookie } : {});
     } catch (e) {
-      if (e instanceof AppError) return send(e.code === 'forbidden' ? 403 : 400, { error: e.code });
+      if (e instanceof AppError) return send(['forbidden', 'pending'].includes(e.code) ? 403 : 400, { error: e.code });
       console.error(e.message); send(500, { error: 'network' });
     }
   };
 }
 
-export const fromEnv = env => ({ bridge: env.SHEETS_URL && env.SHEETS_KEY ? googleBridge(env.SHEETS_URL, env.SHEETS_KEY) : null, taCode: env.TA_CODE || '', openTa: !env.VERCEL, ...(env.SITE_URL ? { site: env.SITE_URL } : {}) });
+export const fromEnv = env => ({ bridge: env.SHEETS_URL && env.SHEETS_KEY ? googleBridge(env.SHEETS_URL, env.SHEETS_KEY) : null, admin: env.ADMIN_EMAIL && env.ADMIN_PASSWORD ? { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD } : null, ...(env.SITE_URL ? { site: env.SITE_URL } : {}) });
 
 export function createApp(options) {
   const api = createHandler(options);
@@ -318,5 +332,8 @@ export function createApp(options) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 3000, host = process.env.HOST || '127.0.0.1';
-  createApp({ store: fileStore(join(root, '..', 'data', 'state-2.json')), ...fromEnv(process.env) }).listen(port, host, () => console.log(`http://${host}:${port}`));
+  const options = fromEnv(process.env);
+  // On your own machine an admin is made up for each run, unless one is set.
+  if (!options.admin) { options.admin = { email: 'admin@local.test', password: randomBytes(6).toString('hex') }; console.log(`admin: ${options.admin.email} / ${options.admin.password}`); }
+  createApp({ store: fileStore(join(root, '..', 'data', 'state-2.json')), ...options }).listen(port, host, () => console.log(`http://${host}:${port}`));
 }

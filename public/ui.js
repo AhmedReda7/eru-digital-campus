@@ -24,6 +24,7 @@ export const listed = parts => parts.join(S.lang === 'ar' ? '، ' : ', ');
 export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellcheck="false"';
 // Your figure in the opening: three faces, one picked. Native radios, so forms and screen readers know them.
 const FACES = { man: '👨', scarf: '🧕', hair: '👩' };
+export const face = figure => FACES[figure] || '🙂';
 export const figurePicker = (picked, attrs) => `<div class="faces" role="radiogroup" aria-label="${h('your_figure')}">${FIGURES.map(f => `<label><input type="radio" name="figure" value="${f}" aria-label="${h('figure_' + f)}" ${f === picked ? 'checked' : ''} ${attrs}><span aria-hidden="true">${FACES[f]}</span></label>`).join('')}</div>`;
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB' }[S.lang]);
 export const dayName = (d, style = 'long') => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2026, 7, 2 + d)); // 2 August 2026 is a Sunday

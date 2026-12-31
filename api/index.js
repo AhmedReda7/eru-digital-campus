@@ -1,4 +1,4 @@
-// Vercel entry point. Needs DATABASE_URL. SHEETS_URL and SHEETS_KEY connect Google (see google/README.md).
+// Vercel entry point. Needs DATABASE_URL, and ADMIN_EMAIL and ADMIN_PASSWORD for whoever approves accounts. SHEETS_URL and SHEETS_KEY connect Google (see google/README.md).
 import pg from 'pg';
 import { createHandler, pgStore, fromEnv } from '../server.js';
 import { AppError } from '../public/core.js';

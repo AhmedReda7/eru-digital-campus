@@ -1,0 +1,120 @@
+// The admin's only page: students who ask for an account in one box, assistants in the other, and a yes or a no for each.
+import { S, on, tell, t, h, esc, icon, bdi, avatar, topbar, call, confirmSheet, toast, empty, still, locale, restart, $, $$ } from '../ui.js';
+import { signOut } from './account.js';
+
+const LOOK = 15_000;   // how often new requests are looked for while the page is on screen
+const ROLES = { student: { name: 'students', icon: 'cap', all: 'all_students_ask' }, ta: { name: 'assistants', icon: 'board', all: 'all_assistants_ask' } };
+const pause = ms => new Promise(done => setTimeout(done, ms));
+let box = 'student', asks = [];
+const leaving = new Set();   // answered, and still on their way out
+const within = role => asks.filter(a => a.role === role);
+
+// What the other accounts and the courses' lists say about an ID.
+function hint(a) {
+  if (a.clash) return `<span class="chip ${a.clash === 'used' ? 'red' : 'amber'}">${h(a.clash === 'used' ? 'id_in_use' : 'same_id')}</span>`;
+  return a.listed ? `<span class="chip ${a.same ? 'green' : 'amber'}">${a.same ? `${icon('check')}${h('on_list')}` : h('listed_as', { name: a.listed })}</span>` : '';
+}
+const card = (a, i = 0) => `<article class="ask" data-tip="ask_card" data-id="${a.id}" style="--i:${Math.min(i, 8)}">
+    <div class="ask-head">${avatar(a.name)}<div class="grow"><h2>${bdi(a.name)}</h2><p><bdi dir="ltr">${esc(a.number)}</bdi></p><div class="ask-hint">${hint(a)}</div></div></div>
+    <div class="two"><button class="wide soft red" data-do="refuse">${h('refuse')}</button><button class="wide yes" data-do="approve" ${a.clash === 'used' ? 'disabled' : ''}>${icon('check')}${h('approve')}</button></div>
+    <div class="seal" aria-hidden="true"><svg viewBox="0 0 52 52"><path class="tick" d="M12 27l10 10 19-22"/><path class="cross" d="M14 14l24 24M38 14L14 38"/></svg></div></article>`;
+const nobody = () => empty('shield', t('none_asking'));
+
+export async function approvals() {
+  asks = (await call('accounts') || asks).filter(a => !leaving.has(a.id));
+  const waiting = S.api.waiting?.();   // in the preview: whoever came here from their own waiting account
+  if (waiting && within(waiting.role).length) box = waiting.role;
+  else if (!within(box).length && asks.length) box = asks[0].role;   // open on the box that has someone in it
+  const find = el => asks.find(a => a.id === el.closest('.ask').dataset.id);
+  const when = at => new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(at);
+
+  on.logout = () => signOut();
+  on.back_to_account = async () => { await S.api.turn(); restart(); };
+  on.box = b => {
+    if (b.dataset.v === box) return;
+    box = b.dataset.v;
+    for (const x of $$('.box')) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); }
+    $('.asks').innerHTML = within(box).map(card).join('');
+    $('.asks').className = `asks from-${box}`;
+    settle();
+  };
+  tell.ask_card = el => { const a = find(el); return a && { title: a.name, text: [a.number, a.email], list: [[t('signed_up'), when(a.at)]], copy: [[t('copy_id'), a.number], [t('copy_name'), a.name]] }; };
+  on.approve = b => answer([b.closest('.ask')], true, b);
+  on.refuse = async b => { const a = find(b); if (a && await confirmSheet(t('refuse_ask', { name: a.name }), t('refuse'), true) && b.isConnected) answer([b.closest('.ask')], false, b); };
+  on.all = async () => {
+    const sure = within(box).filter(a => !a.clash), left = within(box).length - sure.length;   // two with one ID are left for a closer look
+    if (sure.length && !await confirmSheet(t(ROLES[box].all, { n: sure.length }), t('approve_all'))) return;
+    const ids = new Set(sure.map(a => a.id));
+    if (left) toast(t('left_same_id', { n: left }));
+    answer($$('.ask').filter(el => ids.has(el.dataset.id)), true);
+  };
+  on.after = () => { S.timers.push(setInterval(() => { if (!document.hidden) refresh(); }, LOOK)); };
+
+  return `${topbar(h('approvals'), { actions: `<button class="pill" data-do="logout">${icon('exit')}${h('logout')}</button>` })}
+    <div class="boxes" role="tablist">${Object.entries(ROLES).map(([role, r]) => `<button class="box ${role === box ? 'on' : ''}" role="tab" aria-selected="${role === box}" data-do="box" data-tip="box_${role}" data-v="${role}"><b>${within(role).length}</b><i>${icon(r.icon)}</i><span>${h(r.name)}</span></button>`).join('')}</div>
+    <div class="fold ${within(box).length > 1 ? '' : 'shut'}"><div><button class="wide primary" data-do="all" data-tip="approve_all">${icon('checks')}${h('approve_all')}</button></div></div>
+    <div class="asks" role="tabpanel">${within(box).map(card).join('') || nobody()}</div>
+    ${waiting ? `<button class="link" data-do="back_to_account">${h('back_to_account', { name: waiting.name })}</button>` : ''}`;
+}
+
+// The answer spreads over a card from the button that was pressed, and the card leaves. Many go one after another.
+async function answer(els, approve, from) {
+  if (!els.length) return;
+  const ids = els.map(el => el.dataset.id), before = asks;
+  ids.forEach(id => leaving.add(id));
+  asks = asks.filter(a => !leaving.has(a.id));
+  counts();
+  navigator.vibrate?.(30);
+  const sent = call('decide', { ids, approve });
+  await Promise.all(els.map((el, i) => sendOff(el, approve, from, i)));
+  settle();
+  const done = await sent;
+  ids.forEach(id => leaving.delete(id));
+  if (!done) asks = [...before.filter(a => ids.includes(a.id)), ...asks];
+  if (!done || done.left.length) S.render(); else refresh();   // whoever was not answered comes back
+}
+async function sendOff(el, approve, from, i) {
+  const r = el.getBoundingClientRect(), b = (from || el.querySelector('[data-do=approve]')).getBoundingClientRect(), seen = r.top < innerHeight && r.bottom > 0;
+  if (still() || !seen) return el.remove();
+  await pause(Math.min(i, 8) * 90);
+  el.style.setProperty('--x', `${b.left + b.width / 2 - r.left}px`); el.style.setProperty('--y', `${b.top + b.height / 2 - r.top}px`);
+  el.classList.add(approve ? 'yes' : 'no');
+  await pause(560);
+  const side = (document.documentElement.dir === 'rtl' ? -1 : 1) * (approve ? 1 : -1), off = `translateX(${side * 80}%) rotate(${side * 6}deg)`, room = { height: `${r.height}px`, marginBottom: '12px', paddingBlock: '14px' };
+  await el.animate([{ ...room, opacity: 1, transform: 'none' }, { ...room, opacity: 0, transform: off, offset: .55 }, { height: 0, marginBottom: 0, paddingBlock: 0, opacity: 0, transform: off }], { duration: 420, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }).finished;
+  el.remove();
+}
+
+function counts() {
+  for (const el of $$('.box')) {
+    const b = el.querySelector('b'), n = String(within(el.dataset.v).length);
+    if (b.textContent === n) continue;
+    b.textContent = n;
+    if (!still()) b.animate([{ transform: 'scale(1.45)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.34, 1.56, .64, 1)' });
+  }
+}
+// What the page shows once every card is where it belongs.
+function settle() {
+  if (!$('.asks')) return;
+  if (!$('.asks').children.length) $('.asks').innerHTML = nobody();
+  $('.fold').classList.toggle('shut', within(box).length < 2);
+  counts();
+}
+// Whoever asked since comes in at the end; whoever was answered on another device goes. Cards on their way out are left alone.
+async function refresh() {
+  if (!$('.asks')) return;
+  let list;
+  try { list = await S.api.call('accounts'); } catch (e) { if (e.code === 'auth') { S.me = null; restart(); } return; }
+  const holder = $('.asks');
+  if (!holder) return;
+  asks = list.filter(a => !leaving.has(a.id));
+  const shown = new Map($$('.ask').map(el => [el.dataset.id, el])), wanted = within(box);
+  for (const [id, el] of shown) if (!leaving.has(id) && !wanted.some(a => a.id === id)) el.remove();
+  if (wanted.length) holder.querySelector('.empty')?.remove();
+  for (const a of wanted) {
+    const el = shown.get(a.id);
+    if (!el) { holder.insertAdjacentHTML('beforeend', card(a)); continue; }
+    el.querySelector('.ask-hint').innerHTML = hint(a); el.querySelector('[data-do=approve]').disabled = a.clash === 'used';
+  }
+  settle();
+}

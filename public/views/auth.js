@@ -1,16 +1,16 @@
-// Sign in, create an account, and get back in after forgetting the password.
+// Sign in, ask for an account, and get back in after forgetting the password.
 import { S, on, t, h, esc, icon, call, go, oops, restart, field, pick, store, figurePicker, foot, ENGLISH_INPUT } from '../ui.js';
 import { NAME } from '../core.js';
 import { LANGS } from '../i18n.js';
 import { nameLetters } from '../brand.js';
-import { welcome } from '../intro.js';
+import { welcome, remember } from '../intro.js';
 
 const title = () => `<h1 class="campus-name" dir="ltr" aria-label="${esc(NAME)}">${nameLetters()}</h1>`;
 const shell = (body, { back } = {}) => `<div class="auth">
   <header>${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : '<span></span>'}<button class="pill" data-do="lang">${icon('globe')}${esc(LANGS.find(l => l[0] === S.lang)[1])}</button></header>
   <main class="auth-body">${body}</main>${foot()}</div>`;
 const password = (label = t('password'), auto = 'current-password') => `<div class="secret">${field('password', label, `type="password" required minlength="8" autocomplete="${auto}" dir="ltr"`)}<button type="button" class="peek" data-do="peek" aria-label="${h('show_password')}">${icon('eye')}</button></div>`;
-const email = () => field('email', t('email'), 'type="email" required autocomplete="email" inputmode="email" dir="ltr"');
+const email = (value = '') => field('email', t('email'), `type="email" required autocomplete="email" inputmode="email" dir="ltr" value="${esc(value)}"`);
 
 // Runs a sign-in style request with the button busy, and shakes the form if it is refused.
 async function send(form, job) {
@@ -27,7 +27,7 @@ async function enter() {
   document.getElementById('toast').className = '';
   S.day = undefined;
   restart();
-  welcome(S.me);
+  if (S.me.state) remember(S.me); else welcome(S.me);   // the opening waits until they are let in
 }
 
 export function auth(page, arg) {
@@ -37,18 +37,22 @@ export function auth(page, arg) {
   };
   on.peek = b => { const input = b.parentElement.querySelector('input'); input.type = input.type === 'password' ? 'text' : 'password'; b.classList.toggle('on'); };
 
-  // On the real site assistant accounts need a code; without one set, they stay closed.
-  if (page === 'new' && arg === 'ta' && S.status?.taClosed) return shell(`<div class="lead"><i>${icon('lock')}</i></div><h1>${h('new_ta')}</h1><p class="muted center">${h('e_ta_closed')}</p>`, { back: '#/new' });
+  // Without an admin nobody could be let in, so nobody is asked to sign up.
+  if (page === 'new' && S.status?.closed) return shell(`<div class="lead"><i>${icon('lock')}</i></div><h1>${h('new_account')}</h1><p class="muted center">${h('e_closed')}</p>`, { back: '#/' });
   if (page === 'new' && (arg === 'ta' || arg === 'student')) {
+    const number = arg === 'ta' ? 'staffId' : 'studentId', draft = S.draft?.role === arg ? S.draft : {};   // whoever was refused finds what they wrote
     on.signup = f => send(f, async () => {
-      await S.api.signup({ role: arg, name: f.elements.name.value, studentId: f.elements.studentId?.value, figure: f.elements.figure.value, email: f.email.value, password: f.password.value, taCode: f.elements.taCode?.value, lang: S.lang });
+      await S.api.signup({ role: arg, name: f.elements.name.value, [number]: f.elements[number].value, figure: f.elements.figure.value, email: f.email.value, password: f.password.value, lang: S.lang });
+      S.draft = null;
       await enter();
     });
+    const filled = v => v ? `value="${esc(v)}"` : '';
     return shell(`<h1>${h(arg === 'ta' ? 'new_ta' : 'new_student')}</h1>
-      <form data-do="signup"><p class="faces-title">${h('your_figure')}</p>${figurePicker('', 'required')}${field('name', t('full_name'), `required maxlength="80" autocomplete="name" ${ENGLISH_INPUT}`)}
-      ${arg === 'student' ? field('studentId', t('student_id'), 'required maxlength="20" inputmode="numeric" autocomplete="off" dir="ltr"') : ''}
-      ${email()}${arg === 'ta' ? `<p class="hint">${h('ta_google')}</p>` : ''}${password(t('password_new'), 'new-password')}
-      ${arg === 'ta' && S.status?.taCode ? field('taCode', t('ta_code'), 'required autocomplete="off" dir="ltr"') : ''}
+      <form data-do="signup"><p class="faces-title">${h('your_figure')}</p>${figurePicker(draft.figure, 'required')}
+      <p class="hint center">${h('as_on_card')}</p>
+      ${field('name', t('full_name'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
+      ${field(number, t(arg === 'ta' ? 'staff_id' : 'student_id'), `required maxlength="20" ${arg === 'student' ? 'inputmode="numeric"' : ''} autocomplete="off" dir="ltr" ${filled(draft.number)}`)}
+      ${email(draft.email)}${arg === 'ta' ? `<p class="hint">${h('ta_google')}</p>` : ''}${password(t('password_new'), 'new-password')}
       <button class="primary wide">${h('create_account')}</button></form>`, { back: '#/new' });
   }
   if (page === 'new') return shell(`${title()}<h2 class="ask">${h('who_are_you')}</h2>
@@ -72,7 +76,7 @@ export function auth(page, arg) {
   return shell(`${title()}
     <form data-do="login">${email()}${password()}<button class="primary wide">${h('login')}</button></form>
     <a class="link center" href="#/forgot">${h('forgot')}</a>
-    ${S.api.demo ? `<div class="trial"><small>${h('trial')}</small><button class="pill" data-do="demo" data-v="ta">${h('ta')}</button><button class="pill" data-do="demo" data-v="student">${h('student')}</button></div>` : ''}
+    ${S.api.demo ? `<div class="trial"><small>${h('trial')}</small><button class="pill" data-do="demo" data-v="ta">${h('ta')}</button><button class="pill" data-do="demo" data-v="student">${h('student')}</button><button class="pill" data-do="demo" data-v="admin">${h('admin')}</button></div>` : ''}
     <footer><span>${h('no_account')}</span> <a href="#/new">${h('new_account')}</a></footer>
     <p class="fine">${h('unofficial')}</p>`);
 }

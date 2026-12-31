@@ -5,6 +5,13 @@ import { onApple, installed } from '../util.js';
 import { LANGS } from '../i18n.js';
 import { welcome, remember } from '../intro.js';
 
+// Signs out on this device, after a question unless `ask` is false.
+export async function signOut(ask = true) {
+  if (ask && !await confirmSheet(t('logout_ask'), t('logout'), true)) return;
+  await S.api.logout(); S.me = null; remember(null); document.getElementById('toast').className = '';
+  if (ask) restart();
+}
+
 const LOOKS = [['light', 'sun', 'light'], ['dark', 'moon', 'dark'], ['', 'device', 'system']];
 export async function account() {
   const me = S.me;
@@ -33,14 +40,11 @@ export async function account() {
   on.quotes = () => flip('quotes');
   on.intro = () => flip('intro');
   const lever = isOn => `<span class="switch ${isOn ? 'on' : ''}"><i></i></span>`;
-  on.logout = async () => {
-    if (!await confirmSheet(t('logout_ask'), t('logout'), true)) return;
-    await S.api.logout(); S.me = null; remember(null); document.getElementById('toast').className = ''; restart();
-  };
+  on.logout = () => signOut();
   on.wipe = async () => { if (await confirmSheet(t('wipe_ask'), t('wipe'), true)) { S.api.wipe(); S.me = null; remember(null); restart(); } };
   const steps = onApple() && !installed() && !S.api.preview;
   return `${topbar(h('account'))}
-    <section class="hero">${avatar(me.name, 'xl')}<h2>${bdi(me.name)}</h2><p><bdi dir="ltr">${esc(me.email)}</bdi></p>${me.studentId ? `<p class="id"><bdi dir="ltr">${esc(me.studentId)}</bdi></p>` : ''}</section>
+    <section class="hero">${avatar(me.name, 'xl')}<h2>${bdi(me.name)}</h2><p><bdi dir="ltr">${esc(me.email)}</bdi></p><p class="id"><bdi dir="ltr">${esc(me.studentId || me.staffId)}</bdi></p></section>
     <div class="list">
       ${row({ lead: `<i class="bubble b1">${icon('bell')}</i>`, title: h('notifications'), sub: h('notify_hint'), end: lever(bell), attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}
       ${bell ? row({ lead: `<i class="bubble b1">${icon('send')}</i>`, title: h('try_note'), sub: h('try_hint'), end: icon('next'), attrs: 'data-do="try"', i: 1 }) : ''}

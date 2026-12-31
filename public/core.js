@@ -108,23 +108,44 @@ export function parseStudents(raw) {
 }
 
 /* ---------- accounts ---------- */
-export const emailTaken = (s, email) => s.users.some(u => u.email === email);
+// A new account is 'pending' until the admin approves it. It is then 'new' until its owner has read so, and has no state after that. A 'refused' one may sign up again.
+export const approved = u => !u.state || u.state === 'new';
+// The number on the person's card: a student's own, or an assistant's.
+const numberOf = u => u.role === 'ta' ? u.staffId : u.studentId;
+const holderOf = (s, role, number) => s.users.find(u => u.role === role && numberOf(u) === number && approved(u));
 const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
-export function signUp(s, { role, name, email, studentId, pass, lang, figure }) {
+export function signUp(s, { role, name, email, studentId, staffId, pass, lang, figure }, now = Date.now()) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
-  email = cleanEmail(email);
-  if (emailTaken(s, email)) fail('email_taken');
-  const u = { id: nid(s, 'u'), role, name: english(name, 80), email, pass, lang: knownLang(lang), figure: FIGURES.includes(figure) ? figure : '', notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
-  if (role === 'student') {
-    u.studentId = cleanId(studentId);
-    if (accountOf(s, u.studentId)) fail('id_taken');
-  }
+  email = cleanEmail(email); name = english(name, 80);
+  if (!name.includes(' ')) fail('full_name');
+  const number = cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
+  if (before && before.state !== 'refused') fail('email_taken');
+  if (holderOf(s, role, number)) fail('id_taken');
+  if (before) dropAccount(s, before.id);
+  const u = { id: nid(s, 'u'), role, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, pass, state: 'pending', at: now, lang: knownLang(lang), figure: FIGURES.includes(figure) ? figure : '', notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   s.users.push(u);
   return u.id;
 }
+// The one account nobody signs up for: it belongs to whoever knows the admin's password. It has no email here, so nothing can be reset or taken through it.
+export function adminAccount(s) {
+  if (!person(s, 'admin')) s.users.push({ id: 'admin', role: 'admin', name: 'Admin', email: '', lang: knownLang(), figure: '', notify: false, periods: [], schedule: {}, push: [] });
+  return 'admin';
+}
+function dropAccount(s, id) {
+  for (const c of s.courses) { c.confirmed = c.confirmed.filter(x => x !== id); dropRequests(c, r => r.user === id); }
+  s.users = s.users.filter(u => u.id !== id);
+  for (const [k, v] of Object.entries(s.logins)) if (v.user === id) delete s.logins[k];
+}
+// One name is written in many ways: Mohamed and Mohammed, Youssef and Yousef, two names or the whole four.
+const soundOf = name => String(name).normalize('NFD').toLowerCase().replace(/\([^)]*\)/g, ' ').split(/[^a-z]+/).filter(Boolean)
+  .map(w => w.replace(/(.)h$/, '$1')).join('').replace(/[eiy]/g, 'a').replace(/o/g, 'u').replace(/q/g, 'k').replace(/j/g, 'g').replace(/(.)\1+/g, '$1');
+export function sameName(a, b) {
+  const [short, long] = [soundOf(a), soundOf(b)].sort((x, y) => x.length - y.length);
+  return short.length > 5 && long.startsWith(short);
+}
 
 /* ---------- courses ---------- */
-const accountOf = (s, studentId) => s.users.find(u => u.role === 'student' && u.studentId === studentId);
+const accountOf = (s, studentId) => holderOf(s, 'student', studentId);
 const person = (s, id) => s.users.find(u => u.id === id);
 const courseOf = (s, id) => s.courses.find(c => c.id === id) || fail('not_found');
 const need = (u, role) => { if (u.role !== role) fail('forbidden'); };
@@ -182,6 +203,23 @@ function termOfUser(s, u, now) {
 }
 
 const actions = {
+  // The admin's answer to new accounts. Of two that ask with one ID, one is wrong, so they are never approved together.
+  // It lets them into the site. Whose grades a student may see is still for an assistant to confirm: classmates know each other's names and IDs.
+  decide(s, u, { ids, approve }, now) {
+    need(u, 'admin');
+    if (!Array.isArray(ids) || typeof approve !== 'boolean') fail('bad_input');
+    const asked = new Set(ids), chosen = s.users.filter(x => x.state === 'pending' && asked.has(x.id));
+    const clash = x => holderOf(s, x.role, numberOf(x)) || chosen.some(y => y !== x && y.role === x.role && numberOf(y) === numberOf(x));
+    const left = approve ? chosen.filter(clash).map(x => x.id) : [];
+    for (const x of chosen.filter(y => !left.includes(y.id))) {
+      x.state = approve ? 'new' : 'refused'; x.at = now;
+      s.audit.push({ at: now, by: u.id, what: approve ? 'approve' : 'refuse', user: x.id });
+    }
+    return { left };
+  },
+  // The owner of a new account has read that it was approved.
+  begin(s, u) { delete u.state; return { ok: true }; },
+
   // Said once: the weeks that follow are counted from it.
   saveWeek(s, u, { week }, now) {
     if (!Number.isInteger(week) || week < 1 || week > WEEKS) fail('bad_input');
@@ -399,9 +437,7 @@ const actions = {
     c.confirmed = c.confirmed.filter(id => id !== a.id);
     // Someone another assistant has already confirmed keeps their account.
     if (s.courses.some(x => x.confirmed.includes(a.id) && !x.tas.includes(u.id))) return { kept: true };
-    for (const x of s.courses) { x.confirmed = x.confirmed.filter(id => id !== a.id); dropRequests(x, r => r.user === a.id); }
-    s.users = s.users.filter(x => x.id !== a.id);
-    for (const [k, v] of Object.entries(s.logins)) if (v.user === a.id) delete s.logins[k];
+    dropAccount(s, a.id);
     s.audit.push({ at: Date.now(), by: u.id, what: 'unlink', course: c.id, student });
     return { kept: false };
   },
@@ -409,8 +445,18 @@ const actions = {
 
 const queries = {
   me(s, u, _, now) {
-    return { id: u.id, role: u.role, name: u.name, email: u.email, studentId: u.studentId, notify: u.notify, lang: u.lang, figure: u.figure || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
-      term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' ? qrToken(s, u.studentId) : undefined };
+    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, notify: u.notify, lang: u.lang, figure: u.figure || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
+      term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined };
+  },
+  // New accounts that wait for the admin, oldest first, with what the courses' lists and the other accounts say about each ID.
+  accounts(s, u) {
+    need(u, 'admin');
+    const lists = new Map(s.courses.flatMap(c => c.students.map(p => [p.id, p.name]))), waiting = s.users.filter(x => x.state === 'pending'), times = {};
+    for (const x of waiting) { const key = `${x.role} ${numberOf(x)}`; times[key] = (times[key] || 0) + 1; }
+    return waiting.map(x => {
+      const listed = x.role === 'student' ? lists.get(x.studentId) : undefined;
+      return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: holderOf(s, x.role, numberOf(x)) ? 'used' : times[`${x.role} ${numberOf(x)}`] > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
+    });
   },
   // The weeks of the assistants who teach a student, once an assistant of the course has confirmed the account.
   taSchedules(s, u, _, now) {
@@ -462,8 +508,12 @@ const queries = {
   },
 };
 
+// All that an account may do while it is not approved, and all that the admin may do.
+const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide'];
 export function run(state, userId, name, args = {}, now = Date.now()) {
   const u = state.users.find(x => x.id === userId) || fail('auth');
+  if (u.role === 'admin' && !ADMIN.includes(name)) fail('forbidden');
+  if (!approved(u) && !WAITING.includes(name)) fail('pending');
   const fn = Object.hasOwn(actions, name) ? actions[name] : Object.hasOwn(queries, name) ? queries[name] : fail('bad_input');
   return fn(state, u, args && typeof args === 'object' ? args : {}, now);
 }

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { run, emptyState, signUp, sheetData } from '../public/core.js';
+import { run, emptyState, signUp, adminAccount, sheetData } from '../public/core.js';
 
 const here = v => JSON.parse(JSON.stringify(v)); // arrays made inside the script, as ours
 
@@ -60,9 +60,15 @@ function google() {
   return { context, post, props, books, mails, fetched, triggers, log, site };
 }
 
+// An assistant the admin has let in.
+function tutor(s, name, email) {
+  const id = signUp(s, { role: 'ta', name, email, staffId: String(700000 + s.users.length), pass: {} });
+  run(s, adminAccount(s), 'decide', { ids: [id], approve: true });
+  return id;
+}
 function courseData() {
   const s = emptyState('k');
-  const ta = signUp(s, { role: 'ta', name: 'A', email: 'ta@eru.test', pass: {} });
+  const ta = tutor(s, 'A One', 'ta@eru.test');
   const course = run(s, ta, 'createCourse', { name: 'DS' }).id;
   run(s, ta, 'addStudents', { course, text: '0012345 Ali\n900002 Cmd' });
   s.courses[0].students[1].name = '=cmd'; // as if something like this had got in
@@ -130,8 +136,8 @@ test('one sheet per course, shared with its assistants, rewritten on change, nev
   assert.deepEqual(here(grades.rows), [['Time', 'Student ID', 'Name', 'Component', 'Previous', 'New score', 'Action']]);
 
   const old = data();
-  const second = signUp(s, { role: 'ta', name: 'B', email: 'b@nogoogle.test', pass: {} });
-  const third = signUp(s, { role: 'ta', name: 'C', email: 'c@eru.test', pass: {} });
+  const second = tutor(s, 'B Two', 'b@nogoogle.test');
+  const third = tutor(s, 'C Three', 'c@eru.test');
   const code = run(s, ta, 'course', { course }).code;
   run(s, second, 'joinCourse', { code }); run(s, third, 'joinCourse', { code });
   run(s, ta, 'score', { course, item: s.courses[0].items[0].id, student: '0012345', score: 9 });
@@ -142,7 +148,7 @@ test('one sheet per course, shared with its assistants, rewritten on change, nev
   assert.deepEqual(book.editors, ['ta@eru.test', 'c@eru.test']);
   assert.equal(marks.rows[13][col('Quiz 1 (10)')], 9);
   assert.deepEqual(here(grades.rows[1].slice(1)), ['0012345', 'Ali', 'Quiz 1', '', 9, 'Added']);
-  assert.equal(marks.rows[6].find(v => String(v).startsWith('Eng.')), 'Eng. A, Eng. B, Eng. C');
+  assert.equal(marks.rows[6].find(v => String(v).startsWith('Eng.')), 'Eng. A One, Eng. B Two, Eng. C Three');
   g.post({ action: 'sync', key, ...old }); // arrives late
   assert.equal(marks.rows[13][col('Quiz 1 (10)')], 9);
   assert.equal(marks.protections.length, 1);

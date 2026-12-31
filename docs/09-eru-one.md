@@ -6,7 +6,7 @@ Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build ste
 | Part | Files |
 |---|---|
 | Rules and permissions, shared by server and preview | `public/core.js` |
-| Server: accounts, sessions, limits, sheets, password mail, reminders | `server.js`, `api/index.js` |
+| Server: accounts, the admin, sessions, limits, sheets, password mail, reminders | `server.js`, `api/index.js` |
 | Screens | `public/app.js`, `public/views/` |
 | Opening and looks | `public/intro.js`, `public/scene.js`, `public/theme.js`, `public/brand.js` |
 | Google side: sheets, mail, the five-minute clock | `google/bridge.gs` |
@@ -22,5 +22,5 @@ Written university approval, real database tables instead of one JSON row, backu
 security review.
 
 ## Needed from outside
-- `DATABASE_URL`, `TA_CODE`, `SHEETS_URL` and `SHEETS_KEY` in Vercel.
+- `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SHEETS_URL` and `SHEETS_KEY` in Vercel.
 - The Apps Script, deployed once from a Google account kept for the site.

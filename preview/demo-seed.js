@@ -1,9 +1,9 @@
 // Trial data for the single-device preview only. The server never loads this file.
 // To remove it later: delete this file and its two uses in preview/demo.js.
-import { run, emptyState, signUp, sha256, DAYS } from '../public/core.js';
+import { run, emptyState, signUp, adminAccount, sha256, DAYS } from '../public/core.js';
 
-// Made-up sign-ins for the two trial people. They work only in this preview.
-export const TRIAL = { ta: { email: 'ta@demo.test', pass: 'trial-ta-2026' }, student: { email: 'student@demo.test', pass: 'trial-st-2026' } };
+// Made-up sign-ins for the trial people. They work only in this preview.
+export const TRIAL = { ta: { email: 'ta@demo.test', pass: 'trial-ta-2026' }, student: { email: 'student@demo.test', pass: 'trial-st-2026' }, admin: { email: 'admin@demo.test', pass: 'trial-ad-2026' } };
 export const hashed = (password, salt = Math.random().toString(36).slice(2)) => ({ salt, sha: sha256(salt + password) });
 
 // Fixed, so that a trial student's code shown on one device can be scanned on another. Made-up data, this preview only.
@@ -11,11 +11,13 @@ export const SECRET = 'local-preview';
 
 export function seed(now = Date.now()) {
   const s = emptyState(SECRET);
-  const person = (role, name, email, password, figure, studentId) => signUp(s, { role, name, email, studentId, figure, lang: 'ar', pass: hashed(password) });
-  const ta = person('ta', 'Ahmed Hassan (trial)', TRIAL.ta.email, TRIAL.ta.pass, 'man');
-  const second = person('ta', 'Mona Adel (trial)', 'mona@demo.test', Math.random().toString(36), 'scarf');
-  const student = person('student', 'Mariam Adel (trial)', TRIAL.student.email, TRIAL.student.pass, 'scarf', '900002');
   const at = (user, name, args) => run(s, user, name, args, now);
+  const asks = (role, name, number, email, figure, password = Math.random().toString(36), ago = 0) => signUp(s, { role, name, email, studentId: number, staffId: number, figure, lang: 'ar', pass: hashed(password) }, now - ago);
+  // Approved, and let in already.
+  const person = (...of) => { const id = asks(...of); at(adminAccount(s), 'decide', { ids: [id], approve: true }); at(id, 'begin'); return id; };
+  const ta = person('ta', 'Ahmed Hassan (trial)', '700001', TRIAL.ta.email, 'man', TRIAL.ta.pass);
+  const second = person('ta', 'Mona Adel (trial)', '700002', 'mona@demo.test', 'scarf');
+  const student = person('student', 'Mariam Adel (trial)', '900002', TRIAL.student.email, 'scarf', TRIAL.student.pass);
 
   const names = ['Ahmed Samy', 'Mariam Adel', 'Youssef Khaled', 'Sara Mahmoud', 'Omar Hassan', 'Nour Tarek', 'Karim Wael', 'Malak Ashraf', 'Ziad Hany', 'Farah Ehab'];
   const ids = names.map((_, i) => String(900001 + i + (i >= 3))); // 900004 is the late student's
@@ -41,8 +43,12 @@ export function seed(now = Date.now()) {
   at(ta, 'adjust', { course: courses[0], week: 3, student: ids[1], kind: 'minus', from: scored[0].id }); // one taken off a quiz
   at(ta, 'confirm', { course: courses[0], student: 'all' });
   // A student who joined late: their request waits for an assistant of the first course.
-  const late = person('student', 'Hana Ibrahim (trial)', 'hana@demo.test', Math.random().toString(36), 'hair', '900004');
+  const late = person('student', 'Hana Ibrahim (trial)', '900004', 'hana@demo.test', 'hair');
   at(late, 'requestJoin', { code: at(ta, 'course', { course: courses[0] }).studentCode });
+  // New accounts for the admin to answer: one whose name is on a course's list, one nobody knows, one under another name.
+  [['student', 'Omar Hassan Ali (trial)', '900006', 'omar', 'man'], ['student', 'Laila Mostafa Kamal (trial)', '900021', 'laila', 'scarf'], ['student', 'Khaled Samir Nabil (trial)', '900008', 'khaled', 'man'],
+    ['ta', 'Youssef Nabil Adel (trial)', '700003', 'youssef', 'man'], ['ta', 'Salma Tarek Fouad (trial)', '700004', 'salma', 'hair']]
+    .forEach(([role, name, number, box, figure], i) => asks(role, name, number, `${box}@demo.test`, figure, undefined, (50 - i * 9) * 60_000));
 
   const slot = (user, day, period, kind, course = '', building = '', lab = '') => at(user, 'saveSlot', { day, period, kind, course, building, lab });
   const [c1, c2] = courseNames;

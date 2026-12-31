@@ -8,6 +8,8 @@ import { courses, course, students, items } from './views/courses.js';
 import { attend, grade } from './views/record.js';
 import { qr } from './views/student.js';
 import { account } from './views/account.js';
+import { review } from './views/review.js';
+import { approvals } from './views/admin.js';
 import { intro, remember } from './intro.js';
 import './hold.js';
 
@@ -18,12 +20,14 @@ const PAGES = {
   attend: { view: attend, depth: 2, tab: 'courses', role: 'ta' }, grade: { view: grade, depth: 2, tab: 'courses', role: 'ta' },
   students: { view: students, depth: 2, tab: 'courses', role: 'ta' }, items: { view: items, depth: 2, tab: 'courses', role: 'ta' },
 };
+// The one page of someone who is not let in yet, and the one page of the admin.
+const ONLY = { review: { view: review, depth: 0 }, admin: { view: approvals, depth: 0 } };
 const TABS = {
   ta: [['home', 'schedule', 'home'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
   student: [['home', 'schedule', 'home'], ['qr', 'my_qr_short', 'qr'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
 };
-const frame = (html, tab, motion) => `<nav class="tabs"><span class="tabs-mark" dir="ltr"><i>${icon('cap')}</i><b>${esc(NAME)}</b></span>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}><i>${icon(ic)}</i><span>${h(label)}</span></a>`).join('')}</nav>
-  <main class="screen ${motion ? 'in-' + motion : 'still'}">${html}${foot()}</main>`;
+const nav = tab => `<nav class="tabs"><span class="tabs-mark" dir="ltr"><i>${icon('cap')}</i><b>${esc(NAME)}</b></span>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}><i>${icon(ic)}</i><span>${h(label)}</span></a>`).join('')}</nav>`;
+const frame = (html, tab, motion) => `${tab ? nav(tab) : ''}<main class="screen ${tab ? '' : 'bare'} ${motion ? 'in-' + motion : 'still'}">${html}${foot()}</main>`;
 
 let turn = 0, last = null;
 S.render = async function render() {
@@ -42,14 +46,15 @@ S.render = async function render() {
   }
   S.me = await call('me') || S.me;
   if (!S.me || mine !== turn) return;
-  let key = Object.hasOwn(PAGES, name) ? name : 'home';
-  if (PAGES[key].role && PAGES[key].role !== S.me.role) key = 'home';
-  const page = PAGES[key], id = `${key}/${arg || ''}`;
+  const only = S.me.role === 'admin' ? 'admin' : S.me.state ? 'review' : '';
+  let key = only || (Object.hasOwn(PAGES, name) ? name : 'home');
+  if (!only && PAGES[key].role && PAGES[key].role !== S.me.role) key = 'home';
+  const page = only ? ONLY[only] : PAGES[key], id = `${key}/${arg || ''}`;
   const html = await page.view(arg);
   if (mine !== turn || !S.me) return;
   const motion = !last || last.depth < 0 ? 'rise' : last.id === id ? '' : page.depth > last.depth ? 'fwd' : page.depth < last.depth ? 'back' : 'tab';
   last = { id, depth: page.depth };
-  app.className = 'signed-in'; app.innerHTML = frame(html, page.tab || key, motion);
+  app.className = 'signed-in'; app.innerHTML = frame(html, only ? '' : page.tab || key, motion);
   if (motion) scrollTo(0, 0);
   on.after?.();
 };

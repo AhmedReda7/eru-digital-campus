@@ -13,7 +13,7 @@ const EDGE = 12;    // pixels kept free around the bubble
 
 const plain = el => (el?.innerText ?? '').replace(/\s+/g, ' ').trim();
 const label = el => plain(el.querySelector('strong, cite')) || el.getAttribute('aria-label') || plain(el);
-const pageKey = () => { const page = location.hash.split('/')[1]; return `page_${tip('page_' + page) ? page : 'home'}`; };
+const pageKey = () => { const page = S.me?.role === 'admin' ? 'admin' : location.hash.split('/')[1]; return `page_${tip('page_' + page) ? page : 'home'}`; };
 
 // A button, or anything marked with a tip.
 function control(el) {

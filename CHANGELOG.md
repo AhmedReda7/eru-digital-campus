@@ -1,5 +1,14 @@
 # سجل التغييرات
 
+## 1.12.0 — New accounts wait for the admin
+- An assistant types their own ID when signing up, and a student their full name and ID as on the card. One name alone is not accepted.
+- After signing up both see "Your account is being reviewed": their card, checked by a passing beam. The page changes by itself to "Your account is approved", with a stamp, and then the site opens.
+- The admin has one page, reached through the same sign-in page: a box for students and a box for assistants, approve or reject on every card, and approve all. New requests come in by themselves.
+- A card says when its ID is on a course's list, and under which name. Of two requests with the same ID, "approve all" lets neither in; the admin chooses.
+- A rejected person can correct their details and sign up again. A rejected account is forgotten after 30 days.
+- `ADMIN_EMAIL` and `ADMIN_PASSWORD` replace `TA_CODE`. Without them nobody can sign up. Changing the password ends the admin's old sessions.
+- Grades still open only after an assistant of the course confirms the student.
+
 ## 1.11.1 — The press-and-hold line on every page
 - The small line that says anything can be pressed and held is now at the foot of every page, signed in or not, above the maker's credit. It was only under the timetable.
 
