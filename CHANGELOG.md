@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 1.6.2 — Three assistants too
+- The assistant who scans is one of three as well: a man, a woman with a black bob, or a woman in a headscarf. The two are picked together at random from the nine pairs, never the same pair as the last one seen on that device.
+
 ## 1.6.1 — Three students in the opening
 - The student who shows the code is one of three, picked at random and never the same as the last one seen on that device: a young man, a young woman with her hair down, or a young woman in a headscarf.
 

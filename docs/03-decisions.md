@@ -38,3 +38,4 @@
 - D-34 (2026-12-31): the Google Sheet with an online link is what the department wants; the .xlsx stays as a second choice. The columns are the course's own grade items, and students go by ID.
 - D-35 (2026-12-31, how students ask was Claude's choice, told to the owner): a late student asks with a six-character student code of the course, separate from the assistants' code, and an assistant decides. A list of all courses to pick from was not offered, so that nobody sends requests to courses they were not given.
 - D-36 (2026-12-31): the student in the opening is one of three at random (man, woman with her hair down, woman in a headscarf), instead of the one young man chosen earlier that day.
+- D-37 (2026-12-31): the assistant in the opening is also one of three; the pair is random from nine. Never showing the same pair twice in a row is Claude's choice, told to the owner.

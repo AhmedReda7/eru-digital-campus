@@ -155,35 +155,82 @@ export const STUDENTS = {
   scarf: { draw: scarf, skin: '#efb991', sleeve: ['#ffbc49', '#f29c2b'] },
 };
 
-// ---------- the assistant: glasses, a navy jacket and the staff card on its lanyard ----------
-const TUTOR = { skin: '#dc9c71', sleeve: '#233a93' };
-function tutor(g, mood) {
-  shape(g, 'M-84 240 C-84 140 -70 90 -36 74 C-16 64 16 64 36 74 C70 90 84 140 84 240 Z', shade(g, -70, 70, 70, 220, '#3f6be0', '#1b2a70'));
-  rounded(g, -13, 30, 26, 46, 11, '#c4855c');
+// ---------- the assistant, one of three ----------
+// All three wear a navy jacket over a white shirt, glasses, and the staff card on its lanyard.
+function jacket(g, body, neck) {
+  shape(g, body, shade(g, -70, 70, 70, 220, '#3f6be0', '#1b2a70'));
+  rounded(g, -13, 30, 26, 46, 11, neck);
   shape(g, 'M-24 70 L0 134 L24 70 C10 64 -10 64 -24 70 Z', '#f7f8fc');
   shape(g, 'M-15 64 L-1 82 L-13 91 L-25 72 Z M15 64 L1 82 L13 91 L25 72 Z', '#dfe5f4');
   line(g, 'M-25 72 L-2 136 L-5 240', 'rgba(5,10,50,.3)', 3);
   line(g, 'M25 72 L2 136 L5 240', 'rgba(5,10,50,.3)', 3);
-  line(g, 'M-19 72 C-15 108 -7 130 0 142 C7 130 15 108 19 72', '#ee2b47', 4.5);
+}
+function staffCard(g, strap = 'M-19 72 C-15 108 -7 130 0 142 C7 130 15 108 19 72') {
+  line(g, strap, '#ee2b47', 4.5);
   rounded(g, -17, 139, 34, 43, 6, '#fff');
   oval(g, 0, 154, 7, 7, '#a9b4d6');
   rounded(g, -10, 165, 20, 3.5, 2, '#5b688f');
   rounded(g, -7, 172, 14, 3, 1.5, '#b6bfd9');
-  oval(g, -39, 8, 8, 10.5, TUTOR.skin); oval(g, 39, 8, 8, 10.5, TUTOR.skin);
-  oval(g, 0, 3, 39, 46, TUTOR.skin);
-  shape(g, 'M-38.6 8 C-37 36 -21 50 0 50 C21 50 37 36 38.6 8 C33 25 24 27 17 23 C10 18.5 -10 18.5 -17 23 C-24 27 -33 25 -38.6 8 Z', 'rgba(58,33,24,.5)');
-  face(g, mood);
-  shape(g, 'M-41 -3 C-50 -40 -29 -60 0 -58 C13 -67 41 -58 45 -34 C48 -23 44 -11 40 -1 C38 -17 34 -26 27 -30 C9 -21 -13 -20 -29 -30 C-35 -24 -40 -15 -41 -3 Z', shade(g, -30, -58, 30, -6, '#4a2f26', '#1d110d'));
-  line(g, 'M-23 -46 C-11 -54 6 -54 20 -50', 'rgba(255,255,255,.2)', 4);
-  const dx = mood.look * 4.5;
+}
+function glasses(g, look, temple) {
+  const dx = look * 4.5;
   for (const side of [-1, 1]) {
     const x = side * 15 + dx;
     oval(g, x, 2, 11.5, 11.5, 'rgba(190,225,255,.16)');
     g.beginPath(); g.arc(x, 2, 11.5, 0, TAU); g.strokeStyle = '#2b2442'; g.lineWidth = 2.6; g.stroke();
-    line(g, `M${x + side * 11.5} 0 L${side * 39} 1`, '#2b2442', 2.2);
+    line(g, `M${x + side * 11.5} 0 L${side * temple} 1`, '#2b2442', 2.2);
   }
   line(g, `M${dx - 3.5} 0 Q${dx} -3 ${dx + 3.5} 0`, '#2b2442', 2.4);
 }
+
+// A man with a short beard.
+function manTutor(g, mood) {
+  jacket(g, 'M-84 240 C-84 140 -70 90 -36 74 C-16 64 16 64 36 74 C70 90 84 140 84 240 Z', '#c4855c');
+  staffCard(g);
+  oval(g, -39, 8, 8, 10.5, '#dc9c71'); oval(g, 39, 8, 8, 10.5, '#dc9c71');
+  oval(g, 0, 3, 39, 46, '#dc9c71');
+  shape(g, 'M-38.6 8 C-37 36 -21 50 0 50 C21 50 37 36 38.6 8 C33 25 24 27 17 23 C10 18.5 -10 18.5 -17 23 C-24 27 -33 25 -38.6 8 Z', 'rgba(58,33,24,.5)');
+  face(g, mood);
+  shape(g, 'M-41 -3 C-50 -40 -29 -60 0 -58 C13 -67 41 -58 45 -34 C48 -23 44 -11 40 -1 C38 -17 34 -26 27 -30 C9 -21 -13 -20 -29 -30 C-35 -24 -40 -15 -41 -3 Z', shade(g, -30, -58, 30, -6, '#4a2f26', '#1d110d'));
+  line(g, 'M-23 -46 C-11 -54 6 -54 20 -50', 'rgba(255,255,255,.2)', 4);
+  glasses(g, mood.look, 39);
+}
+
+// A woman with a black bob, parted on one side.
+function hairTutor(g, mood) {
+  shape(g, 'M0 -64 C40 -64 58 -36 57 2 C56 30 64 54 56 74 C48 87 34 83 28 74 L-28 74 C-34 83 -48 87 -56 74 C-64 54 -56 30 -57 2 C-58 -36 -40 -64 0 -64 Z', shade(g, -40, -60, 40, 80, '#3a2e3c', '#17111a'));
+  jacket(g, 'M-80 240 C-80 148 -68 94 -34 76 C-16 66 16 66 34 76 C68 94 80 148 80 240 Z', '#c88b64');
+  staffCard(g);
+  oval(g, 0, 3, 37, 43, '#e0a47b');
+  face(g, mood, true);
+  const locks = shade(g, 0, -58, 0, 74, '#2f2431', '#17111a');
+  shape(g, 'M-39 8 C-47 -34 -22 -59 12 -58 C36 -57 47 -34 39 8 C36 -12 32 -25 21 -34 C9 -19 -12 -13 -32 -17 C-36 -9 -38 -2 -39 8 Z', locks);
+  shape(g, 'M-34 -22 C-50 4 -48 38 -55 64 C-54 77 -42 78 -34 68 C-42 48 -36 24 -37 2 C-36 -8 -33 -17 -30 -22 Z', locks);
+  shape(g, 'M34 -22 C50 4 48 38 55 64 C54 77 42 78 34 68 C42 48 36 24 37 2 C36 -8 33 -17 30 -22 Z', locks);
+  line(g, 'M-28 -44 C-16 -54 0 -57 14 -53', 'rgba(255,255,255,.22)', 4);
+  glasses(g, mood.look, 38);
+}
+
+// A woman in a lavender headscarf, with the lanyard over it.
+function scarfTutor(g, mood) {
+  jacket(g, 'M-80 240 C-80 148 -68 94 -34 76 C-16 66 16 66 34 76 C68 94 80 148 80 240 Z', '#c2845d');
+  shape(g, 'M0 -64 C37 -64 59 -36 59 0 C59 28 53 50 49 66 C43 86 22 99 0 101 C-22 99 -43 86 -49 66 C-53 50 -59 28 -59 0 C-59 -36 -37 -64 0 -64 Z', shade(g, -55, -55, 55, 100, '#c6abff', '#7550d8'));
+  staffCard(g, 'M-44 74 C-32 104 -11 128 0 142 C11 128 32 104 44 74');
+  oval(g, 0, 4, 37, 43, '#d8996f');
+  face(g, mood, true);
+  shape(g, 'M-37.5 0 C-40 -52 40 -52 37.5 0 C32 -26 17 -36 0 -36 C-17 -36 -32 -26 -37.5 0 Z', '#4f33a3');
+  line(g, 'M-49 30 C-44 66 -18 87 24 89', 'rgba(46,20,120,.3)', 3.2);
+  line(g, 'M47 38 C48 58 42 72 31 81', 'rgba(46,20,120,.22)', 3);
+  line(g, 'M-42 -36 C-31 -52 -12 -58 8 -56', 'rgba(255,255,255,.4)', 5);
+  glasses(g, mood.look, 37);
+}
+
+export const TUTORS = {
+  man: { draw: manTutor, skin: '#dc9c71' },
+  hair: { draw: hairTutor, skin: '#e0a47b' },
+  scarf: { draw: scarfTutor, skin: '#d8996f' },
+};
+const TUTOR_SLEEVE = ['#2c48ab', '#233a93'];
 
 // ---------- phones ----------
 export function code(g, x, y, size, color) {
@@ -226,8 +273,8 @@ export function drawFloor(g, x, y, w, h, theme) {
 }
 
 // The whole story, from two people popping up to the student's code filling the middle.
-export function drawScene(g, t, theme, who = 'man') {
-  const cast = STUDENTS[who] || STUDENTS.man;
+export function drawScene(g, t, theme, who = {}) {
+  const cast = STUDENTS[who.student] || STUDENTS.man, staff = TUTORS[who.tutor] || TUTORS.man;
   const leave = inOut(span(t, 2.9, SCENE_END));
   const show = back(span(t, .85, 1.35)), aim = back(span(t, 1.05, 1.55));
   const meet = span(t, .85, 1.15) * (1 - span(t, 2.35, 2.55));   // eyes on each other, then on us
@@ -243,15 +290,15 @@ export function drawScene(g, t, theme, who = 'man') {
   // the assistant
   const tx = 86, ty = 232 + (1 - back(span(t, .22, .9))) * 260 + sunk - hop * .4;
   g.save(); g.translate(tx, ty); g.rotate(.035 * meet + .05 * Math.sin(Math.PI * span(t, 2.35, 2.8)));
-  tutor(g, { look: meet, blink: blink(.95) + blink(2.85), joy });
+  staff.draw(g, { look: meet, blink: blink(.95) + blink(2.85), joy });
   g.restore();
   const tutorHand = mix([150, 486], [146, 346], aim), tutorElbow = mix([188, 470], [186, 398], aim);
   const tutorPhone = [tutorHand[0] + 1, tutorHand[1] - 46 + sunk], turn = lerp(-.5, .14, aim);
   if (aim > 0) {
-    sleeve(g, [tx + 58, ty + 98], [tutorElbow[0], tutorElbow[1] + sunk], [tutorHand[0] - 3, tutorHand[1] + 9 + sunk], 36, 21, shade(g, 140, 320, 190, 400, '#2c48ab', TUTOR.sleeve));
-    oval(g, tutorHand[0] - 1, tutorHand[1] + sunk, 15, 14, TUTOR.skin);
+    sleeve(g, [tx + 58, ty + 98], [tutorElbow[0], tutorElbow[1] + sunk], [tutorHand[0] - 3, tutorHand[1] + 9 + sunk], 36, 21, shade(g, 140, 320, 190, 400, ...TUTOR_SLEEVE));
+    oval(g, tutorHand[0] - 1, tutorHand[1] + sunk, 15, 14, staff.skin);
     scanner(g, tutorPhone[0], tutorPhone[1], turn);
-    g.save(); g.translate(tutorPhone[0], tutorPhone[1]); g.rotate(turn); fingers(g, -23, 8, 46, -1, TUTOR.skin); g.restore();
+    g.save(); g.translate(tutorPhone[0], tutorPhone[1]); g.rotate(turn); fingers(g, -23, 8, 46, -1, staff.skin); g.restore();
   }
 
   // the student
