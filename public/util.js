@@ -52,8 +52,10 @@ export function framing(w, tall) {
 
 // The first letters of a name: of a person's first two words, and of every word of a course but the little ones, the way courses are shortened (OOP, DSA). "(trial)" is not a name.
 const LITTLE = /^(?:an?|and|at|by|for|in|of|on|or|the|to|with)$/i;
+// A doctor is the same person, with the same letters and the same colour, wherever the title stands in front of the name.
+export const untitled = name => String(name || '?').trim().replace(/^Dr\. (?=\S)/, '');
 export function initials(name, most = 2) {
-  const words = String(name || '?').trim().split(/[\s/&_-]+/).filter(w => /^[\p{L}\p{N}]/u.test(w)), big = most > 2 ? words.filter(w => !LITTLE.test(w)) : words;
+  const words = untitled(name).split(/[\s/&_-]+/).filter(w => /^[\p{L}\p{N}]/u.test(w)), big = most > 2 ? words.filter(w => !LITTLE.test(w)) : words;
   return ((big.length ? big : words).slice(0, most).map(w => [...w][0]).join('') || [...String(name || '?').trim()][0]).toUpperCase();
 }
 

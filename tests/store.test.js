@@ -13,8 +13,8 @@ function dice(seed) { let a = seed; return n => { a = (a + 0x6D2B79F5) | 0; let 
 const full = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v && Object.keys(v).length));
 // A state as it can be compared: an empty box is the same as none.
 function told(s) {
-  const course = c => ({ ...c, att: full(c.att), scores: full(c.scores), gifts: full(c.gifts), log: undefined });
-  return plain({ seq: s.seq, users: s.users, courses: s.courses.map(course), bin: s.bin.map(x => ({ ...x, course: { ...x.course, att: undefined, scores: undefined, gifts: undefined, log: undefined } })), resets: s.resets, sent: s.sent, vapid: s.vapid ?? null, tidied: s.tidied ?? null });
+  const course = c => ({ ...c, att: full(c.att), lec: full(c.lec), scores: full(c.scores), gifts: full(c.gifts), log: undefined });
+  return plain({ seq: s.seq, users: s.users, courses: s.courses.map(course), bin: s.bin.map(x => ({ ...x, course: { ...x.course, att: undefined, lec: undefined, scores: undefined, gifts: undefined, log: undefined } })), resets: s.resets, sent: s.sent, vapid: s.vapid ?? null, gate: s.gate ?? null, tidied: s.tidied ?? null });
 }
 async function whole(store) {
   const ids = await store.read({}, s => s.courses.map(c => c.id));
@@ -29,13 +29,15 @@ function step(roll, s, n) {
   const act = (who, name, args) => ({ name, course: args.course, do: (x, now) => run(x, who?.id || u.id, name, args, now) });
   const places = [[], [{ building: 'B', lab: String(roll(5)) }], [{ building: 'A' }, { lab: '7' }]];
   const ways = [
-    () => ({ name: 'signUp', do: (x, now) => signUp(x, { role: pick(['ta', 'student']), gender: 'male', first: 'أحمد', name: `Ahmed Number${n}`, email: `p${n}@eru.test`, studentId: String(900001 + roll(14)), staffId: String(700001 + roll(6)), pass: { salt: 'a', hash: 'b' } }, now) }),
+    () => ({ name: 'signUp', do: (x, now) => signUp(x, { role: pick(['ta', 'student', 'dr']), gender: 'male', first: 'أحمد', name: `Ahmed Number${n}`, email: `p${n}@eru.test`, studentId: String(900001 + roll(14)), staffId: String(700001 + roll(6)), pass: { salt: 'a', hash: 'b' } }, now) }),
     () => act({ id: 'admin' }, 'decide', { ids: s.users.filter(x => x.state === 'pending').map(x => x.id), approve: roll(5) > 0 }),
     () => act(u, 'begin', {}),
     ...[1, 2].map(() => () => act(ta, 'createCourse', { name: `Course ${roll(5)}`, courseCode: `CS10${roll(6)}`, apart: roll(2) > 0 })),
     ...[1, 2, 3].map(() => () => act(own, 'addStudents', { course, text: Array.from({ length: 1 + roll(5) }, () => `${900001 + roll(14)} Student Name${roll(3)}`).join('\n') })),
     ...[1, 2].map(() => () => act(own, 'saveItem', { course, name: pick(['Quiz 1', 'Quiz 2', 'Midterm', 'Project', 'Lab']), max: pick(['10', '20', '']), ...(roll(3) ? {} : { item }) })),
+    () => act({ id: 'admin' }, 'setGate', { on: roll(2) > 0 }),
     ...[1, 2, 3].map(() => () => act(own, 'attend', { course, week, student: on, present: roll(4) > 0 })),
+    ...[1, 2, 3].map(() => () => { const held = s.courses.find(x => x.students.length && x.tas.some(id => s.users.find(y => y.id === id)?.doctor)), dr = held?.tas.find(id => s.users.find(y => y.id === id)?.doctor); return { ...act({ id: dr }, 'attend', { course: held?.id, week, student: held ? pick(held.students).id : on, present: roll(3) > 0, of: pick(['lecture', 'lecture', 'section']) }), name: 'lecture' }; }),
     ...[1, 2, 3].map(() => () => act(own, 'adjust', { course, week, student: on, kind: pick(['bonus', 'bonus', 'minus']), amount: pick([1, 2, 3, -1]), from: pick(['bonus', 'attendance', item]) })),
     ...[1, 2, 3].map(() => () => act(own, 'score', { course, item, student: on, score: String(roll(21) / 2) })),
     () => act(own, 'saveScores', { course, student: on, scores: Object.fromEntries((c?.items || []).map(i => [i.id, pick(['', '5', '7.5'])])) }),
@@ -101,9 +103,10 @@ async function compare(seed, steps, copies, fresh) {
   return { kinds };
 }
 
+const SEEDS = [1, 17];   // between them every kind of step is taken
 test('a thousand steps through three copies of the site come to the same as on one state', async () => {
   const seen = new Set();
-  for (const seed of [1, 2]) {
+  for (const seed of SEEDS) {
     const db = await database(), copies = [db.copy(), db.copy(), db.copy()];
     const { kinds } = await compare(seed, 500, copies, () => db.copy());
     for (const k of kinds) seen.add(k);
@@ -111,7 +114,7 @@ test('a thousand steps through three copies of the site come to the same as on o
     const there = `(select id from ${db.schema}.parts where kind in ('course', 'bin') and doc is not null)`;
     assert.deepEqual((await db.query(`select (select count(*) from ${db.schema}.parts where kind = 'marks' and doc is not null and split_part(id, '|', 1) not in ${there}) as marks, (select count(*) from ${db.schema}.lines where course not in ${there}) as lines`)).rows, [{ marks: 0, lines: 0 }]);
   }
-  for (const name of ['signUp', 'decide', 'createCourse', 'addStudents', 'attend', 'adjust', 'score', 'saveScores', 'give', 'removeStudent', 'removeItem', 'answerInvite', 'joinCourse', 'dropTa', 'leaveCourse', 'dropCourse', 'restoreCourse', 'unlink', 'saveSlot', 'saveTime', 'dropTime', 'setPrefs', 'keepLine', 'photo', 'rings', 'tidy', 'erase', 'giveCode']) assert.ok(seen.has(name), name);
+  for (const name of ['signUp', 'decide', 'createCourse', 'addStudents', 'attend', 'lecture', 'setGate', 'adjust', 'score', 'saveScores', 'give', 'removeStudent', 'removeItem', 'answerInvite', 'joinCourse', 'dropTa', 'leaveCourse', 'dropCourse', 'restoreCourse', 'unlink', 'saveSlot', 'saveTime', 'dropTime', 'setPrefs', 'keepLine', 'photo', 'rings', 'tidy', 'erase', 'giveCode']) assert.ok(seen.has(name), name);
 });
 test('and the same in a file', async () => { const store = fileStore(null, { strict: true }); await compare(3, 400, [store], () => store); });
 

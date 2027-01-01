@@ -1,7 +1,7 @@
 // A PDF of marks: the assistant picks what goes in it, saves it, and sends it to the course's WhatsApp group.
-import { h, esc, icon, bdi, sheet } from '../ui.js';
+import { S, h, esc, icon, bdi, sheet } from '../ui.js';
 import { NAME } from '../core.js';
-import { standing, titled } from '../workbook.js';
+import { standing, titled, lecturesOf } from '../workbook.js';
 import { saveFile, fileName, canShare } from '../files.js';
 import { marksPdf } from '../pdf.js';
 
@@ -13,15 +13,18 @@ export function pdfSheet(c, edit) {
   const marked = c.items.filter(i => c.students.some(p => p.scores[i.id] !== undefined));
   const chosen = new Set([(marked.at(-1) || c.items[0])?.id ?? 'attendance']);   // what was recorded last is the likeliest wish
   let names = true, saved = false;
+  // Who came: to the sections, and for a doctor to the lectures as well, which are theirs to show.
+  const counts = [...(S.me.doctor ? [{ id: 'lectures', title: 'Lectures', says: 'lecture_attendance', of: lecturesOf }] : []), { id: 'attendance', title: S.me.doctor ? 'Sections' : 'Attendance', says: S.me.doctor ? 'section_attendance' : 'attendance', of: (p, now) => now.attended }];
+  const doctors = c.tas.filter(x => x.doctor), tas = c.tas.filter(x => !x.doctor);
 
   const file = () => {
-    const items = c.items.filter(i => chosen.has(i.id)), attendance = chosen.has('attendance');
-    const titles = [...items.map(i => i.name), ...(attendance ? ['Attendance'] : [])];
-    const rows = c.students.map(p => { const now = standing(p); return { id: p.id, name: p.name, marks: [...items.map(i => now.mark(i.id)), ...(attendance ? [now.attended] : [])] }; });
+    const items = c.items.filter(i => chosen.has(i.id)), came = counts.filter(x => chosen.has(x.id));
+    const titles = [...items.map(i => i.name), ...came.map(x => x.title)];
+    const rows = c.students.map(p => { const now = standing(p); return { id: p.id, name: p.name, marks: [...items.map(i => now.mark(i.id)), ...came.map(x => x.of(p, now))] }; });
     const bytes = marksPdf({
       university: NAME, course: c.name, code: c.courseCode, title: titles.join(', '), date: today(), names, rows,
-      details: [['Faculty', c.faculty], ['Department', c.department], [c.tas.length > 1 ? 'Teaching assistants' : 'Teaching assistant', c.tas.map(x => titled(x.name))], ['Students', String(c.students.length)]],
-      columns: [...items.map(i => ({ title: i.name, note: i.max ? `/ ${i.max}` : '' })), ...(attendance ? [{ title: 'Attendance' }] : [])],
+      details: [['Faculty', c.faculty], ['Department', c.department], [doctors.length > 1 ? 'Doctors' : 'Doctor', doctors.map(x => x.name)], [tas.length > 1 ? 'Teaching assistants' : 'Teaching assistant', tas.map(x => titled(x.name))], ['Students', String(c.students.length)]],
+      columns: [...items.map(i => ({ title: i.name, note: i.max ? `/ ${i.max}` : '' })), ...came.map(x => ({ title: x.title }))],
     });
     return new File([bytes], fileName([c.name, titles.length > 3 ? 'Grades' : titles.join(' - ')].join(' - '), 'pdf'), { type: PDF });
   };
@@ -29,7 +32,7 @@ export function pdfSheet(c, edit) {
   const chip = (what, v, label, isOn) => `<button class="chip-btn ${isOn ? 'on' : ''}" data-do="${what}" data-v="${esc(v)}" aria-pressed="${isOn}">${isOn ? icon('check') : ''}${label}</button>`;
   const view = () => `<h2>${h('pdf_title')}</h2>
     <p class="ask">${h('pdf_pick')}</p>
-    <div class="chips center">${c.items.map(i => chip('pdf_item', i.id, bdi(i.name), chosen.has(i.id))).join('')}${chip('pdf_item', 'attendance', h('attendance'), chosen.has('attendance'))}</div>
+    <div class="chips center">${c.items.map(i => chip('pdf_item', i.id, bdi(i.name), chosen.has(i.id))).join('')}${counts.map(x => chip('pdf_item', x.id, h(x.says), chosen.has(x.id))).join('')}</div>
     <p class="ask">${h('pdf_who')}</p>
     <div class="chips center">${chip('pdf_who', 'names', h('pdf_names'), names)}${chip('pdf_who', 'ids', h('pdf_ids'), !names)}</div>
     ${c.courseCode && c.department ? '' : `<button class="wide soft" data-do="pdf_details">${icon('edit')}${h('pdf_details')}</button>`}

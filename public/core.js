@@ -40,11 +40,13 @@ export const DAYS = [6, 0, 1, 2, 3, 4]; // Saturday to Thursday
 export const WEEKS = 12, MIDTERM = 6;
 export const OPEN_WEEKS = Array.from({ length: WEEKS }, (_, i) => i + 1).filter(w => w !== MIDTERM);
 export const NAME = 'Egyptian Russian University';
-export const KINDS = { ta: ['section', 'office', 'quality'], student: ['lecture', 'section'] };
+// The site is for the assistants and the doctors for now. Nobody signs up as a student yet; what is ready for them stays here and in the tests, and opens with this one word.
+export const STUDENTS = false;
+export const KINDS = { ta: ['section', 'office', 'quality'], dr: ['lecture', 'office', 'quality'], student: ['lecture', 'section'] };
 export const CLASSES = ['section', 'lecture']; // the kinds that have a course. Every kind may say where it is held
 const NOTE = 90; // letters of what someone plans for a free period
 // An assistant's whole day that holds nothing: a day off, or a day kept for research.
-export const DAY_TYPES = { ta: ['off', 'research'], student: ['off'] };
+export const DAY_TYPES = { ta: ['off', 'research'], dr: ['off', 'research'], student: ['off'] };
 const DEFAULT_PERIODS = [['09:00', '10:30'], ['10:30', '12:00'], ['12:00', '12:30'], ['12:30', '15:00']];
 const MAX_STUDENTS = 600;
 const MAX_INVITES = 20; // colleagues asked into one course who have not answered yet
@@ -60,6 +62,8 @@ export const FACULTY = 'Faculty of Artificial Intelligence';
 // How a person appears in the opening: one figure for a man and one for a woman. Only its owner is told.
 export const FIGURE_OF = { male: 'man', female: 'hair' };
 export const FIGURES = Object.values(FIGURE_OF);
+// The doctors have a pair of their own.
+export const figureOf = (kind, gender) => gender ? `${kind === 'dr' ? 'dr_' : ''}${FIGURE_OF[gender]}` : '';
 export const LOOKS = ['moscow', 'cairo', 'badr']; // how the site can be dressed (see theme.js)
 const DETAILS = ['courseCode', 'department', 'faculty']; // the course card of the sheet
 const MAX_OUT = 100; // assistants who were taken out of one course
@@ -83,14 +87,16 @@ const plain = v => String(v ?? '').normalize('NFC').replace(/[\u00ad\u200b-\u200
 const english = (v, max, optional) => { const t = text(digits(plain(v)), max, optional); if (t && !ENGLISH.test(t)) fail('english'); return t; };
 // What someone is called, in Arabic letters: their first name alone, even if they wrote more.
 const COMPOUND = /^(?:عبد|[أا]بو|[أا]م) ?\S+|^\S+ الدين(?= |$)|^\S+/;
+// A title in front of a name is not part of it: the site says "Doctor" by itself.
+const TITLE = /^(?:(?:dr|prof|eng|mr|mrs|ms)\b\.?\s*)+/i, AR_TITLE = /^\s*(?:(?:ال)?دكتور[هة]?|(?:ال)?(?:باش)?مهندس[هة]?|[دم])\s*[./]?\s+/;
 function arabicName(v) {
-  const name = text(plain(v).replace(/[\u0640\u064b-\u0652\u0670]/g, ''), 60);
+  const name = text(plain(v).replace(/[\u0640\u064b-\u0652\u0670]/g, '').replace(AR_TITLE, ''), 60);
   if (!/^[\u0621-\u063a\u0641-\u064a\u0671-\u06d3 ]{2,}$/.test(name)) fail('arabic');
   return name.match(COMPOUND)[0].slice(0, 20);
 }
-// The name of an account, in English: two names for an assistant, and the whole name on the card for a student, which is two or more.
+// The name of an account, in English: two names for an assistant or a doctor, and the whole name on the card for a student, which is two or more.
 function accountName(role, v) {
-  const name = english(v, 80), n = namesIn(name);
+  const typed = english(v, 80), name = role === 'ta' ? typed.replace(TITLE, '') : typed, n = namesIn(name);
   if (role === 'ta' && n !== 2) fail('two_names');
   if (n < 2) fail('full_name');
   return name;
@@ -172,29 +178,38 @@ export function parseStudents(raw) {
 }
 
 /* ---------- accounts ---------- */
-// A new account is 'pending' until the admin approves it. It is then 'new' until its owner has read so, and has no state after that. A 'refused' one may sign up again.
+// Whoever teaches comes straight in, unless the admin wants to be asked first (`gate`). A student always waits for the admin, since what is recorded for an ID shows to whoever holds it.
+// An account that waits is 'pending' until the admin approves it. It is then 'new' until its owner has read so, and has no state after that. A 'refused' one may sign up again.
 export const approved = u => !u.state || u.state === 'new';
 // An assistant whom the admin has stopped can do nothing, but the account, its ID and its courses are still theirs.
 const settled = u => approved(u) || u.state === 'stopped';
-// The number on the person's card: a student's own, or an assistant's.
-const numberOf = u => u.role === 'ta' ? u.staffId : u.studentId;
+// A doctor of the university is on the site as an assistant is, and may do all that an assistant may: `role` is the same, and `doctor` tells them apart.
+// What is different: how they are spoken to, the lectures they give, and the attendance of those, which is theirs alone.
+export const kindOf = u => u.doctor ? 'dr' : u.role;
+export const calledBy = u => u.doctor ? `Dr. ${u.name}` : u.name;
+// The number on the person's card: a student's own, or an assistant's. A doctor is not asked for one.
+const numberOf = u => (u.role === 'ta' ? u.staffId : u.studentId) || '';
 // Both together, to compare many accounts at once.
-const cardOf = u => `${u.role} ${numberOf(u)}`;
+const cardOf = u => `${u.role} ${numberOf(u) || u.id}`;
 const countOf = users => users.reduce((n, u) => n.set(cardOf(u), (n.get(cardOf(u)) || 0) + 1), new Map());
 const holderOf = (s, role, number) => s.users.find(u => u.role === role && numberOf(u) === number && approved(u));
+// Whoever a colleague wants to bring in: an assistant by their ID, and a doctor, who has none, by their email.
+const colleague = (s, typed) => (String(typed ?? '').includes('@') ? s.users.find(u => u.doctor && u.email === cleanEmail(typed) && approved(u)) : holderOf(s, 'ta', cleanId(typed))) || fail('no_ta');
 // An ID belongs to one account of its kind.
 const unheld = (s, role, number, but) => { if (s.users.some(u => u.id !== but && u.role === role && numberOf(u) === number && settled(u))) fail(role === 'ta' ? 'staff_id_taken' : 'id_taken'); };
 export const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
-export function signUp(s, { role, gender, first, name, email, studentId, staffId, pass, lang, ...given }, now = Date.now()) {
-  if (!Object.hasOwn(KINDS, role)) fail('bad_input');
+export function signUp(s, { role: kind, gender, first, name, email, studentId, staffId, pass, lang, ...given }, now = Date.now()) {
+  if (!Object.hasOwn(KINDS, kind)) fail('bad_input');
+  const doctor = kind === 'dr', role = doctor ? 'ta' : kind;
   known(gender); first = arabicName(first); name = accountName(role, name);
   email = cleanEmail(email);
   const contacts = reach(given);
-  const number = cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
+  const number = doctor ? '' : cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
   if (before && before.state !== 'refused') fail('email_taken');
-  unheld(s, role, number);
+  if (number) unheld(s, role, number);
   if (before) dropAccount(s, before.id);
-  const u = { id: nid(s, 'u'), role, gender, first, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, ...contacts, pass, state: 'pending', at: now, lang: knownLang(lang), notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
+  const waits = role !== 'ta' || !!s.gate || !!before;   // whoever was refused once is looked at again
+  const u = { id: nid(s, 'u'), role, ...(doctor ? { doctor } : { [role === 'ta' ? 'staffId' : 'studentId']: number }), gender, first, name, email, ...contacts, pass, ...(waits ? { state: 'pending' } : {}), at: now, lang: knownLang(lang), notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   s.users.push(u);
   return u.id;
 }
@@ -312,7 +327,9 @@ const need = (u, role) => { if (u.role !== role) fail('forbidden'); };
 // An assistant reaches only the courses they made or were invited to.
 const mine = (s, u, id) => { const c = courseOf(s, id); if (u.role !== 'ta' || !c.tas.includes(u.id)) fail('forbidden'); return c; };
 const enrolled = (c, studentId) => c.students.find(x => x.id === studentId) || fail('not_in_course');
-const staffOf = (s, c) => c.tas.map(id => person(s, id)?.name).filter(Boolean);
+const staffOf = (s, c) => c.tas.map(id => person(s, id)).filter(Boolean).sort((a, b) => !!b.doctor - !!a.doctor).map(calledBy);
+// The assistants of a course by name, and how many doctors are in it.
+const teamOf = (s, c) => { const all = c.tas.map(id => person(s, id)).filter(Boolean), tas = all.filter(u => !u.doctor); return { tas: tas.length, doctors: all.length - tas.length, names: tas.map(u => u.name) }; };
 // The ones its students see.
 const teaching = (s, c) => c.tas.map(id => person(s, id)).filter(u => u && approved(u));
 const itemIn = (c, id) => c.items.find(i => i.id === id) || fail('not_found');
@@ -357,22 +374,33 @@ function fit(c, studentId, item, now) {
 }
 // A mark as typed, checked against what the item is out of.
 const readMark = (c, item, typed) => { const v = toNumber(typed); return v <= (itemIn(c, item).max ?? 1000) ? v : fail('bad_score'); };
+// The assistants read in the history what a doctor has changed of theirs.
+const signed = (u, words) => u.doctor ? `${words} by ${calledBy(u)}` : words;
 // Writes one mark, or takes it away when it is null. Returns the bonus that went back.
-function setMark(c, studentId, item, v, now) {
+function setMark(u, c, studentId, item, v, now) {
   const before = net(c, studentId, item), marks = c.scores[item] ||= {};
   if (v === null) delete marks[studentId]; else marks[studentId] = v;
   const back = fit(c, studentId, item, now), after = net(c, studentId, item);
-  if (before !== after) note(c, 'grades', [now, studentId, itemIn(c, item).name, before, after]);
+  if (before !== after) note(c, 'grades', [now, studentId, itemIn(c, item).name, before, after, ...(u.doctor ? [signed(u, before === null ? 'Added' : after === null ? 'Removed' : 'Updated')] : [])]);
   return back;
 }
 export const joinCode = (s, c) => sign(s, `ta.${c.id}`).slice(0, 7).toUpperCase();
+// The code on a student's card: their ID and the code of the course, signed for that one course. Nobody can make one, and it says nothing else about them.
+// The signature goes by the course itself, so a card that is printed stays good when the course's code is corrected.
+export const courseToken = (s, c, studentId) => `ERU.${studentId}.${sign(s, `qr.${studentId}.${c.id}`)}.${c.courseCode || ''}`;
+// The one in a student's own account, which goes for all of their courses.
 export const qrToken = (s, studentId) => `ERU.${studentId}.${sign(s, 'qr.' + studentId)}`;
-function readQr(s, token) {
-  const [p, id, sig, extra] = String(token ?? '').trim().split('.');
-  if (p !== 'ERU' || !id || extra !== undefined || sig !== sign(s, 'qr.' + id)) fail('bad_qr');
-  return id;
+// Whose code it is, or that it belongs to another course, by the code that is written in it.
+function readQr(s, c, token) {
+  const [p, id, sig, ...code] = String(token ?? '').trim().split('.');
+  if (p !== 'ERU' || !id) fail('bad_qr');
+  if (sig === sign(s, code.length ? `qr.${id}.${c.id}` : 'qr.' + id)) return { id };
+  const other = code.length && byCode(s, code.join('.'));
+  return other && sig === sign(s, `qr.${id}.${other.id}`) ? { other: other.courseCode } : fail('bad_qr');
 }
-const told = (c, studentId) => ({ record: copy(recordOf(c, studentId)) }); // what every entry answers with
+// All that a course holds of one student, for whoever teaches it. Who came to the lectures is the doctor's own list, and the assistants are not shown it.
+const recordFor = (u, c, studentId) => ({ ...recordOf(c, studentId), ...(u.doctor ? { lectures: c.lec?.[studentId] || {} } : {}) });
+const told = (u, c, studentId) => ({ record: copy(recordFor(u, c, studentId)) }); // what every entry answers with
 const weekNo = w => OPEN_WEEKS.includes(w) ? w : fail(w === MIDTERM ? 'midterm_week' : 'bad_input');
 const cell = (c, studentId, w) => ((c.att[studentId] ||= {})[w] ||= { present: false, bonus: 0, minus: 0 });
 function maxScore(v) {
@@ -388,13 +416,19 @@ const teachersOf = (s, u) => s.courses.filter(c => lists(c, u)).flatMap(c => c.t
 const weekBy = (u, now) => { const n = u?.firstWeek ? weekIndex(now) - u.firstWeek + 1 : 0; return n <= WEEKS ? Math.max(0, n) : 0; };
 function termOfUser(s, u, now) {
   const taught = u.role === 'student' ? teachersOf(s, u).map(x => weekBy(x, now)).find(Boolean) : 0;
-  return { week: taught || weekBy(u, now), fixed: !!taught };
+  // A doctor who has not said it goes by their assistants, and may still say otherwise.
+  const near = u.doctor ? s.courses.filter(c => c.tas.includes(u.id)).flatMap(c => c.tas).map(id => weekBy(person(s, id), now)).find(Boolean) : 0;
+  return { week: taught || weekBy(u, now) || near || 0, fixed: !!taught };
 }
 // The same for everyone at once: a function that tells the week of an account.
 function weeksOf(s, now) {
-  const by = new Map(s.users.map(u => [u.id, u])), taught = new Map();
-  for (const c of s.courses) { const week = c.tas.map(id => weekBy(by.get(id), now)).find(Boolean); if (week) for (const p of c.students) if (!taught.has(p.id)) taught.set(p.id, week); }
-  return u => (u.role === 'student' && taught.get(u.studentId)) || weekBy(u, now);
+  const by = new Map(s.users.map(u => [u.id, u])), taught = new Map(), near = new Map();
+  for (const c of s.courses) {
+    const week = c.tas.map(id => weekBy(by.get(id), now)).find(Boolean); if (!week) continue;
+    for (const p of c.students) if (!taught.has(p.id)) taught.set(p.id, week);
+    for (const id of c.tas) if (!near.has(id)) near.set(id, week);
+  }
+  return u => (u.role === 'student' && taught.get(u.studentId)) || weekBy(u, now) || (u.doctor && near.get(u.id)) || 0;
 }
 
 const actions = {
@@ -411,6 +445,14 @@ const actions = {
       s.audit.push({ at: now, by: u.id, what: approve ? 'approve' : 'refuse', user: x.id });
     }
     return { left };
+  },
+  // Whether assistants and doctors wait for the admin before they come in. Those who are waiting already still need their answer.
+  setGate(s, u, { on }, now) {
+    need(u, 'admin');
+    if (typeof on !== 'boolean') fail('bad_input');
+    s.gate = on;
+    s.audit.push({ at: now, by: u.id, what: on ? 'gate_on' : 'gate_off' });
+    return { ok: true };
   },
   // Closes the account of an assistant who was let in, or opens it again. Nothing of theirs is deleted.
   setStopped(s, u, { user, stop }, now) {
@@ -465,7 +507,7 @@ const actions = {
     }
     // An assistant's ID too. A student's never changes here: it is what brings their grades to them.
     if (staffId !== undefined) {
-      if (!approved(u) || u.role !== 'ta') fail('forbidden');
+      if (!approved(u) || u.role !== 'ta' || u.doctor) fail('forbidden');
       const next = cleanId(staffId);
       unheld(s, 'ta', next, u.id);
       if (next !== u.staffId) { s.audit.push({ at: now, by: u.id, what: 'new_id', was: u.staffId }); u.staffId = next; }
@@ -511,7 +553,7 @@ const actions = {
     if (!kind && !plan) delete u.schedule[key];
     else if (!kind) u.schedule[key] = { kind: 'free', note: plan };
     else {
-      if (!KINDS[u.role].includes(kind)) fail('bad_input');
+      if (!KINDS[kindOf(u)].includes(kind)) fail('bad_input');
       const held = CLASSES.includes(kind), at = readPlaces(places, held && u.role === 'ta' ? MAX_PLACES : 1);
       u.schedule[key] = { kind, ...(held ? { course: english(course, 80) } : {}), places: at };
       ownFirst(s, u);
@@ -521,7 +563,7 @@ const actions = {
 
   // An empty type makes it a working day again. What was written on it is kept, but is neither shown nor rung meanwhile.
   saveDay(s, u, { day, type }) {
-    if (!DAYS.includes(day) || !['', ...DAY_TYPES[u.role]].includes(type)) fail('bad_input');
+    if (!DAYS.includes(day) || !['', ...DAY_TYPES[kindOf(u)]].includes(type)) fail('bad_input');
     u.days ||= {};
     if (type) u.days[day] = type; else delete u.days[day];
     return { ok: true };
@@ -540,7 +582,7 @@ const actions = {
     const name = english(given.name, 80), courseCode = cleanCode(given.courseCode);
     if (byCode(s, courseCode)) fail('code_used');
     if (byName(s, name) && given.apart !== true) fail('name_used');
-    const c = { id: nid(s, 'c'), name, courseCode, ...details(given, { faculty: FACULTY }), tas: [u.id], invites: [], students: [], items: [], att: {}, scores: {}, gifts: {}, log: { grades: [], attendance: [] }, groupLink: cleanGroup(given.groupLink) };
+    const c = { id: nid(s, 'c'), name, courseCode, ...details(given, { faculty: FACULTY }), tas: [u.id], invites: [], students: [], items: [], att: {}, lec: {}, scores: {}, gifts: {}, log: { grades: [], attendance: [] }, groupLink: cleanGroup(given.groupLink) };
     Object.assign(u, reach(given)); // the same for all of an assistant's courses
     s.courses.push(c);
     return { id: c.id };
@@ -554,7 +596,7 @@ const actions = {
     if (fresh) c.tas.push(u.id);
     return { id: c.id, name: c.name, fresh };
   },
-  // Whoever has the course takes out someone who does not teach it. No code and no link lets them in again: only being asked by their ID does.
+  // Whoever has the course takes out someone who does not teach it. No code and no link lets them in again: only being asked in does.
   dropTa(s, u, { course, user }, now) {
     const c = mine(s, u, course);
     if (c.tas[0] !== u.id) fail('not_owner');
@@ -564,16 +606,16 @@ const actions = {
     s.audit.push({ at: now, by: u.id, what: 'drop_ta', course: c.id, user });
     return { ok: true };
   },
-  // The other way in: an assistant asks a colleague by their staff ID. Nothing opens until the colleague says yes.
+  // The other way in: a colleague is asked by their ID, or by their email if they are a doctor. Nothing opens until they say yes.
   inviteTa(s, u, { course, number }, now) {
-    const c = mine(s, u, course), other = holderOf(s, 'ta', cleanId(number)) || fail('no_ta');
+    const c = mine(s, u, course), other = colleague(s, number);
     if (c.tas.includes(other.id)) fail('already_ta');
     const fresh = !c.invites.some(x => x.user === other.id);
     if (fresh) {
       if (c.invites.length >= MAX_INVITES) fail('too_many');
       c.invites.push({ user: other.id, by: u.id, at: now });
     }
-    return { user: other.id, name: other.name, fresh };
+    return { user: other.id, name: calledBy(other), fresh };
   },
   cancelInvite(s, u, { course, user }) {
     const c = mine(s, u, course);
@@ -601,7 +643,7 @@ const actions = {
   // An assistant's own goes into their timetable when it is one of their periods, and comes back from there, so it is written once. `mine` says that it did.
   saveTime(s, u, { course, id, ta, name, day, from, to, places = [] }) {
     const c = mine(s, u, course), old = id ? timeIn(s, u, c, id) : null, rest = timesOf(s, c).filter(x => x.id !== old?.id);
-    if (!DAYS.includes(day) || (ta && !c.tas.includes(ta))) fail('bad_input');
+    if (!DAYS.includes(day) || (ta && (!c.tas.includes(ta) || person(s, ta).doctor))) fail('bad_input');   // a doctor gives lectures, not sections
     if (!hoursFit(from, to)) fail('bad_time');
     const next = { ...(ta ? { ta } : { name: english(name, 80) }), day, from, to, places: readPlaces(places, MAX_PLACES) }, own = ta === u.id;
     if (rest.some(x => meets(x, next) && (ta ? isOf(x, person(s, ta)) : sameName(x.name, next.name) || x.name === next.name))) fail('time_twice'); // nobody is in two sections at once
@@ -659,7 +701,7 @@ const actions = {
     const c = mine(s, u, course);
     enrolled(c, student);
     c.students = c.students.filter(x => x.id !== student);
-    delete c.att[student]; delete c.gifts[student];
+    delete c.att[student]; delete c.lec?.[student]; delete c.gifts[student];
     for (const scores of Object.values(c.scores)) delete scores[student];
     if (c.log) for (const kind of ['grades', 'attendance']) c.log[kind] = c.log[kind].filter(line => line[1] !== student);
     s.audit.push({ at: Date.now(), by: u.id, what: 'remove_student', course: c.id, student });
@@ -691,15 +733,27 @@ const actions = {
     return { ok: true };
   },
 
-  attend(s, u, { course, week, student, present = true }, now) {
+  // There are two lists of who came: to the sections, which the assistants keep, and to the lectures, which the doctor keeps. Each writes in their own; the doctor may correct the other one too.
+  attend(s, u, { course, week, student, present = true, of = u.doctor ? 'lecture' : 'section' }, now) {
     const c = mine(s, u, course), w = weekNo(week);
     enrolled(c, student);
+    if (!['lecture', 'section'].includes(of)) fail('bad_input');
+    if (of === 'lecture') {
+      if (!u.doctor) fail('forbidden');
+      const own = (c.lec ||= {})[student] ||= {};
+      if (!!own[w] !== !!present) {
+        if (present) own[w] = true; else delete own[w];
+        note(c, 'attendance', [now, student, w, 0, bonusLeft(c, student), present ? 'Lecture attendance' : 'Lecture attendance cancelled']);
+      }
+      if (!Object.keys(own).length) delete c.lec[student];
+      return told(u, c, student);
+    }
     const box = cell(c, student, w);
     if (box.present !== !!present) {
       box.present = !!present;
-      note(c, 'attendance', [now, student, w, 0, bonusLeft(c, student), present ? 'Attendance' : 'Attendance cancelled']);
+      note(c, 'attendance', [now, student, w, 0, bonusLeft(c, student), signed(u, present ? 'Attendance' : 'Attendance cancelled')]);
     }
-    return told(c, student);
+    return told(u, c, student);
   },
   // A minus is taken from the bonus, the attendance or any grade item except the midterm. A negative amount takes it back.
   adjust(s, u, { course, week, student, kind, amount = 1, from = 'bonus' }, now) {
@@ -727,13 +781,13 @@ const actions = {
       if (moved && item) note(c, 'grades', [now, student, item.name, had, net(c, student, from), `Minus${undone}`]);
       else if (moved) note(c, 'attendance', [now, student, w, from === 'bonus' ? -moved : 0, bonusLeft(c, student), from === 'bonus' ? `Minus${undone}` : `Minus ${Math.abs(moved)} from attendance${undone}`]);
     }
-    return { ...told(c, student), back };
+    return { ...told(u, c, student), back };
   },
   score(s, u, { course, item, student, score }, now) {
     const c = mine(s, u, course);
     enrolled(c, student);
-    const back = setMark(c, student, item, readMark(c, item, score), now);
-    return { ...told(c, student), back };
+    const back = setMark(u, c, student, item, readMark(c, item, score), now);
+    return { ...told(u, c, student), back };
   },
   // Several marks of one student at once, from the students page. An empty box takes a mark away. One wrong mark, and none is saved.
   saveScores(s, u, { course, student, scores }, now) {
@@ -741,8 +795,8 @@ const actions = {
     enrolled(c, student);
     if (!given.length) fail('bad_input');
     const marks = given.map(([item, v]) => [itemIn(c, item).id, String(v ?? '').trim() ? readMark(c, item, v) : null]);
-    const back = marks.reduce((sum, [item, v]) => sum + setMark(c, student, item, v, now), 0);
-    return { ...told(c, student), back };
+    const back = marks.reduce((sum, [item, v]) => sum + setMark(u, c, student, item, v, now), 0);
+    return { ...told(u, c, student), back };
   },
   // Bonus goes on a mark for as long as the mark stays within what the item is out of. What is not put anywhere stays bonus. A negative amount takes it back.
   give(s, u, { course, student, item, amount }, now) {
@@ -756,7 +810,7 @@ const actions = {
     putGift(c, student, item, had + n);
     note(c, 'grades', [now, student, name, before, net(c, student, item), n > 0 ? 'Bonus added' : 'Bonus taken back']);
     note(c, 'attendance', [now, student, '', -n, bonusLeft(c, student), `Bonus ${n > 0 ? 'put on' : 'back from'} ${name}`]);
-    return told(c, student);
+    return told(u, c, student);
   },
 
   // Frees a student ID that the wrong person signed up with, or one whose owner is locked out. What is recorded for the ID stays.
@@ -777,10 +831,11 @@ const coversOf = (s, u) => Object.fromEntries(s.courses.filter(c => c.photo && (
 
 const queries = {
   me(s, u, _, now) {
-    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: FIGURE_OF[u.gender] || '', photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro, kept: u.kept || [],
+    return { id: u.id, role: u.role, doctor: !!u.doctor, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: figureOf(kindOf(u), u.gender), photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro, kept: u.kept || [],
       term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined,
+      ...(u.role === 'admin' ? { gate: !!s.gate } : {}),
       ...(u.role === 'ta' ? {
-        invites: s.courses.flatMap(c => c.invites.filter(x => x.user === u.id).map(x => ({ id: c.id, name: c.name, from: person(s, x.by)?.name || '' }))),
+        invites: s.courses.flatMap(c => c.invites.filter(x => x.user === u.id).map(x => ({ id: c.id, name: c.name, from: person(s, x.by) ? calledBy(person(s, x.by)) : '' }))),
         bin: binOf(s, u, now).map(x => ({ id: x.course.id, name: x.course.name, photo: x.course.photo || '', days: Math.ceil((x.at + KEPT - now) / 864e5) })),
       } : {}) };
   },
@@ -792,20 +847,20 @@ const queries = {
     const names = new Map(s.courses.flatMap(c => c.students.map(p => [p.id, p.name]))), taken = new Set(s.users.filter(settled).map(cardOf)), times = countOf(waiting);
     return waiting.map(x => {
       const listed = x.role === 'student' ? names.get(x.studentId) : undefined;
-      return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: taken.has(cardOf(x)) ? 'used' : times.get(cardOf(x)) > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
+      return { id: x.id, role: x.role, doctor: !!x.doctor, name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: taken.has(cardOf(x)) ? 'used' : times.get(cardOf(x)) > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
     });
   },
-  // Every assistant who was let in, for the admin. `alone`: the courses that would go with a stopped one, having nobody else.
+  // Every assistant and doctor who was let in, for the admin. `alone`: the courses that would go with a stopped one, having nobody else.
   staff(s, u) {
     need(u, 'admin');
-    return s.users.filter(x => x.role === 'ta' && settled(x)).map(x => ({ id: x.id, name: x.name, number: numberOf(x), email: x.email, stopped: !approved(x), alone: approved(x) ? [] : s.courses.filter(c => c.tas.every(id => id === x.id)).map(c => c.name) })).sort((a, b) => a.name.localeCompare(b.name));
+    return s.users.filter(x => x.role === 'ta' && settled(x)).map(x => ({ id: x.id, doctor: !!x.doctor, name: x.name, number: numberOf(x), email: x.email, stopped: !approved(x), alone: approved(x) ? [] : s.courses.filter(c => c.tas.every(id => id === x.id)).map(c => c.name) })).sort((a, b) => a.name.localeCompare(b.name));
   },
   // Who forgot their password, oldest first. `given`: a code was made that still works.
   resets(s, u, _, now) {
     need(u, 'admin');
     return s.users.filter(x => s.resets[x.email] && !resetStale(s.resets[x.email], now)).map(x => {
       const r = s.resets[x.email];
-      return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, contacts: contactsOf(x), first: x.first || '', gender: x.gender || '', at: r.at, given: r.until > now && r.tries < CODE_TRIES };
+      return { id: x.id, role: x.role, doctor: !!x.doctor, name: x.name, number: numberOf(x), email: x.email, contacts: contactsOf(x), first: x.first || '', gender: x.gender || '', at: r.at, given: r.until > now && r.tries < CODE_TRIES };
     }).sort((a, b) => a.at - b.at);
   },
   // The weeks of the assistants who teach a student.
@@ -815,7 +870,7 @@ const queries = {
     for (const c of s.courses.filter(c => lists(c, u))) {
       for (const ta of teaching(s, c)) {
         const days = ta.days || {}, open = Object.entries(ta.schedule).filter(([key]) => !days[key.split(':')[0]]);
-        const row = tas.get(ta.id) || { id: ta.id, name: ta.name, photo: ta.photo || '', courses: [], periods: ta.periods, days, term: termOfUser(s, ta, now), schedule: Object.fromEntries(open) };
+        const row = tas.get(ta.id) || { id: ta.id, name: calledBy(ta), photo: ta.photo || '', courses: [], periods: ta.periods, days, term: termOfUser(s, ta, now), schedule: Object.fromEntries(open) };
         row.courses.push(c.name);
         tas.set(ta.id, row);
       }
@@ -823,8 +878,8 @@ const queries = {
     return { tas: [...tas.values()] };
   },
   courses(s, u) {
-    if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, code: c.courseCode || '', photo: c.photo || '', students: c.students.length, tas: c.tas.length }));
-    return s.courses.filter(c => lists(c, u)).map(c => ({ id: c.id, name: c.name, photo: c.photo || '', tas: teaching(s, c).map(x => x.name) }));
+    if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, code: c.courseCode || '', photo: c.photo || '', students: c.students.length, ...teamOf(s, c) }));
+    return s.courses.filter(c => lists(c, u)).map(c => ({ id: c.id, name: c.name, photo: c.photo || '', tas: teaching(s, c).map(calledBy) }));
   },
   // The course that has this code, or this name, for an assistant who is about to make it: what it is called and who teaches it, and never who is on its list.
   findCourse(s, u, { code, name }) {
@@ -832,21 +887,21 @@ const queries = {
     const c = name === undefined ? courseBy(s, code) : byName(s, english(name, 80));
     return c ? { found: { id: c.id, name: c.name, code: c.courseCode || '', tas: staffOf(s, c), students: c.students.length, mine: c.tas.includes(u.id) } } : { code: cleanCode(code) };
   },
-  // Who has a staff ID, for an assistant about to ask them in.
+  // Who has a staff ID, or which doctor an email, for a colleague about to ask them in.
   findTa(s, u, { number }) {
     need(u, 'ta');
-    const other = holderOf(s, 'ta', cleanId(number)) || fail('no_ta');
-    return { id: other.id, name: other.name };
+    const other = colleague(s, number);
+    return { id: other.id, name: calledBy(other) };
   },
   course(s, u, { course }) {
     if (u.role === 'ta') {
       const c = mine(s, u, course), members = new Map(s.users.filter(x => x.role === 'student' && approved(x)).map(x => [x.studentId, x]));
       return {
         id: c.id, name: c.name, photo: c.photo || '', ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, owner: c.tas[0] === u.id,
-        tas: c.tas.map(id => ({ id, name: person(s, id)?.name || '', photo: person(s, id)?.photo || '', email: person(s, id)?.email || '', me: id === u.id })),
-        invites: c.invites.map(x => ({ user: x.user, name: person(s, x.user)?.name || '' })),
-        students: [...c.students].sort(byId).map(p => { const a = members.get(p.id); return { id: p.id, name: p.name, member: !!a, photo: a?.photo || '', contacts: contactsOf(a), ...copy(recordOf(c, p.id)) }; }),
-        items: c.items, times: timesOf(s, c).map(x => ({ ...x, mine: inTimetable(x) && x.ta === u.id, edit: changeable(x, u) })),
+        tas: c.tas.map(id => person(s, id)).filter(Boolean).map(x => ({ id: x.id, name: calledBy(x), doctor: !!x.doctor, photo: x.photo || '', email: x.email, me: x === u })),
+        invites: c.invites.map(x => ({ user: x.user, name: person(s, x.user) ? calledBy(person(s, x.user)) : '' })),
+        students: [...c.students].sort(byId).map(p => { const a = members.get(p.id); return { id: p.id, name: p.name, member: !!a, photo: a?.photo || '', contacts: contactsOf(a), ...copy(recordFor(u, c, p.id)) }; }),
+        items: c.items, times: timesOf(s, c).map(x => ({ ...x, mine: inTimetable(x) && x.ta === u.id, edit: !u.doctor && changeable(x, u) })),
       };
     }
     // A student sees the line of their own ID, and nothing of anyone else's.
@@ -854,7 +909,7 @@ const queries = {
     if (!lists(c, u)) fail('forbidden');
     const own = copy(recordOf(c, u.studentId)), now = standing(own);
     return {
-      id: c.id, name: c.name, photo: c.photo || '', ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), groupLink: c.groupLink, tas: teaching(s, c).map(x => ({ name: x.name, photo: x.photo || '', contacts: contactsOf(x) })),
+      id: c.id, name: c.name, photo: c.photo || '', ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), groupLink: c.groupLink, tas: teaching(s, c).map(x => ({ name: calledBy(x), photo: x.photo || '', contacts: contactsOf(x) })),
       items: c.items.map(i => ({ id: i.id, name: i.name, max: i.max, score: now.mark(i.id), minus: now.off.items[i.id] || 0, plus: own.gifts[i.id] || 0 })), weeks: own.weeks, ...totals(own.weeks), left: now.left,
       times: timesOf(s, c).map(({ name, photo, day, from, to, places }) => ({ name, photo, day, from, to, places })),
     };
@@ -862,16 +917,22 @@ const queries = {
   // Everything the course workbook is made of, for its assistants only.
   gradebook(s, u, { course }) {
     const c = mine(s, u, course), { name, students, items, att, scores, gifts, log } = c;
-    return { course: copy({ name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), students, items, att, scores, gifts, log }), staff: staffOf(s, c) };
+    const lines = u.doctor || !log ? log : { ...log, attendance: log.attendance.filter(line => !String(line[5]).startsWith('Lecture')) };
+    return { course: copy({ name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), students, items, att, scores, gifts, log: lines, ...(u.doctor ? { lec: c.lec || {} } : {}) }), staff: staffOf(s, c) };
+  },
+  // The codes of everyone on the list, or of one of them, to be printed or sent. They are made here because only the server can sign them.
+  codes(s, u, { course, student }) {
+    const c = mine(s, u, course), list = student === undefined ? [...c.students].sort(byId) : [enrolled(c, student)];
+    return { name: c.name, code: c.courseCode || '', list: list.map(p => ({ id: p.id, name: p.name, token: courseToken(s, c, p.id) })) };
   },
   scan(s, u, { course, token }) {
-    const c = mine(s, u, course), id = readQr(s, token), found = c.students.find(p => p.id === id);
-    return { id, inCourse: !!found, name: found?.name || accountOf(s, id)?.name || '' };
+    const c = mine(s, u, course), { id, other } = readQr(s, c, token), found = c.students.find(p => p.id === id);
+    return other ? { other } : { id, inCourse: !!found, name: found?.name || accountOf(s, id)?.name || '' };
   },
 };
 
 // All that an account may do while it is not approved, and all that the admin may do.
-const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide', 'staff', 'setStopped', 'deleteTa', 'resets', 'giveCode', 'dropReset'];
+const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide', 'setGate', 'staff', 'setStopped', 'deleteTa', 'resets', 'giveCode', 'dropReset'];
 export function run(state, userId, name, args = {}, now = Date.now()) {
   const u = state.users.find(x => x.id === userId) || fail('auth');
   if (u.role === 'admin' && !ADMIN.includes(name)) fail('forbidden');

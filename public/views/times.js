@@ -22,7 +22,7 @@ async function download(id, b) {
 
 // On the course's own page: the way in, and for an assistant the two things to do. A student has the file on the page itself, so that the marks stay near the top here.
 export function timesCards(c) {
-  const ta = S.me.role === 'ta', id = c.id, any = c.times.length > 0;
+  const ta = S.me.role === 'ta' && !S.me.doctor, id = c.id, any = c.times.length > 0;   // the sections are the assistants'; a doctor reads them
   on.time_add = () => timeSheet(c, null, () => go(`#/times/${id}`));
   on.times_pdf = b => download(id, b);
   const card = (what, ic, title, hint) => `<button class="sheet-card ${what}" data-do="${what}">${icon(ic)}<span class="grow"><strong>${h(title)}</strong><small>${h(hint)}</small></span>${icon('next')}</button>`;
@@ -32,7 +32,7 @@ export function timesCards(c) {
 
 export async function times(id) {
   const c = await call('course', { course: id }); if (!c) return '';
-  const ta = S.me.role === 'ta', today = new Date().getDay();
+  const ta = S.me.role === 'ta' && !S.me.doctor, today = new Date().getDay();
   on.time_add = () => timeSheet(c);
   on.times_pdf = b => download(id, b);
   on.section = b => timeSheet(c, c.times[b.dataset.n]);
@@ -56,9 +56,9 @@ const choice = (name, tipped, v, label, { on: picked, sub = '', off } = {}) => `
 function timeSheet(c, old = null, done = () => S.render()) {
   const me = S.me, others = c.times.filter(x => x !== old), days = t('days_short').split(',');
   // Everyone with an account in the course, whoever was typed before, and someone new.
-  const typed = [...new Set(c.times.filter(x => !x.ta).map(x => x.name))], own = c.tas.find(x => x.me).id;
+  const typed = [...new Set(c.times.filter(x => !x.ta).map(x => x.name))], own = c.tas.find(x => x.me).id, staff = c.tas.filter(x => !x.me && !x.doctor);
   // Two names are enough to know someone by, unless someone else here has the same two.
-  const mates = [...c.tas.filter(x => !x.me).map(x => [x.id, x.name]), ...typed.map(name => [`=${name}`, name])], brief = name => name.split(' ').slice(0, 2).join(' ');
+  const mates = [...staff.map(x => [x.id, x.name]), ...typed.map(name => [`=${name}`, name])], brief = name => name.split(' ').slice(0, 2).join(' ');
   const people = [[own, h('time_me')], ...mates.map(([v, name]) => [v, bdi(mates.some(x => x[1] !== name && brief(x[1]) === brief(name)) ? name : brief(name))]), ['=', h('time_new')]];
   const now = { who: old ? old.ta || `=${old.name}` : own, day: old?.day, hours: '', from: old?.from || me.periods[0].from, to: old?.to || me.periods[0].to };
   if (old) now.hours = me.periods.find(p => p.from === old.from && p.to === old.to)?.id || 'other';

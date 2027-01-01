@@ -1,6 +1,6 @@
-// Two kinds of PDF, written without a library.
-// The first is a list of marks: A4 pages in the university's white, blue and red, in Helvetica, which every reader has.
-// Everything in it is English, like the course sheet, because names are (see core.js).
+// Three kinds of PDF, written without a library.
+// The first is a list of marks and the second a sheet of codes: A4 pages in the university's white, blue and red, in Helvetica, which every reader has.
+// Everything in them is English, like the course sheet, because names are (see core.js).
 const NARROW = 595.28, TALL = 841.89, MARGIN = 40, LINE = 22.5;
 const INK = '.047 .09 .188', GREY = '.333 .38 .482', WHITE = '1 1 1', BLUE = '.039 .247 .659', RED = '.835 .169 .118', PALE = '.945 .957 .98', RULE = '.863 .894 .937', CLOUD = '.804 .843 .91';
 
@@ -34,6 +34,44 @@ function lines(text, font, size, room, most = 3) {
 const inside = text => text.replace(/[\\()]/g, '\\$&').replace(/[\u0080-\u00ff]/g, c => `\\${c.charCodeAt(0).toString(8)}`);
 const n = v => String(Math.round(v * 100) / 100);
 
+// What writes on a page: words, blocks and round ones. `page()` is the one that is open.
+function pen(page) {
+  const put = (text, x, at, { font = 'F1', size = 10.5, color = INK, align = 'left' } = {}) => {
+    const w = widthOf(text, font, size), from = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    page().push(`BT ${color} rg /${font} ${n(size)} Tf ${n(from)} ${n(at)} Td (${inside(text)}) Tj ET`);
+  };
+  const block = (x, at, w, height, color) => page().push(`${color} rg ${n(x)} ${n(at)} ${n(w)} ${n(height)} re f`);
+  // A block with round corners: all four, or the upper two.
+  const soft = (x, at, w, height, r, color, upper = false) => {
+    const k = r * .4477, t = at + height, e = x + w, low = upper ? 0 : r, lk = upper ? 0 : k, to = (...v) => v.map(n).join(' ');
+    page().push(`${color} rg ${to(x + low, at)} m ${to(e - low, at)} l ${to(e - lk, at, e, at + lk, e, at + low)} c ${to(e, t - r)} l ${to(e, t - k, e - k, t, e - r, t)} c ${to(x + r, t)} l ${to(x + k, t, x, t - k, x, t - r)} c ${to(x, at + low)} l ${to(x, at + lk, x + lk, at, x + low, at)} c h f`);
+  };
+  return { put, block, soft };
+}
+// The university's white, blue and red along the top of a page.
+const flag = ({ block }, W, H) => [CLOUD, BLUE, RED].forEach((color, i) => block(0, H - 4.5 * (i + 1), W, 4.5, color));
+// At the foot of every page: whose it is, which page, and what it is about.
+function footers(pages, W, { university, course }) {
+  const end = { size: 8.5, color: GREY }, room = W / 2 - MARGIN - 50;
+  pages.forEach((page, i) => {
+    const { put } = pen(() => page);
+    put(fits(known(university), 'F1', 8.5, room), MARGIN, MARGIN - 14, end);
+    put(`Page ${i + 1} of ${pages.length}`, W / 2, MARGIN - 14, { ...end, align: 'center' });
+    put(fits(known(course), 'F1', 8.5, room), W - MARGIN, MARGIN - 14, { ...end, align: 'right' });
+  });
+}
+// The file around pages of one size.
+function printed(pages, { W, H, title, university }) {
+  return written(['<< /Type /Catalog /Pages 2 0 R /Lang (en) /ViewerPreferences << /DisplayDocTitle true >> >>',
+    `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${6 + 2 * i} 0 R`).join(' ')}] >>`,
+    ...['Helvetica', 'Helvetica-Bold'].map(name => `<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`),
+    `<< /Title (${inside(known(title))}) /Creator (${inside(known(university))}) >>`,
+    ...pages.flatMap((page, i) => {
+      const stream = page.join('\n');
+      return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(W)} ${n(H)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + 2 * i} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
+    })], 5);
+}
+
 // university, course, code, details: what stands above the table, details being [label, value] pairs, where a value that is a list is only broken between its parts. title: what the marks are. columns: [{ title, note }].
 // rows: [{ id, name, marks }], a mark that is missing being null. Without names the table goes by ID alone.
 export function marksPdf({ university, course, code = '', details = [], title, date, names = true, columns, rows }) {
@@ -45,16 +83,7 @@ export function marksPdf({ university, course, code = '', details = [], title, d
 
   const pages = [];
   let out, y;
-  const put = (text, x, at, { font = 'F1', size = 10.5, color = INK, align = 'left' } = {}) => {
-    const w = widthOf(text, font, size), from = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
-    out.push(`BT ${color} rg /${font} ${n(size)} Tf ${n(from)} ${n(at)} Td (${inside(text)}) Tj ET`);
-  };
-  const block = (x, at, w, height, color) => out.push(`${color} rg ${n(x)} ${n(at)} ${n(w)} ${n(height)} re f`);
-  // A block with round corners: all four, or the upper two.
-  const soft = (x, at, w, height, r, color, upper = false) => {
-    const k = r * .4477, t = at + height, e = x + w, low = upper ? 0 : r, lk = upper ? 0 : k, to = (...v) => v.map(n).join(' ');
-    out.push(`${color} rg ${to(x + low, at)} m ${to(e - low, at)} l ${to(e - lk, at, e, at + lk, e, at + low)} c ${to(e, t - r)} l ${to(e, t - k, e - k, t, e - r, t)} c ${to(x + r, t)} l ${to(x + k, t, x, t - k, x, t - r)} c ${to(x, at + low)} l ${to(x, at + lk, x + lk, at, x + low, at)} c h f`);
-  };
+  const { put, block, soft } = pen(() => out);
 
   // The first page opens with the course and everything known about it.
   const card = () => {
@@ -84,7 +113,7 @@ export function marksPdf({ university, course, code = '', details = [], title, d
   };
   const open = () => {
     out = []; pages.push(out); y = H - 13.5;
-    [CLOUD, BLUE, RED].forEach((color, i) => block(0, H - 4.5 * (i + 1), W, 4.5, color));
+    flag({ block }, W, H);
     y -= 24;
     if (pages.length === 1) card();
     else {
@@ -113,23 +142,42 @@ export function marksPdf({ university, course, code = '', details = [], title, d
     y -= LINE;
     block(left, y, across, .5, RULE);
   });
-  const end = { size: 8.5, color: GREY };
-  pages.forEach((page, i) => {
-    out = page;
-    put(fits(known(university), 'F1', 8.5, across / 2 - 50), left, MARGIN - 14, end);
-    put(`Page ${i + 1} of ${pages.length}`, W / 2, MARGIN - 14, { ...end, align: 'center' });
-    put(fits(known(course), 'F1', 8.5, across / 2 - 50), right, MARGIN - 14, { ...end, align: 'right' });
-  });
+  footers(pages, W, { university, course });
+  return printed(pages, { W, H, title: `${course} - ${title}`, university });
+}
 
-  const objects = ['<< /Type /Catalog /Pages 2 0 R /Lang (en) /ViewerPreferences << /DisplayDocTitle true >> >>',
-    `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${6 + 2 * i} 0 R`).join(' ')}] >>`,
-    ...['Helvetica', 'Helvetica-Bold'].map(name => `<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`),
-    `<< /Title (${inside(known(`${course} - ${title}`))}) /Creator (${inside(known(university))}) >>`,
-    ...pages.flatMap((page, i) => {
-      const stream = page.join('\n');
-      return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(W)} ${n(H)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + 2 * i} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
-    })];
-  return written(objects, 5);
+// Cards to be cut out, or sent as they are: for every student the code that says who they are in this one course, with their name and their ID under it.
+// list: [{ id, name, dots }], dots being the code as rows of true and false.
+const CARDS = { across: 3, down: 4 };
+export function codesPdf({ university, course, code = '', date, list }) {
+  const W = NARROW, H = TALL, edge = 27, top = 76, wide = (W - 2 * edge) / CARDS.across, tall = (H - top - MARGIN + 2) / CARDS.down, side = 110, many = CARDS.across * CARDS.down;
+  const pages = [];
+  let out;
+  const pencil = pen(() => out), { put, soft } = pencil, title = 'QR codes for attendance';
+  for (let from = 0; from < Math.max(1, list.length); from += many) {
+    out = []; pages.push(out);
+    flag(pencil, W, H);
+    const tag = known(code), room = tag ? widthOf(tag, 'F2', 11) + 24 : 0, right = W - edge - 2;
+    if (tag) { soft(right - room, H - 46, room, 22, 11, BLUE); put(tag, right - room / 2, H - 39, { font: 'F2', size: 11, color: WHITE, align: 'center' }); }
+    put(fits(known(course), 'F2', 15, W - 2 * edge - room - 16), edge + 2, H - 40, { font: 'F2', size: 15 });
+    put(title, edge + 2, H - 58, { font: 'F2', color: RED });
+    put(date, right, H - 62, { size: 9.5, color: GREY, align: 'right' });
+    list.slice(from, from + many).forEach(({ id, name, dots }, k) => {
+      const x = edge + wide * (k % CARDS.across), y = H - top - tall * Math.floor(k / CARDS.across), middle = x + wide / 2, each = side / dots.length;
+      // Where to cut. A line between two cards is drawn twice, in the same place.
+      out.push(`q .68 .72 .79 RG .6 w [4 3] 0 d ${n(x)} ${n(y)} m ${n(x + wide)} ${n(y)} l ${n(x)} ${n(y - tall)} m ${n(x + wide)} ${n(y - tall)} l ${n(x)} ${n(y)} m ${n(x)} ${n(y - tall)} l ${n(x + wide)} ${n(y)} m ${n(x + wide)} ${n(y - tall)} l S Q`);
+      // The code: each row as the dark stretches in it, a hair taller than it is, so that no light shows between two rows.
+      const rows = dots.flatMap((row, r) => [...row.map(dark => dark ? '#' : ' ').join('').matchAll(/#+/g)].map(m => `${m.index} ${dots.length - 1 - r} ${m[0].length} 1.06 re`));
+      out.push(`q 0 g ${n(each)} 0 0 ${n(each)} ${n(middle - side / 2)} ${n(y - 12 - side)} cm\n${rows.join('\n')}\nf Q`);
+      const called = lines(known(name), 'F2', 9.5, wide - 18, 2);
+      let at = y - 12 - side - 13;
+      for (const words of called) { put(words, middle, at, { font: 'F2', size: 9.5, align: 'center' }); at -= 11.5; }
+      put(fits(known(id), 'F2', 14, wide - 18), middle, at - 5, { font: 'F2', size: 14, color: BLUE, align: 'center' });
+      put(fits(known([code, course].filter(Boolean).join(' - ')), 'F1', 8, wide - 18), middle, at - 17, { size: 8, color: GREY, align: 'center' });
+    });
+  }
+  footers(pages, W, { university, course });
+  return printed(pages, { W, H, title: `${course} - ${title}`, university });
 }
 
 // The file around its objects. Each is a string of one-byte characters, or a list of those and of bytes. `info` is the number of the one that names the file.
@@ -146,7 +194,7 @@ function written(objects, info) {
   return file;
 }
 
-// The second kind: every page is one picture, for pages in Arabic, which a reader's own fonts do not have. Titles may be in any language.
+// The third kind: every page is one picture, for pages in Arabic, which a reader's own fonts do not have. Titles may be in any language.
 // pages: [{ jpeg: its bytes, across, down: how many dots it has, width, height: the page in points }].
 const anyLetters = text => `<FEFF${[...Array(text.length)].map((_, i) => text.charCodeAt(i).toString(16).padStart(4, '0').toUpperCase()).join('')}>`;
 export function picturesPdf({ title, creator, lang = 'en', pages }) {

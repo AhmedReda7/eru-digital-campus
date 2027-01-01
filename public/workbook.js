@@ -49,6 +49,8 @@ export function taken(weeks) {
 export const less = (mark, minus) => Math.max(0, round(mark - minus));
 // All that a course holds about one student.
 export const recordOf = (course, id) => ({ weeks: course.att[id] || {}, scores: Object.fromEntries(course.items.filter(i => course.scores[i.id]?.[id] !== undefined).map(i => [i.id, course.scores[i.id][id]])), gifts: course.gifts?.[id] || {} });
+// How many lectures someone came to. They are counted apart, and are no part of the total below.
+export const lecturesOf = p => Object.keys(p.lectures || {}).length;
 // One student as the sheet counts them: every mark with the bonus put on it and the minuses off it, the bonus that is still on nothing, and all of it together.
 export function standing({ weeks, scores = {}, gifts = {} }) {
   const all = totals(weeks), off = taken(weeks), attended = less(all.attended, off.attendance);
@@ -171,6 +173,28 @@ function marksSheet(course, { staff, weeks }) {
   return tab;
 }
 
+// Who came to the lectures, in a sheet of its own: the one that the assistants fill stays as the department knows it.
+function lecturesSheet(course, weeks) {
+  const tab = grid('Lectures', [11, 30, ...weeks.map(() => 6.5), 9]), last = weeks.length + 3, head = 4, first = head + 1;
+  tab.span(1, 1, 1, last, 'Lecture Attendance', 'title');
+  tab.span(2, 1, 2, last, [course.courseCode, course.name].filter(Boolean).join(' - '), 'university');
+  ['Code', 'Student Name', ...weeks.map(week => `Week ${week}`), 'Total'].forEach((title, i) => tab.put(head, i + 1, title, 'head'));
+  tab.heights = { 1: 26, 2: 20, 3: 8, [head]: 30 };
+  course.students.forEach((p, n) => {
+    const r = first + n, own = course.lec[p.id] || {};
+    tab.heights[r] = 24;
+    tab.put(r, 1, p.id, 'code'); tab.put(r, 2, p.name, 'name');
+    weeks.forEach((week, i) => tab.put(r, i + 3, own[week] ? 1 : '', 'cell'));
+    tab.put(r, last, weeks.filter(week => own[week]).length, 'sum', { f: `SUM(${columnName(3)}${r}:${columnName(last - 1)}${r})` });
+  });
+  const bottom = Math.max(head, first + course.students.length - 1);
+  tab.boxes.push([head, 1, bottom, last, 'dark']);
+  if (course.students.length) tab.formats.push([first, 1, bottom, 1, '@']);
+  tab.freeze = [head, 2];
+  tab.repeat = { rows: [head, head], cols: [1, 2] };
+  return tab;
+}
+
 // The two histories the department keeps beside the marks.
 function logSheet(name, headings, widths, rows) {
   const tab = grid(name, widths);
@@ -185,7 +209,7 @@ function logSheet(name, headings, widths, rows) {
   return tab;
 }
 
-// course: the stored course; staff: the assistants' names; weeks: the weeks that hold attendance.
+// course: the stored course; staff: the names of whoever teaches it; weeks: the weeks that hold attendance. With `lec`, which only a doctor is given, there is a sheet for the lectures too.
 export function gradeBook(stored, { staff, weeks }) {
   const course = { ...stored, students: [...stored.students].sort(byId), faculty: stored.faculty || '', department: stored.department || '', courseCode: stored.courseCode || '' };
   const names = new Map(course.students.map(p => [p.id, p.name]));
@@ -194,6 +218,7 @@ export function gradeBook(stored, { staff, weeks }) {
   const attendance = log.attendance.map(([at, id, week, added, balance, action]) => [at, id, names.get(id) || '', week, added, balance, action]);
   return [
     marksSheet(course, { staff, weeks }),
+    ...(course.lec ? [lecturesSheet(course, weeks)] : []),
     logSheet('GradeLog', ['Time', 'Student ID', 'Name', 'Component', 'Previous', 'New score', 'Action'], [17, 12, 34, 20, 10, 11, 18], grades),
     logSheet('AttendanceLog', ['Time', 'Student ID', 'Name', 'Week', 'Bonus added', 'Bonus balance', 'Action'], [17, 12, 34, 8, 13, 14, 26], attendance),
   ].map(({ put, span, ...tab }) => tab);

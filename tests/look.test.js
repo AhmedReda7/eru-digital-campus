@@ -41,9 +41,9 @@ const style = read('style.css'), looks = read('looks.css'), room = read('wide.cs
 
 test('blue belongs to the flag alone, and violet is nowhere', () => {
   // The department's own colours are in the sheet, and the flag's are in the look called Moscow, on the picture of a student's code and on the timetables that are saved.
-  const plain = { 'style.css': style, 'looks.css, Badr': badr, 'wide.css': room, ...Object.fromEntries(['offline.html', ...scripts.filter(f => !['workbook.js', 'xlsx.js', 'views/student.js', 'timetable.js'].includes(f))].map(f => [f, read(f)])) };
+  const plain = { 'style.css': style, 'looks.css, Badr': badr, 'wide.css': room, ...Object.fromEntries(['offline.html', ...scripts.filter(f => !['workbook.js', 'xlsx.js', 'codes.js', 'timetable.js'].includes(f))].map(f => [f, read(f)])) };
   for (const [file, text] of Object.entries(plain)) for (const hex of colours(text)) { const hue = hueOf(hex); assert.ok(hue === null || hue < 190 || hue > 320, `${file} uses ${hex}, which is blue or violet`); }
-  for (const hex of colours(moscow + read('views/student.js') + read('timetable.js'))) { const hue = hueOf(hex); assert.ok(hue === null || hue < 232 || hue > 320, `${hex} is violet`); }
+  for (const hex of colours(moscow + read('codes.js') + read('timetable.js'))) { const hue = hueOf(hex); assert.ok(hue === null || hue < 232 || hue > 320, `${hex} is violet`); }
 });
 
 test('colours are flat: where a gradient is used, its parts meet at a hard edge', () => {

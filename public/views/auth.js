@@ -1,6 +1,6 @@
 // Sign in, ask for an account, and get back in after forgetting the password.
-import { S, on, t, h, esc, icon, ring, call, go, oops, restart, field, secret, peek, line, langButton, genderPicker, renderKeeping, wear, foot, $, ENGLISH_INPUT } from '../ui.js';
-import { NAME, FIGURES } from '../core.js';
+import { S, on, t, h, esc, icon, ring, call, go, toast, oops, restart, field, secret, peek, line, langButton, genderPicker, renderKeeping, wear, foot, $, ENGLISH_INPUT } from '../ui.js';
+import { NAME, STUDENTS, FIGURE_OF, figureOf } from '../core.js';
 import { nameLetters } from '../brand.js';
 import { welcome, remember, lastCast } from '../intro.js';
 import { portrait, meeting } from '../scene.js';
@@ -53,11 +53,12 @@ export function auth(page, arg) {
 
   // Without an admin nobody could be let in, so nobody is asked to sign up.
   if (page === 'new' && S.status?.closed) return shell(`${ring('lock')}<h1>${h('new_account')}</h1><p class="muted center">${h('e_closed')}</p>`, { back: '#/' });
-  if (page === 'new' && (arg === 'ta' || arg === 'student')) {
-    const ta = arg === 'ta', number = ta ? 'staffId' : 'studentId', draft = S.draft?.role === arg ? S.draft : {};   // whoever was refused finds what they wrote
+  // A doctor is asked for the least: what to call them, and how they sign in.
+  if (page === 'new' && (['ta', 'dr'].includes(arg) || (arg === 'student' && STUDENTS))) {
+    const dr = arg === 'dr', student = arg === 'student', number = student ? 'studentId' : 'staffId', draft = S.draft?.role === arg ? S.draft : {};   // whoever was refused finds what they wrote
     const { gender, ways } = S.guest ||= { gender: draft.gender, ways: Object.keys(draft.contacts || {}) };
     on.signup = f => send(f, async () => {
-      const typed = Object.fromEntries(['gender', 'first', 'name', number, 'email', 'password'].map(k => [k, f.elements[k]?.value]));
+      const typed = Object.fromEntries(['gender', 'first', 'name', ...(dr ? [] : [number]), 'email', 'password'].map(k => [k, f.elements[k]?.value]));
       await S.api.signup({ ...typed, ...waysIn(f), role: arg, lang: S.lang });
       S.draft = null;
       await enter();
@@ -66,17 +67,21 @@ export function auth(page, arg) {
     on.gender = async input => { S.guest = { ...S.guest, gender: input.value }; await renderKeeping(); $(`input[value=${input.value}]`).focus({ preventScroll: true }); };
     on.way = b => { toggleWay(b); S.guest.ways = waysOpen(b.closest('form')); };
     const filled = v => v ? `value="${esc(v)}"` : '';
-    return shell(`<h1>${h(ta ? 'new_ta' : 'new_student')}</h1>
+    return shell(`<h1>${h(`new_${arg}`)}</h1>
       <form data-do="signup"><p class="faces-title">${h('gender')}</p>${genderPicker(arg, gender, 'required data-on="gender"')}<p class="hint center">${h('gender_why')}</p>
       ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', draft.first)}<p class="hint">${h('first_why')}</p>
-      ${field('name', t(ta ? 'two_names' : 'long_name'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
-      ${line(number, t(ta ? 'staff_id' : 'student_id'), `required maxlength="20" ${ta ? '' : 'inputmode="numeric"'} dir="ltr"`, draft.number)}<p class="hint">${h(ta ? 'as_on_card_ta' : 'as_on_card')}</p>
+      ${field('name', t(student ? 'long_name' : 'two_names'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
+      ${dr ? '' : `${line(number, t(student ? 'student_id' : 'staff_id'), `required maxlength="20" ${student ? 'inputmode="numeric"' : ''} dir="ltr"`, draft.number)}<p class="hint">${h(student ? 'as_on_card' : 'as_on_card_ta')}</p>`}
       ${email(draft.email)}${secret(t('password_new'), 'new-password')}
-      <p class="faces-title reach-title">${h(asks(arg).title)}</p><p class="hint center">${h(asks(arg).hint)}</p>${contactPicker(arg, draft.contacts, ways)}
+      ${dr ? '' : `<p class="faces-title reach-title">${h(asks(arg).title)}</p><p class="hint center">${h(asks(arg).hint)}</p>${contactPicker(arg, draft.contacts, ways)}`}
       <button class="primary wide">${h('create_account')}</button></form>`, { back: '#/new' });
   }
-  const role = (name, i) => `<a class="role" href="#/new/${name}" style="--i:${i}"><span class="pile" aria-hidden="true">${FIGURES.map(f => `<img src="${portrait(name, f)}" alt="">`).join('')}</span><strong>${h(name)}</strong>${icon('next')}</a>`;
-  if (page === 'new') return shell(`${title()}<h2 class="who">${h('who_are_you')}</h2>${role('ta', 0)}${role('student', 1)}`, { back: '#/' });
+  const inside = name => `<span class="pile" aria-hidden="true">${Object.keys(FIGURE_OF).map(g => `<img src="${portrait(name, figureOf(name, g))}" alt="">`).join('')}</span><strong>${h(name)}</strong>`;
+  const role = (name, i) => `<a class="role" href="#/new/${name}" style="--i:${i}">${inside(name)}${icon('next')}</a>`;
+  // What is not open yet is there to be seen, and says so.
+  on.not_yet = b => { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); toast(t('e_soon')); };
+  const later = (name, i) => `<button class="role soon" data-do="not_yet" data-tip="go_new_${name}" style="--i:${i}">${inside(name)}<em>${h('soon')}</em></button>`;
+  if (page === 'new') return shell(`${title()}<h2 class="who">${h('who_are_you')}</h2>${role('ta', 0)}${role('dr', 1)}${STUDENTS ? role('student', 2) : later('student', 2)}`, { back: '#/' });
 
   // Nothing is mailed. The request shows on the admin's page, and the admin sends a code, which may take a while: so this page can be opened again later.
   if (page === 'forgot') {

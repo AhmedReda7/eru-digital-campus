@@ -1,5 +1,13 @@
 # سجل التغييرات
 
+## 2.6.0 — أهلًا يا دكتور
+- The site is for assistants and doctors for now, and both come straight in when they sign up. The admin's page has a switch that brings the approval back, and says what turning it off means. The student is still there on the sign-up page, marked «قريبًا», and the server takes no student accounts.
+- **The doctor** has all that an assistant has, is called a doctor everywhere, and signs up with a name, an email and a password alone. Their first page is their courses, and one box: the code of a course opens it with its students and marks.
+- **Lecture attendance** is the doctor's own list, apart from the sections the assistants record. Assistants do not see it, and it is not part of the total. The doctor sees both, and has a sheet for the lectures in the Excel file.
+- **Every mark of a course in one table**, for the doctor to go over and to change in place. What they change is written in the history with their name.
+- **One PDF with a QR code for every student**, offered as soon as the names are in: twelve to a page, with lines to cut along. Each code is tied to the student's ID and to the course. One that belongs to another course says which, and records nobody. Any student's code can also be saved alone as a picture.
+- Codes of courses that do not exist can be tried thirty times in a quarter of an hour, and no more.
+
 ## 2.5.2 — ضغطة
 - The explanations say «ضغطة» where they said «دوسة», as the owner asked.
 

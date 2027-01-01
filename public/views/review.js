@@ -1,5 +1,6 @@
 // Between asking for an account and being let in: the person's own card being checked, then the answer stamped on it.
 import { S, on, h, esc, icon, bdi, call, go, face, restart, langButton } from '../ui.js';
+import { kindOf } from '../core.js';
 import { welcome } from '../intro.js';
 import { signOut } from './account.js';
 
@@ -18,7 +19,7 @@ export async function review() {
   const me = S.me, says = SAYS[me.state], number = me.studentId || me.staffId;
   on.logout = () => signOut();
   on.begin = async () => { if (await call('begin')) { S.render(); welcome(me); } };
-  on.again = async () => { S.draft = { role: me.role, gender: me.gender, first: me.first, name: me.name, number, email: me.email, contacts: me.contacts }; await signOut(false); go(`#/new/${me.role}`); };
+  on.again = async () => { S.draft = { role: kindOf(me), gender: me.gender, first: me.first, name: me.name, number, email: me.email, contacts: me.contacts }; await signOut(false); go(`#/new/${kindOf(me)}`); };
   on.try_admin = async () => { await S.api.turn(); restart(); };
   if (WAITS.includes(me.state)) on.after = wait;
 
@@ -26,7 +27,7 @@ export async function review() {
     <section class="review ${me.state}">
       <div class="id-card" data-tip="id_card">
         ${face(me, 'id-face')}
-        <div class="id-lines"><strong>${bdi(me.name)}</strong><b dir="ltr">${esc(number)}</b><em>${h(me.role + (me.gender === 'female' ? '_f' : ''))}</em></div>
+        <div class="id-lines"><strong>${bdi(me.name)}</strong>${number ? `<b dir="ltr">${esc(number)}</b>` : ''}<em>${h(kindOf(me) + (me.gender === 'female' ? '_f' : ''))}</em></div>
         <div class="id-bars" aria-hidden="true">${BARS}</div>
         ${says.mark ? `<div class="stamp" aria-hidden="true">${me.state === 'new' ? BITS : ''}<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="${says.mark}"/></svg></div>` : '<i class="id-scan" aria-hidden="true"><b></b></i>'}
       </div>

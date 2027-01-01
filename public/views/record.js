@@ -5,14 +5,17 @@ import { itemGroup, standing } from '../workbook.js';
 import { bonusAsk, bonusSheet } from './bonus.js';
 import { detailsSheet } from './details.js';
 import { itemFacts } from './courses.js';
+import { codesSheet } from '../codes.js';
 
 const weekOf = {}, modeOf = {}, itemOf = {};
 const blank = { present: false, bonus: 0, minus: 0 };
 const keys = () => matchMedia('(pointer:fine)').matches;   // a computer, with a keyboard of its own
 // Where minuses of one week came from. One given without a place came off the bonus.
 const placesOf = w => Object.entries(w.from || (w.minus ? { bonus: w.minus } : {}));
+// A doctor records who came to the lectures, and the assistants who came to the sections: two lists that know nothing of each other.
+const came = (p, n) => S.me.doctor ? !!p.lectures[n] : !!p.weeks[n]?.present;
 // Start on the week of the term, or else on the latest week that already has attendance.
-const latestWeek = students => Math.max(1, ...students.flatMap(p => Object.entries(p.weeks).filter(([, w]) => w.present).map(([n]) => Number(n))));
+const latestWeek = students => Math.max(1, ...OPEN_WEEKS.filter(n => students.some(p => came(p, n))));
 const float = (from, text, cls) => {
   if (still() || !from) return;
   const box = from.getBoundingClientRect(), el = document.createElement('span');
@@ -42,23 +45,24 @@ const tellBack = r => { if (r.back) toast(t('bonus_returned', { n: r.back })); }
 // Where there are two columns, the second says what will come up in it while it is empty.
 const awaiting = () => `<div class="await">${ring('user')}<p>${h('student_here')}</p></div>`;
 
-// Three ways to record attendance: type an ID, scan a code, or pick from everyone's names.
+// Three ways to record attendance: type an ID, scan a code, or pick from everyone's names. A doctor finds the names first, as on a sheet of paper.
 const WAYS = [['id', 'card', 'by_id'], ['qr', 'qr', 'by_qr'], ['names', 'people', 'by_names']];
 
 export async function attend(id) {
   const c = await call('course', { course: id }); if (!c) return '';
-  if (!c.students.length) return needStudents(id, 'attendance');
-  const mode = modeOf[id] ||= 'id';
+  const doctor = S.me.doctor, title = doctor ? 'lecture_attendance' : 'attendance';
+  if (!c.students.length) return needStudents(id, title);
+  const mode = modeOf[id] ||= doctor ? 'names' : 'id';
   weekOf[id] ||= OPEN_WEEKS.includes(S.me.term.week) ? S.me.term.week : latestWeek(c.students);
   let current = null, desk = null;   // desk: the sheet in which a student picked from the names is recorded
   const week = () => weekOf[id];
-  const inWeek = p => p.weeks[week()] || blank;
+  const inWeek = p => ({ ...blank, ...p.weeks[week()], present: came(p, week()) });
   const count = () => c.students.filter(p => inWeek(p).present).length;
   const byNumber = b => c.students.find(p => p.id === b.dataset.id);
 
   // After a scan: on to the next student, or look one up by ID instead.
   const onward = () => `<div class="two"><button class="adjust go-next" data-do="next">${h('next_student')}${icon('next')}</button><button class="adjust go-search" data-do="search">${icon('search')}${h('search_id')}</button></div>`;
-  const placeName = from => ({ bonus: t('place_bonus'), attendance: t('place_attendance') })[from] || c.items.find(i => i.id === from)?.name || '';
+  const placeName = from => ({ bonus: t('place_bonus'), attendance: t(doctor ? 'section_attendance' : 'place_attendance') })[from] || c.items.find(i => i.id === from)?.name || '';
   const card = () => {
     const w = inWeek(current);
     const chips = [w.bonus ? `<button class="chip green pop" data-do="undo" data-k="bonus" aria-label="${h('undo_bonus')}"><bdi dir="ltr">+${w.bonus}</bdi> ${h('bonus')}${icon('x')}</button>` : '',
@@ -148,6 +152,7 @@ export async function attend(id) {
 
   const scanned = async token => {
     const r = await call('scan', { course: id, token }); if (!r) return;
+    if (r.other) return toast(t('scan_other', { code: isolate(r.other) }), true);   // the code of another course: nobody here is meant by it
     const p = c.students.find(x => x.id === r.id);
     if (p) { current = p; show(true); $('#student').firstElementChild.scrollIntoView({ block: 'end', behavior: still() ? 'auto' : 'smooth' }); return; }
     current = null;
@@ -170,6 +175,7 @@ export async function attend(id) {
     scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' });
     if (!S.camera) await on.camera($('[data-do=camera]'));
   };
+  on.codes = () => codesSheet(c);
   // To the box for an ID, with the keys up.
   on.search = on.no_net = async () => { modeOf[id] = 'id'; stopCamera(); await renderTab('.tabline'); $('#lookup')?.focus(); };
   on.after = () => { if (mode === 'names') return; show(); $('#lookup')?.addEventListener('focus', e => e.target.select()); if (mode === 'id' && keys()) $('#lookup')?.focus(); };
@@ -179,14 +185,14 @@ export async function attend(id) {
       <div class="why" data-tip="why_id"><strong>${icon('fast', true)}${h('by_id_best')}</strong><ul><li>${h('by_id_1')}</li><li>${h('by_id_2')}</li></ul></div>`,
     qr: () => fetchReader() || `<div id="cam" class="cam" hidden></div><button class="wide primary camera" data-do="camera">${icon('scan')}${h('open_camera')}</button>
       <button class="wide no-net" data-do="no_net">${icon('wifi_off')}${h('no_net_student')}</button>
-      <p class="hint center">${h('qr_kept_hint')}</p></div>
+      <p class="hint center">${h('qr_kept_hint')}</p><button class="link" data-do="codes">${h('codes_get')}</button></div>
       <div><div id="student" aria-live="polite"></div>${awaiting()}`,
     names: () => `${c.students.length > 8 ? searchBox() : ''}<p class="note center tap-hint">${icon('press')}${h('names_hint')}</p></div><div><ol id="names" class="names">${names()}</ol>`,
   };
-  return `${topbar(h('attendance'), { back: `#/course/${id}` })}
+  return `${topbar(h(title), { back: `#/course/${id}` })}
     <div class="split ${mode === 'names' ? 'side' : 'even'}"><div>
     <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('came_n')}</span><bdi>${esc(c.name)}</bdi></p>
-    <div class="tabline">${WAYS.map(([v, ic, label]) => `<button data-do="mode" data-tip="mode_${v}" data-v="${v}" class="${mode === v ? 'on' : ''}" aria-pressed="${mode === v}">${icon(ic)}${h(label)}</button>`).join('')}</div>
+    <div class="tabline">${(doctor ? [...WAYS].reverse() : WAYS).map(([v, ic, label]) => `<button data-do="mode" data-tip="mode_${v}" data-v="${v}" class="${mode === v ? 'on' : ''}" aria-pressed="${mode === v}">${icon(ic)}${h(label)}</button>`).join('')}</div>
     <button class="week-bar" data-do="week"><span>${h('week')}</span><b>${week()}</b><em>${h('change')}${icon('down')}</em></button>
     ${ways[mode]()}</div></div>`;
 }

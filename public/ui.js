@@ -1,8 +1,8 @@
 // State and the building blocks every screen uses: toasts, bottom sheets, pickers, avatars, the camera.
 import { translate, speak, spokenTo, knownLang, LANGS } from './i18n.js';
-import { esc, initials } from './util.js';
+import { esc, initials, untitled } from './util.js';
 import { icon } from './icons.js';
-import { FIGURE_OF, NAME } from './core.js';
+import { FIGURE_OF, NAME, figureOf, kindOf } from './core.js';
 import { TIPS } from './tips.js';
 import { portrait } from './scene.js';
 import { READER } from './assets.js';
@@ -24,6 +24,8 @@ const reader = () => spokenTo(S.me || S.guest, S.lang);
 export const t = (key, vars, to = reader()) => translate(S.lang, key, vars && 'name' in vars ? { ...vars, name: isolate(vars.name) } : vars, to);
 export const h = (key, vars) => esc(t(key, vars));
 export const tip = key => TIPS[S.lang][key] && speak(S.lang, TIPS[S.lang][key], {}, reader());
+// The word of welcome in front of their name. Everyone here is an engineer, and a doctor is called one.
+export const hail = () => t(S.me.doctor ? 'hello_dr' : 'hello');
 export const bdi = v => `<bdi>${esc(v)}</bdi>`;
 // A name alone on its line. One that is too long is cut at its own end, so an English name on an Arabic page keeps its first letters.
 export const named = v => `<bdi class="named">${esc(v)}</bdi>`;
@@ -34,8 +36,8 @@ export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellch
 export const QUIET = 'data-line rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"';
 // You: your own picture, or else your figure in the opening. Whoever has neither yet gets their letters.
 export const face = (me, cls = '') => { const src = !me.photo && portrait(me.role, me.figure); return src ? `<span class="avatar ${cls}"><img src="${src}" alt=""></span>` : avatar(me.name, cls, me.photo); };
-// A man or a woman. Native radios, so forms and screen readers know them.
-export const genderPicker = (role, picked, attrs) => `<div class="genders" role="radiogroup" aria-label="${h('gender')}">${Object.entries(FIGURE_OF).map(([g, figure]) => `<label data-tip="gender"><input type="radio" name="gender" value="${g}" ${g === picked ? 'checked' : ''} ${attrs}><span class="pile" aria-hidden="true"><img src="${portrait(role, figure)}" alt=""></span><b>${h('gender_' + g)}</b></label>`).join('')}</div>`;
+// A man or a woman, as the kind of person they are: 'ta', 'dr' or 'student'. Native radios, so forms and screen readers know them.
+export const genderPicker = (kind, picked, attrs) => `<div class="genders" role="radiogroup" aria-label="${h('gender')}">${Object.keys(FIGURE_OF).map(g => `<label data-tip="gender"><input type="radio" name="gender" value="${g}" ${g === picked ? 'checked' : ''} ${attrs}><span class="pile" aria-hidden="true"><img src="${portrait(kind, figureOf(kind, g))}" alt=""></span><b>${h('gender_' + g)}</b></label>`).join('')}</div>`;
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB' }[S.lang]);
 export const dayName = d => t('days').split(',')[d]; // 0 is Sunday
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -116,7 +118,7 @@ export function banner(title, body, note = '') {
 
 /* ---------- pieces ---------- */
 // Everyone and every course keeps one of eight flat colours, here and wherever else it stands.
-export const colorOf = name => `c${[...String(name || '?').trim()].reduce((a, c) => a + c.codePointAt(0), 0) % 8}`;
+export const colorOf = name => `c${[...untitled(name)].reduce((a, c) => a + c.codePointAt(0), 0) % 8}`;
 // The letters stand behind the picture, if there is one, and show again should it fail to load.
 export const avatar = (name, cls = '', photo = '', letters = initials(name)) => {
   return `<span class="avatar ${colorOf(name)} ${cls}" aria-hidden="true">${letters.length > 2 ? `<b class="of${letters.length}">${esc(letters)}</b>` : esc(letters)}${photo ? `<img class="photo" src="${esc(S.api.pic(photo))}" alt="" loading="lazy" decoding="async">` : ''}</span>`;
@@ -131,9 +133,10 @@ export const topbar = (title, { back, actions = '' } = {}) => `<header class="to
 // The bar at the foot. The tab you are on has a solid icon, your own picture stands for your account, and the courses carry the number of colleagues who are asking you in.
 const TABS = {
   ta: [['home', 'schedule', 'home'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
+  dr: [['courses', 'courses', 'courses'], ['home', 'schedule', 'home'], ['account', 'account', 'user']],   // the courses come first, and are what the site opens on
   student: [['home', 'schedule', 'home'], ['qr', 'my_qr_short', 'qr'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
 };
-export const tabbar = (tab, asking = S.me.invites?.length) => `<nav class="tabs"><b class="tabs-mark" dir="ltr">${esc(NAME)}</b>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}>${ic === 'user' ? face(S.me) : icon(ic, page === tab || ic === 'qr')}${page === 'courses' && asking ? `<b class="badge">${asking}</b>` : ''}<span>${h(label)}</span></a>`).join('')}</nav>`;
+export const tabbar = (tab, asking = S.me.invites?.length) => `<nav class="tabs"><b class="tabs-mark" dir="ltr">${esc(NAME)}</b>${TABS[kindOf(S.me)].map(([page, label, ic]) => `<a href="#/${page === 'home' && !S.me.doctor ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}>${ic === 'user' ? face(S.me) : icon(ic, page === tab || ic === 'qr')}${page === 'courses' && asking ? `<b class="badge">${asking}</b>` : ''}<span>${h(label)}</span></a>`).join('')}</nav>`;
 // A box for signing in, which a password manager may fill.
 export const field = (name, label, attrs = '') => `<label class="field"><input name="${name}" placeholder=" " ${attrs}><span>${esc(label)}</span></label>`;
 // One for a password, with an eye to see what was typed.
@@ -204,7 +207,7 @@ const goOn = box => { box.focus({ preventScroll: true }); (note(box) || box).scr
 const shake = el => { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); };
 
 const SAYS = { gender: 'need_gender', list: 'need_list', day: 'need_day', hours: 'need_hours' };   // the rest are asked for by the name on the box
-const LETTERS = { en: /^[^\u0600-\u06ff\u0400-\u04ff]+$/, ar: /^[\u0600-\u06ff\s]+$/ };
+const LETTERS = { en: /^[^\u0600-\u06ff\u0400-\u04ff]+$/, ar: /^[\u0600-\u06ff\s./]+$/ };   // «د. سامى» is fine: the title is left out of the name (see core.js)
 function missing(box) {
   const typed = box.type === 'radio' ? box.form.elements[box.name].value : box.value.trim();
   if (!typed) return box.required ? t(SAYS[box.name] || 'need', { what: box.closest('.field')?.querySelector('span').textContent || box.getAttribute('aria-label') }) : '';
@@ -220,7 +223,7 @@ function complete(form) {
   return !wrong.length;
 }
 // What the server would not take, and the box that is about.
-const ABOUT = { bad_email: 'email', email_taken: 'email', weak: 'password', twin_password: 'password', admin_password: 'password', wrong_password: 'password', login: 'password', full_name: 'name', two_names: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId', staff_id_taken: 'staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_course_code: 'courseCode', code_used: 'courseCode', bad_group: 'groupLink', bad_telegram: 'telegram', bad_teams: 'teams', bad_discord: 'discord', bad_mail: 'mail', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
+const ABOUT = { bad_email: 'email number', email_taken: 'email', weak: 'password', twin_password: 'password', admin_password: 'password', wrong_password: 'password', login: 'password', full_name: 'name', two_names: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId', staff_id_taken: 'staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_course_code: 'courseCode', code_used: 'courseCode', bad_group: 'groupLink', bad_telegram: 'telegram', bad_teams: 'teams', bad_discord: 'discord', bad_mail: 'mail', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
 function blame(form, code) {
   const name = ABOUT[code]?.split(' ').find(n => form.elements[n]);
   if (!name) return false;

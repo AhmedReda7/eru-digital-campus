@@ -1,9 +1,10 @@
 // Account: reminders, language, how to be reached, the university's own sites, the look, signing out and deleting the account.
 import { sample } from '../net.js';
-import { S, on, t, h, esc, icon, bdi, nameHead, ENGLISH_INPUT, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
+import { S, on, t, h, esc, icon, bdi, hail, nameHead, ENGLISH_INPUT, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed } from '../util.js';
 import { LANGS, spokenTo } from '../i18n.js';
+import { STUDENTS, kindOf, calledBy } from '../core.js';
 import { remember } from '../intro.js';
 import { freshLine } from '../quote.js';
 import { downloadExcel } from '../files.js';
@@ -33,7 +34,7 @@ function reachSheet() {
 function nameSheet() {
   const { role, name } = S.me, ta = role === 'ta';
   const s = sheet(`<h2>${h('my_name')}</h2><form data-do="save" data-tip="save_name">
-    ${line('name', t(ta ? 'two_names' : 'long_name'), `id="fullName" required maxlength="80" ${ENGLISH_INPUT}`, name)}<p class="hint">${h(`my_name_${role}`)}</p>
+    ${line('name', t(ta ? 'two_names' : 'long_name'), `id="fullName" required maxlength="80" ${ENGLISH_INPUT}`, name)}<p class="hint">${h(`my_name_${kindOf(S.me)}`)}</p>
     <button class="primary wide">${h('save')}</button></form>`, {
     save: async f => {
       if (!await call('setPrefs', { name: f.elements.name.value }, f)) return;
@@ -58,15 +59,15 @@ function idSheet() {
 
 // What the site calls someone, and whether it speaks to a man or to a woman. Settles once the sheet is closed.
 export const callSheet = () => new Promise(done => {
-  const { role, gender, first } = S.me;
+  const { gender, first } = S.me;
   const s = sheet(`<h2>${h('call_ask')}</h2><p class="muted">${h('call_text')}</p>
-    <form data-do="save" data-tip="save_call">${genderPicker(role, gender, 'required')}
+    <form data-do="save" data-tip="save_call">${genderPicker(kindOf(S.me), gender, 'required')}
     ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', first)}<p class="hint">${h('first_why')}</p>
     <button class="primary wide">${h('save')}</button></form>`, {
     save: async f => {
       if (!await call('setPrefs', Object.fromEntries(['gender', 'first'].map(k => [k, f.elements[k]?.value])), f)) return;
       S.me = await call('me') || S.me; remember(S.me);
-      s.close(); celebrate(`${t('hello')} ${spokenTo(S.me, S.lang).name}`); S.render();
+      s.close(); celebrate(`${hail()} ${spokenTo(S.me, S.lang).name}`); S.render();
     },
   }, { onClose: done });
 });
@@ -75,7 +76,7 @@ export const callSheet = () => new Promise(done => {
 async function eraseSheet() {
   const ta = S.me.role === 'ta', courses = ta ? await call('courses') : [];
   if (!courses) return;
-  const alone = courses.filter(c => c.tas === 1).map(c => isolate(c.name)), saved = new Set();
+  const alone = courses.filter(c => c.tas + c.doctors === 1).map(c => isolate(c.name)), saved = new Set();
   const files = () => courses.map((c, i) => row({ lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: h('n_students', { n: c.students }), end: icon(saved.has(c.id) ? 'check' : 'download'), attrs: `data-do="excel_one" data-id="${c.id}" ${saved.has(c.id) ? 'data-saved' : ''}`, i })).join('');
   const ask = () => `<h2>${h('erase_ask')}</h2><p class="muted">${h(ta ? 'erase_ta' : 'erase_student')}</p>
     ${alone.length ? `<p class="note warn">${h('erase_courses', { names: listed(alone) })}</p>` : ''}
@@ -113,12 +114,13 @@ const LINKS = [
 ];
 
 export async function account() {
-  const me = S.me, ta = me.role === 'ta', { name } = spokenTo(me, S.lang);
+  const me = S.me, ta = me.role === 'ta' && !me.doctor, { name } = spokenTo(me, S.lang);
   const bell = ringing();
   on.notify = async b => { if (await setNotify(!bell)) S.render(); else b.blur(); };
   on.try = async b => { b.disabled = true; await tryOne(); b.disabled = false; };
   on.steps = () => installSteps();
   on.reach = reachSheet;
+  const reached = !me.doctor || STUDENTS;   // only students read how a doctor is reached
   on.call_me = callSheet;
   on.my_name = nameSheet;
   if (ta) on.my_id = idSheet;
@@ -133,19 +135,20 @@ export async function account() {
   const lever = isOn => `<span class="switch ${isOn ? 'on' : ''}"><i></i></span>`;
   on.logout = () => signOut();
   on.try_net = sample;
+  on.try_admin = async () => { await S.api.turn(); restart(); };   // in the preview, where one device plays both sides
   on.wipe = async () => { if (await confirmSheet(t('wipe_ask'), t('wipe'), true)) { S.api.wipe(); S.me = null; remember(null); restart(); } };
   const steps = onApple() && !installed() && !S.api.preview;
   return `${topbar(h('account'))}
     <div class="split"><div>
-    <section class="hero">${photoButton(face(me, 'xl'))}${nameHead(me.name)}<p><bdi dir="ltr">${esc(me.email)}</bdi></p><p class="id"><bdi dir="ltr">${esc(me.studentId || me.staffId)}</bdi></p></section>
+    <section class="hero">${photoButton(face(me, 'xl'))}${nameHead(calledBy(me))}<p><bdi dir="ltr">${esc(me.email)}</bdi></p>${me.doctor ? '' : `<p class="id"><bdi dir="ltr">${esc(me.studentId || me.staffId)}</bdi></p>`}</section>
     <div class="list">
-      ${row({ ic: 'user', title: h('call_me'), sub: h('call_as', { name }), end: icon('next'), attrs: 'data-do="call_me"', i: 0 })}
+      ${row({ ic: 'user', title: h('call_me'), sub: h(me.doctor ? 'call_as_dr' : 'call_as', { name }), end: icon('next'), attrs: 'data-do="call_me"', i: 0 })}
       ${row({ ic: 'edit', title: h('my_name'), sub: bdi(me.name), end: icon('next'), attrs: 'data-do="my_name"', i: 0 })}
       ${ta ? row({ ic: 'card', title: h('my_id'), sub: `<bdi dir="ltr">${esc(me.staffId)}</bdi>`, end: icon('next'), attrs: 'data-do="my_id"', i: 0 }) : ''}
       ${row({ ic: 'bell', title: h('notifications'), sub: h('notify_hint'), end: lever(bell), attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}
       ${bell ? row({ ic: 'send', title: h('try_note'), sub: h('try_hint'), end: icon('next'), attrs: 'data-do="try"', i: 1 }) : ''}
       ${steps ? row({ ic: 'device', title: h('ios_title'), sub: h('ios_row'), end: icon('next'), attrs: 'data-do="steps"', i: 1 }) : ''}
-      ${row({ ic: 'chat', title: h(asks(me.role).row), sub: Object.keys(me.contacts).length ? `<bdi dir="ltr">${esc(waysNamed(me.contacts))}</bdi>` : h(asks(me.role).add), end: icon('next'), attrs: `data-do="reach" data-tip="reach_${me.role}"`, i: 2 })}
+      ${reached ? row({ ic: 'chat', title: h(asks(me.role).row), sub: Object.keys(me.contacts).length ? `<bdi dir="ltr">${esc(waysNamed(me.contacts))}</bdi>` : h(asks(me.role).add), end: icon('next'), attrs: `data-do="reach" data-tip="reach_${me.role}"`, i: 2 }) : ''}
       ${row({ ic: 'globe', title: h('language'), end: `<em>${esc(LANGS.find(l => l[0] === S.lang)[1])}</em>`, attrs: 'data-do="lang"', i: 2 })}
       ${row({ ic: 'quote', title: h('show_quotes'), sub: h('show_quotes_hint'), end: lever(me.quotes), attrs: `data-do="quotes" data-tip="${me.quotes ? 'quotes_on' : 'quotes_off'}" role="switch" aria-checked="${me.quotes}"`, i: 3 })}
       ${row({ ic: 'save', title: h('kept'), sub: h(me.kept.length ? 'kept_n' : 'kept_none', { n: me.kept.length }), end: icon('next'), tag: 'a', attrs: 'href="#/kept"', i: 4 })}
@@ -158,5 +161,5 @@ export async function account() {
     ${modes()}
     <button class="wide soft" data-do="logout">${icon('exit')}${h('logout')}</button>
     <button class="wide soft red" data-do="erase">${icon('trash')}${h('erase')}</button></div></div>
-    ${S.api.preview ? `<p class="fine">${h('preview_note')}</p><button class="link" data-do="try_net">${h('try_net')}</button><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}`;
+    ${S.api.preview ? `<p class="fine">${h('preview_note')}</p>${S.api.turn ? `<button class="link" data-do="try_admin">${h('try_admin')}</button>` : ''}<button class="link" data-do="try_net">${h('try_net')}</button><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}`;
 }

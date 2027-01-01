@@ -1,6 +1,6 @@
 // The week's timetable, which is the home screen: on a phone days as tabs and periods as a list, and the whole week at once where there is room for it.
-import { S, $, on, tell, tip, t, h, esc, icon, bdi, call, go, sheet, pick, pickTime, celebrate, topbar, line, empty, ring, avatar, courseTile, colorOf, row, tabbar, renderTab, dayName, toast, still, roomy, ENGLISH_INPUT } from '../ui.js';
-import { DAYS, DAY_TYPES, KINDS, CLASSES, WEEKS, MIDTERM, MAX_PLACES, defaultPeriods, minutesOf, held, inMidterms, allOff, hardWeek } from '../core.js';
+import { S, $, on, tell, tip, t, h, esc, icon, bdi, hail, call, go, sheet, pick, pickTime, celebrate, topbar, line, empty, ring, avatar, courseTile, colorOf, row, tabbar, renderTab, dayName, toast, still, roomy, ENGLISH_INPUT } from '../ui.js';
+import { DAYS, DAY_TYPES, KINDS, CLASSES, WEEKS, MIDTERM, MAX_PLACES, defaultPeriods, minutesOf, held, inMidterms, allOff, hardWeek, kindOf } from '../core.js';
 import { spokenTo } from '../i18n.js';
 import { setNotify, ringing } from '../notify.js';
 import { clock, placesOf, saveWeek } from '../timetable.js';
@@ -15,8 +15,8 @@ const today = () => { const d = new Date().getDay(); return DAYS.includes(d) ? d
 
 /* ---------- boxes for where something is held ---------- */
 const placeRow = ({ building, lab } = {}, more, room = 'lab') => `<div class="place-row">${line('building', t('building'), 'maxlength="40"', building)}${line('lab', t(room), 'maxlength="40"', lab)}${more ? `<button type="button" class="round" data-do="drop_place" aria-label="${h('delete')}">${icon('x')}</button>` : ''}</div>`;
-// One place, or as many as an assistant may hold a section in at once. A student sits in one.
-export const placeBoxes = (places, many) => `<div data-places>${(places?.length ? places : [{}]).map((p, n) => placeRow(p, n > 0)).join('')}</div>${many ? `<button type="button" class="link add-place" data-do="add_place" ${(places?.length || 1) >= MAX_PLACES ? 'hidden' : ''}>${icon('plus')}${h('add_place')}</button>` : ''}`;
+// One place, or as many as an assistant may hold a section in at once. A student sits in one, and a lecture is in one.
+export const placeBoxes = (places, many, room) => `<div data-places>${(places?.length ? places : [{}]).map((p, n) => placeRow(p, n > 0, room)).join('')}</div>${many ? `<button type="button" class="link add-place" data-do="add_place" ${(places?.length || 1) >= MAX_PLACES ? 'hidden' : ''}>${icon('plus')}${h('add_place')}</button>` : ''}`;
 export const placesIn = form => [...form.querySelectorAll('.place-row')].map(r => Object.fromEntries(['building', 'lab'].map(k => [k, r.querySelector(`[name=${k}]`).value])));
 const countPlaces = form => { const b = form.querySelector('.add-place'); if (b) b.hidden = form.querySelectorAll('.place-row').length >= MAX_PLACES; };
 export const placeActs = {
@@ -102,10 +102,10 @@ function board(who, own, now = new Date()) {
 // A tablet that is turned, or a window that is made wider, changes one into the other.
 roomy.addEventListener?.('change', () => { if ($('.days, .week')) S.render(); });
 
-// Everyone is an engineer here, and their own name is the largest word on the page.
-const hello = () => `<small>${h('hello')}</small><span>${esc(spokenTo(S.me, S.lang).name)}</span>`;
+// Their own name is the largest word on the page.
+const hello = () => `<small>${esc(hail())}</small><span>${esc(spokenTo(S.me, S.lang).name)}</span>`;
 // The greeting with the bell, and what both timetable screens answer to.
-function greeting() {
+export function greeting() {
   const rings = ringing();
   on.bell = async () => { if (await setNotify(!rings)) S.render(); };
   on.page = b => go(b.dataset.v);
@@ -138,15 +138,15 @@ function termStrip({ week, fixed }, now = new Date()) {
 // A student switches between their own week and their assistants'.
 const switcher = own => `<nav class="pages">${[['#/', 'my_schedule', own], ['#/tas', 'ta_schedules', !own]].map(([to, label, current]) => `<button data-do="page" data-tip="${label === 'my_schedule' ? 'page_mine' : 'page_theirs'}" data-v="${to}" class="${current ? 'on' : ''}" ${current ? 'aria-current="page"' : ''}>${h(label)}</button>`).join('')}</nav>`;
 
-const kindsOfDay = role => ['', ...DAY_TYPES[role]].map(v => [v, t(v ? AWAY[v].name : 'day_work')]);
-const typesRow = (role, type) => `<div class="chips types">${kindsOfDay(role).map(([v, label]) => `<button data-do="daytype" data-tip="daytype_${v || 'work'}" data-v="${v}" class="chip-btn ${type === v ? 'on' : ''}" aria-pressed="${type === v}">${esc(label)}</button>`).join('')}</div>`;
+const kindsOfDay = kind => ['', ...DAY_TYPES[kind]].map(v => [v, t(v ? AWAY[v].name : 'day_work')]);
+const typesRow = (kind, type) => `<div class="chips types">${kindsOfDay(kind).map(([v, label]) => `<button data-do="daytype" data-tip="daytype_${v || 'work'}" data-v="${v}" class="chip-btn ${type === v ? 'on' : ''}" aria-pressed="${type === v}">${esc(label)}</button>`).join('')}</div>`;
 
 let strained = null;   // whether the week was a hard one already when the page was last drawn
 export async function schedule() {
   const me = S.me, midterms = inMidterms(me), day = S.day ?? today(), type = me.days?.[day] || '', top = greeting(), all = roomy.matches, hard = hardWeek(me), news = hard && strained === false;
   strained = hard;
 
-  const phoneWeek = () => { const { days, body } = week(me, day, true); return `${days}${midterms ? '' : typesRow(me.role, type)}${body}`; };
+  const phoneWeek = () => { const { days, body } = week(me, day, true); return `${days}${midterms ? '' : typesRow(kindOf(me), type)}${body}`; };
   on.after = showQuote;
   on.periods = () => editPeriods();
   on.slot = b => editSlot(Number(b.dataset.d ?? day), me.periods.find(p => p.id === b.dataset.p));
@@ -154,7 +154,7 @@ export async function schedule() {
   on.daytype = async b => { if (b.dataset.v !== type && await call('saveDay', { day, type: b.dataset.v })) show(); };
   // The same choice from the name of a day, where the whole week is on the page.
   on.daykind = async b => {
-    const d = Number(b.dataset.d), now = me.days?.[d] || '', chosen = await pick(dayName(d), kindsOfDay(me.role).map(([v, label]) => [v, label]), now);
+    const d = Number(b.dataset.d), now = me.days?.[d] || '', chosen = await pick(dayName(d), kindsOfDay(kindOf(me)).map(([v, label]) => [v, label]), now);
     if (chosen !== undefined && chosen !== now && await call('saveDay', { day: d, type: chosen })) show();
   };
   on.open_days = async () => { if (await call('openDays')) show(); };
@@ -171,15 +171,15 @@ export async function schedule() {
 
 // The same page on a made-up Monday morning, for a picture of each look. Nothing in it can be pressed.
 export function samplePage() {
-  const { role } = S.me, periods = defaultPeriods(), [first, second, , last] = periods, now = new Date(2027, 1, 1, 9, 40);
+  const kind = kindOf(S.me), lesson = kind === 'dr' ? 'lecture' : 'section', periods = defaultPeriods(), [first, second, , last] = periods, now = new Date(2027, 1, 1, 9, 40);
   const at = (day, period, kind, course, places = []) => [`${day}:${period.id}`, { kind, course, places }];
   const schedule = Object.fromEntries([
-    at(6, first, 'section', 'Physics'), at(6, second, 'section', 'Physics'), at(6, last, 'section', 'Physics'), at(0, first, 'section', 'Physics'),
-    at(1, first, 'section', 'Programming', [{ building: 'B', lab: '3' }]), role === 'ta' ? at(1, second, 'office', '', [{ building: '', lab: '12' }]) : at(1, second, 'lecture', 'Physics', [{ building: 'A', lab: '' }]), at(1, last, 'section', 'Statistics', [{ building: 'A', lab: '1' }]),
-    at(3, first, 'section', 'Physics'), at(3, second, 'section', 'Physics'), at(4, first, 'section', 'Physics'),
+    at(6, first, lesson, 'Physics'), at(6, second, lesson, 'Physics'), at(6, last, lesson, 'Physics'), at(0, first, lesson, 'Physics'),
+    at(1, first, lesson, 'Programming', [{ building: 'B', lab: '3' }]), kind !== 'student' ? at(1, second, 'office', '', [{ building: '', lab: '12' }]) : at(1, second, 'lecture', 'Physics', [{ building: 'A', lab: '' }]), at(1, last, lesson, 'Statistics', [{ building: 'A', lab: '1' }]),
+    at(3, first, lesson, 'Physics'), at(3, second, lesson, 'Physics'), at(4, first, lesson, 'Physics'),
   ]);
   const { days, body } = week({ term: { week: 5 }, periods, schedule, days: { 2: 'off' } }, 1, true, now);
-  return `<header class="top"><h1>${hello()}</h1><div class="actions"><span class="round">${icon('bell', true)}</span></div></header>${termStrip({ week: 5 }, now)}${days}${typesRow(role, '')}${body}${tabbar('home', 0)}`;
+  return `<header class="top"><h1>${hello()}</h1><div class="actions"><span class="round">${icon('bell', true)}</span></div></header>${termStrip({ week: 5 }, now)}${days}${typesRow(kind, '')}${body}${tabbar('home', 0)}`;
 }
 
 // The weeks of the assistants who teach a student. Nothing in it can be changed.
@@ -208,7 +208,7 @@ async function editSlot(day, period) {
   };
   const classForm = kind => `<form data-do="class" data-kind="${kind}">${line('course', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, old?.course)}
     ${names.length ? `<div class="chips">${names.map(n => `<button type="button" class="chip-btn" data-do="name" data-v="${esc(n)}">${bdi(n)}</button>`).join('')}</div>` : ''}
-    ${placeBoxes(old?.places, me.role === 'ta')}
+    ${placeBoxes(old?.places, kindOf(me) === 'ta', kind === 'lecture' ? 'hall' : 'lab')}
     <button class="primary wide">${h('save')}</button></form>`;
   // Office and quality hours may say where, and a free period what for. All of it can be left out.
   const shortForm = kind => `<form data-do="class" data-kind="${kind}">${kind
@@ -218,7 +218,7 @@ async function editSlot(day, period) {
   const form = kind => CLASSES.includes(kind) ? classForm(kind) : shortForm(kind);
   const mine = old ? held(old) ? old.kind : '' : null;   // the choice that stands: null while nothing was ever written here
   const s = sheet(`<h2>${esc(dayName(day))}</h2><p class="muted">${esc(clock(period.from))} – ${esc(clock(period.to))}</p>
-    <div class="kinds">${KINDS[me.role].map(k => `<button class="kind ${mine === k ? 'on' : ''}" data-do="kind" data-v="${k}"><i>${icon(ICONS[k], true)}</i>${h('k_' + k)}</button>`).join('')}<button class="kind ${mine ? '' : 'on'}" data-do="kind" data-tip="kind_free" data-v=""><i>${icon('cup', true)}</i>${h('k_free')}</button></div>
+    <div class="kinds">${KINDS[kindOf(me)].map(k => `<button class="kind ${mine === k ? 'on' : ''}" data-do="kind" data-v="${k}"><i>${icon(ICONS[k], true)}</i>${h('k_' + k)}</button>`).join('')}<button class="kind ${mine ? '' : 'on'}" data-do="kind" data-tip="kind_free" data-v=""><i>${icon('cup', true)}</i>${h('k_free')}</button></div>
     <div data-form>${mine === null ? '' : form(mine)}</div>`, {
     kind: b => {
       s.$$('.kind').forEach(x => x.classList.toggle('on', x === b));

@@ -2,7 +2,7 @@
 // fly off to write the university's name where the sign-in page keeps it.
 // The assistant and the student are each a man or a woman. A signed-in person sees their own figure with the other at random.
 // Once per visit, and after signing in; a tap skips it; not shown when the phone asks for less motion.
-import { STAGE, SCENE_END, FLOOR, CODE, clamp, span, lerp, inOut, curve, drawScene, drawFloor, codeAt, card } from './scene.js';
+import { STAGE, SCENE_END, FLOOR, CODE, TUTORS, STUDENTS, clamp, span, lerp, inOut, curve, drawScene, drawFloor, codeAt, card } from './scene.js';
 import { NAME, FIGURES } from './core.js';
 import { h as say } from './ui.js';
 
@@ -24,7 +24,7 @@ export function remember(me) {
 
 // Your own figure stays; whoever the device does not know is picked at random, never the same two as last time.
 function casting(me) {
-  const own = role => me?.role === role && FIGURES.includes(me.figure) ? [me.figure] : FIGURES, tutors = own('ta'), students = own('student');
+  const own = (role, cast) => me?.role === role && Object.hasOwn(cast, me.figure) ? [me.figure] : FIGURES, tutors = own('ta', TUTORS), students = own('student', STUDENTS);
   const last = read('localStorage', LAST, {});
   const pairs = tutors.flatMap(tutor => students.map(student => ({ tutor, student }))).filter(p => p.tutor !== last.tutor || p.student !== last.student);
   const cast = pairs[Math.random() * pairs.length | 0];

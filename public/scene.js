@@ -141,8 +141,8 @@ export const STUDENTS = {
 // ---------- the assistant, one of two ----------
 // Both wear a dark jacket over a white shirt, glasses, and the staff card on its red lanyard.
 const JACKET = '#4a4a50', TUTOR_SLEEVE = '#414147';
-function jacket(g, body, neck) {
-  shape(g, body, JACKET);
+function jacket(g, body, neck, cloth = JACKET) {
+  shape(g, body, cloth);
   rounded(g, -13, 30, 26, 46, 11, neck);
   shape(g, 'M-24 70 L0 134 L24 70 C10 64 -10 64 -24 70 Z', '#f7f8fc');
   shape(g, 'M-15 64 L-1 82 L-13 91 L-25 72 Z M15 64 L1 82 L13 91 L25 72 Z', '#dedee2');
@@ -195,10 +195,44 @@ function hairTutor(g, mood) {
   glasses(g, mood.look, 38);
 }
 
-const BACKS = { man: '#dfe8dc', hair: '#f1e2c6' };
+// ---------- the doctor, one of two ----------
+// A good jacket in place of the staff card.
+const SUIT = '#2a2a2e', SUIT_SLEEVE = '#232327', WINE = '#7d1f3a', WINE_SLEEVE = '#6b1a31';
+// A man with grey hair combed to the side, a trimmed beard and a red tie.
+function manDoctor(g, mood) {
+  jacket(g, 'M-86 240 C-86 140 -71 90 -36 74 C-16 64 16 64 36 74 C71 90 86 140 86 240 Z', '#c58a63', SUIT);
+  shape(g, 'M-6.5 80 L6.5 80 L4 90 L-4 90 Z M-4 90 L4 90 L8 128 L0 137 L-8 128 Z', RED);          // the tie
+  shape(g, 'M36 122 L56 117 L55 126 L37 131 Z', '#f7f8fc');                                        // a handkerchief in the pocket
+  oval(g, -39, 8, 8, 10.5, '#dea077'); oval(g, 39, 8, 8, 10.5, '#dea077');
+  oval(g, 0, 3, 39, 46, '#dea077');
+  shape(g, 'M-38.6 8 C-37 36 -21 50 0 50 C21 50 37 36 38.6 8 C34 24 26 28 17 25 C10 20 -10 20 -17 25 C-26 28 -34 24 -38.6 8 Z', 'rgba(150,148,150,.72)');
+  face(g, mood);
+  shape(g, 'M-41 0 C-50 -34 -33 -61 -2 -60 C26 -62 48 -42 42 0 C40 -14 37 -24 31 -31 C14 -29 -8 -33 -22 -41 C-28 -30 -38 -18 -41 0 Z', '#a3a1a6');
+  line(g, 'M-20 -43 C-4 -35 12 -33 29 -34', 'rgba(70,68,74,.4)', 2.4);
+  line(g, 'M-14 -51 C0 -55 14 -53 25 -46', 'rgba(255,255,255,.38)', 4);
+  glasses(g, mood.look, 39);
+}
+// A woman with brown hair gathered on top, pearls in her ears and a wine-red jacket.
+function hairDoctor(g, mood) {
+  const locks = '#5c3a28';
+  oval(g, 3, -61, 21, 17, locks); g.beginPath(); g.arc(3, -61, 12, 3.5, 5.6); g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke();
+  jacket(g, 'M-80 240 C-80 148 -68 94 -34 76 C-16 66 16 66 34 76 C68 94 80 148 80 240 Z', '#cd9069', WINE);
+  oval(g, 0, 3, 37, 43, '#e6aa80');
+  oval(g, -36.5, 8, 6.5, 9, '#e6aa80'); oval(g, 36.5, 8, 6.5, 9, '#e6aa80');
+  face(g, mood, true);
+  shape(g, 'M-40 4 C-49 -34 -27 -58 2 -58 C32 -58 49 -34 40 4 C38 -10 33 -22 24 -30 C12 -24 -6 -24 -21 -33 C-31 -24 -37 -11 -40 4 Z', locks);
+  line(g, 'M-27 -43 C-15 -53 2 -55 16 -51', 'rgba(255,255,255,.24)', 4);
+  oval(g, -37.5, 20, 3.4, 3.4, '#fffaf0'); oval(g, 37.5, 20, 3.4, 3.4, '#fffaf0');
+  glasses(g, mood.look, 37);
+}
+
+const BACKS = { man: '#dfe8dc', hair: '#f1e2c6', dr_man: '#ece3d2', dr_hair: '#f3dcd6' };
+// Whoever stands on the side of the teachers: the assistants, and the doctors, who are written with "dr_" (see figureOf in core.js).
 export const TUTORS = {
-  man: { draw: manTutor, skin: '#dc9c71' },
-  hair: { draw: hairTutor, skin: '#e0a47b' },
+  man: { draw: manTutor, skin: '#dc9c71', sleeve: TUTOR_SLEEVE },
+  hair: { draw: hairTutor, skin: '#e0a47b', sleeve: TUTOR_SLEEVE },
+  dr_man: { draw: manDoctor, skin: '#dea077', sleeve: SUIT_SLEEVE },
+  dr_hair: { draw: hairDoctor, skin: '#e6aa80', sleeve: WINE_SLEEVE },
 };
 
 // ---------- phones ----------
@@ -261,7 +295,7 @@ export function drawScene(g, t, theme, who = {}) {
   const tutorHand = mix([150, 486], [146, 346], aim), tutorElbow = mix([188, 470], [186, 398], aim);
   const tutorPhone = [tutorHand[0] + 1, tutorHand[1] - 46 + sunk], turn = lerp(-.5, .14, aim);
   if (aim > 0) {
-    sleeve(g, [tx + 58, ty + 98], [tutorElbow[0], tutorElbow[1] + sunk], [tutorHand[0] - 3, tutorHand[1] + 9 + sunk], 36, 21, TUTOR_SLEEVE);
+    sleeve(g, [tx + 58, ty + 98], [tutorElbow[0], tutorElbow[1] + sunk], [tutorHand[0] - 3, tutorHand[1] + 9 + sunk], 36, 21, staff.sleeve);
     oval(g, tutorHand[0] - 1, tutorHand[1] + sunk, 15, 14, staff.skin);
     scanner(g, tutorPhone[0], tutorPhone[1], turn);
     g.save(); g.translate(tutorPhone[0], tutorPhone[1]); g.rotate(turn); fingers(g, -23, 8, 46, -1, staff.skin); g.restore();
@@ -341,7 +375,7 @@ export function meeting(who) {
 // Someone's own figure as a round picture, for their account and for choosing one.
 const pictures = new Map();
 export function portrait(role, figure) {
-  const cast = role === 'ta' ? TUTORS : STUDENTS, key = `${role}:${figure}`;
+  const cast = role === 'student' ? STUDENTS : TUTORS, key = `${role}:${figure}`;
   if (!cast[figure]) return '';
   if (!pictures.has(key)) {
     const canvas = document.createElement('canvas'), g = canvas.getContext('2d');

@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { marksPdf, picturesPdf } from '../public/pdf.js';
+import { createRequire } from 'node:module';
+import { marksPdf, codesPdf, picturesPdf } from '../public/pdf.js';
+
+const qrcode = createRequire(import.meta.url)('qrcode-generator');
+const dotsOf = text => { const q = qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(); return Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => q.isDark(y, x))); };
 
 const people = n => Array.from({ length: n }, (_, i) => ({ id: String(900001 + i), name: `Trial Student ${i + 1}`, marks: [i % 11] }));
 const make = more => marksPdf({
@@ -53,6 +57,26 @@ test('the file says where each of its parts starts, to the byte', () => {
   starts.forEach((at, i) => assert.ok(file.startsWith(`${i + 1} 0 obj`, at), `part ${i + 1}`));
   for (const m of file.matchAll(/\/Length (\d+) >>\nstream\n/g)) assert.ok(file.startsWith('\nendstream', m.index + m[0].length + Number(m[1])));
   assert.ok(words(Buffer.from(file, 'latin1')).includes('Data (Structures) \\ 1'));
+});
+
+test('the sheet of codes has a card for every student, and each code is drawn dot by dot', () => {
+  const list = people(30).map(p => ({ ...p, token: `ERU.${p.id}.0123456789abcdef.CS201` })).map(p => ({ ...p, dots: dotsOf(p.token) }));
+  const file = codesPdf({ university: 'Egyptian Russian University', course: 'Data Structures', code: 'CS201', date: '1 January 2027', list }), text = words(file), body = Buffer.from(file).toString('latin1');
+  assert.equal(pages(file), 3);   // twelve to a page
+  for (const p of list) assert.deepEqual([p.id, p.name].map(w => text.filter(x => x === w).length), [1, 1], p.id);
+  assert.equal(text.filter(w => w === 'CS201 - Data Structures').length, 30);
+  assert.ok(text.includes('Page 3 of 3') && text.includes('QR codes for attendance'));
+  // The dark stretches of every code, put back into rows, are the code it was made of.
+  const drawn = [...body.matchAll(/q 0 g [\d.]+ 0 0 [\d.]+ [\d.]+ [\d.]+ cm\n([^f]*)\nf Q/g)].map(m => m[1].split('\n').map(r => r.split(' ').map(Number)));
+  assert.equal(drawn.length, 30);
+  drawn.forEach((rects, i) => {
+    const n = list[i].dots.length, grid = Array.from({ length: n }, () => Array(n).fill(false));
+    for (const [x, y, w] of rects) for (let k = 0; k < w; k++) grid[n - 1 - y][x + k] = true;
+    assert.deepEqual(grid, list[i].dots, list[i].id);
+  });
+  // A long name takes two lines, and a course without a code leaves nothing behind.
+  const long = 'Mohamed Abdelrahman Mahmoud Ibrahim Hassan', plain = words(codesPdf({ university: 'U', course: 'Networks', date: '', list: [{ id: '900001', name: long, dots: dotsOf('x') }] }));
+  assert.ok(plain.includes('900001') && plain.join(' ').includes(long) && !plain.some(w => w.startsWith(' - ')));
 });
 
 // Where each part of a file starts and how long its streams are, as the file says and as they are.

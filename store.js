@@ -17,8 +17,8 @@ const json = x => JSON.parse(JSON.stringify(x));
 const noLines = () => ({ grades: [], attendance: [] });
 
 /* ---------- the state, in parts ---------- */
-const light = ({ att, scores, gifts, log, ...course }) => course;   // a course without what its students have in it
-const META = ['v', 'secret', 'seq', 'vapid', 'alarm', 'admin', 'claim', 'tidied'];
+const light = ({ att, lec, scores, gifts, log, ...course }) => course;   // a course without what its students have in it
+const META = ['v', 'secret', 'seq', 'vapid', 'alarm', 'admin', 'claim', 'tidied', 'gate'];
 
 // What a copy that wakes up is given: everything as it was packed at some moment, and the parts that changed after it.
 const MANY = 250;   // when this many did, it packs them all again for the next one
@@ -53,7 +53,7 @@ function swap(list, is, item, order) {
 function change(s, { kind, id, doc }) {
   if (kind === 'meta') return { ...s, [id]: doc ?? undefined };
   if (kind === 'user') return { ...s, users: swap(s.users, u => u.id === id, doc, inOrder) };
-  if (kind === 'course') { const old = s.courses.find(c => c.id === id); return { ...s, courses: swap(s.courses, c => c === old, doc && { ...doc, ...(old?.att ? { att: old.att, scores: old.scores, gifts: old.gifts, log: old.log } : {}) }, inOrder) }; }
+  if (kind === 'course') { const old = s.courses.find(c => c.id === id); return { ...s, courses: swap(s.courses, c => c === old, doc && { ...doc, ...(old?.att ? { att: old.att, lec: old.lec, scores: old.scores, gifts: old.gifts, log: old.log } : {}) }, inOrder) }; }
   if (kind === 'bin') return { ...s, bin: swap(s.bin, x => x.course.id === id, doc, (a, b) => a.at - b.at) };
   if (kind === 'reset') return { ...s, resets: put(s.resets, id, doc) };
   if (kind === 'sent') return { ...s, sent: put(s.sent, id, doc) };
@@ -61,7 +61,7 @@ function change(s, { kind, id, doc }) {
     const [course, student] = id.split('|'), c = s.courses.find(x => x.id === course);
     if (!c?.att) return s;   // nobody has opened it here
     const items = new Set([...Object.keys(c.scores), ...Object.keys(doc?.s || {})]);
-    return { ...s, courses: swap(s.courses, x => x === c, { ...c, att: put(c.att, student, doc?.a), gifts: put(c.gifts, student, doc?.g), scores: Object.fromEntries([...items].map(i => [i, put(c.scores[i] || {}, student, doc?.s?.[i])])) }) };
+    return { ...s, courses: swap(s.courses, x => x === c, { ...c, att: put(c.att, student, doc?.a), lec: put(c.lec || {}, student, doc?.l), gifts: put(c.gifts, student, doc?.g), scores: Object.fromEntries([...items].map(i => [i, put(c.scores[i] || {}, student, doc?.s?.[i])])) }) };
   }
   return s;
 }
@@ -69,20 +69,21 @@ function change(s, { kind, id, doc }) {
 function open(s, id, rows) {
   const c = s.courses.find(x => x.id === id);
   if (!c) return s;
-  const att = {}, scores = {}, gifts = {};
+  const att = {}, lec = {}, scores = {}, gifts = {};
   for (const row of rows) {
-    const student = row.id.split('|')[1], { a, s: marks, g } = row.doc;
+    const student = row.id.split('|')[1], { a, l, s: marks, g } = row.doc;
     if (a) att[student] = a;
+    if (l) lec[student] = l;
     if (g) gifts[student] = g;
     for (const [item, v] of Object.entries(marks || {})) (scores[item] ||= {})[student] = v;
   }
-  return { ...s, courses: swap(s.courses, x => x === c, { ...c, att, scores, gifts, log: noLines() }) };
+  return { ...s, courses: swap(s.courses, x => x === c, { ...c, att, lec, scores, gifts, log: noLines() }) };
 }
 
 /* ---------- what a change comes to ---------- */
 const some = o => o && Object.keys(o).length ? o : undefined;
 // What one student has in a course, or nothing.
-const marksOf = (c, id) => some(json({ a: some(c.att?.[id]), g: some(c.gifts?.[id]), s: some(Object.fromEntries(Object.entries(c.scores || {}).filter(([, of]) => of[id] !== undefined).map(([item, of]) => [item, of[id]]))) }));
+const marksOf = (c, id) => some(json({ a: some(c.att?.[id]), l: some(c.lec?.[id]), g: some(c.gifts?.[id]), s: some(Object.fromEntries(Object.entries(c.scores || {}).filter(([, of]) => of[id] !== undefined).map(([item, of]) => [item, of[id]]))) }));
 const changed = (a, b, keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) => [...keys].filter(k => a?.[k] !== b?.[k]);
 // Pairs of what was and what is now, for whatever is not the same object any more.
 function pairs(before, after, idOf = x => x.id) {
@@ -108,7 +109,7 @@ function difference(a, b) {
     if (!is) { if (!b.bin.some(x => x.course.id === id)) more.dropped.push(id); continue; }
     if (!was || !is.att) continue;   // one that is new has no marks yet, and one that comes back finds its own where they were
     // Whose marks are not the same any more.
-    const ids = new Set([...changed(was.att, is.att), ...changed(was.gifts, is.gifts), ...(was.scores === is.scores ? [] : changed(was.scores, is.scores).flatMap(item => changed(was.scores[item], is.scores[item])))]);
+    const ids = new Set([...changed(was.att, is.att), ...changed(was.lec, is.lec), ...changed(was.gifts, is.gifts), ...(was.scores === is.scores ? [] : changed(was.scores, is.scores).flatMap(item => changed(was.scores[item], is.scores[item])))]);
     for (const student of ids) write('marks', `${id}|${student}`, marksOf(is, student));
     for (const kind of Object.keys(is.log)) for (const line of is.log[kind]) more.lines.push([id, String(line[1]), kind, line]);
     if (was.students !== is.students) { const on = new Set(is.students.map(p => p.id)); for (const p of was.students) if (!on.has(p.id)) more.wiped.push([id, p.id]); }

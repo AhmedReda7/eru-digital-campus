@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webpush from 'web-push';
-import { run, isAction, signUp, adminAccount, dropAccount, approved, askReset, codeFits, cleanEmail, setPicture, maySee, dueReminders, nextWake, tidy, wallClock, CONTACTS, AppError } from './public/core.js';
+import { run, isAction, signUp, adminAccount, dropAccount, approved, askReset, codeFits, cleanEmail, setPicture, maySee, calledBy, STUDENTS, dueReminders, nextWake, tidy, wallClock, CONTACTS, AppError } from './public/core.js';
 import { reminder, inviteNote, joinNote, testNote, spokenTo } from './public/i18n.js';
 import { fileStore } from './store.js';
 
@@ -17,7 +17,7 @@ export const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy'
 const MINUTE = 60_000, LOCK = 15 * MINUTE, SESSION = 14 * 864e5, LINK = 7 * 864e5;
 const LATE = 3 * MINUTE; // an alarm that is this late was lost
 // Tries in a quarter of an hour. A whole campus may share one address, so what is counted by address alone is counted generously.
-const MOST = { signup: 1000, forgot: 200, reset: 200, claim: 50, wrong: 300, password: 5, account: 30, erase: 5, picture: 30, join: 8, ring: 10 };
+const MOST = { signup: 1000, forgot: 200, reset: 200, claim: 50, wrong: 300, password: 5, account: 30, erase: 5, picture: 30, join: 8, look: 30, ring: 10 };
 const digest = v => createHash('sha256').update(v).digest('hex');
 const plain = x => JSON.parse(JSON.stringify(x)); // a copy to keep after the state it came from is closed
 
@@ -74,7 +74,7 @@ export async function adminLink(store, site, now = Date.now()) {
 
 /* ---------- API ---------- */
 // clock: { id, ring(at) }, something outside that calls tick() at a given time. Without it no reminder goes out. `id` is the copy of the site that set it.
-export function createHandler({ store, clock = null, now = () => Date.now(), push = sendPush, testWait = 8000, site = 'https://eru-campus.vercel.app' }) {
+export function createHandler({ store, clock = null, now = () => Date.now(), push = sendPush, testWait = 8000, site = 'https://eru-campus.vercel.app', students = STUDENTS }) {
   const reply = (status, body, extra = {}) => ({ status, body, ...extra });
   const emailIn = body => String(body.email ?? '').trim().toLowerCase().slice(0, 200);
   const hits = (s, key) => { const f = s.failures[key]; return f && now() - f.at < LOCK ? f.n : 0; };
@@ -102,7 +102,7 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
     const asks = name === 'inviteTa', c = result.fresh && s.courses.find(x => x.id === (asks ? args.course : result.id));
     if (!c) return [];
     return s.users.filter(u => u.notify && approved(u) && (asks ? u.id === result.user : u.id !== me.id && c.tas.includes(u.id))).flatMap(u => {
-      const note = JSON.stringify((asks ? inviteNote : joinNote)(u.lang, { name: me.name, course: c.name, id: c.id }, spokenTo(u, u.lang)));
+      const note = JSON.stringify((asks ? inviteNote : joinNote)(u.lang, { name: calledBy(me), course: c.name, id: c.id }, spokenTo(u, u.lang)));
       return (u.push || []).map(sub => ({ sub: plain(sub), note, ttl: TTL.invite }));
     });
   }
@@ -167,6 +167,7 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
       if (hits(s, key) >= MOST.signup) return reply(429, { error: 'too_many' });
       hit(s, key);
       if (!s.admin) return reply(400, { error: 'closed' }, { dirty: true });
+      if (body.role === 'student' && !students) return reply(400, { error: 'soon' }, { dirty: true });
       if (!goodPassword(password)) return reply(400, { error: 'weak' }, { dirty: true });
       // The answer to this says something about the admin's password, so it counts as a try of it.
       if (s.admin.email === email) { if (tooMany()) return reply(429, { error: 'too_many' }); for (const k of tries) hit(s, k); }
@@ -249,9 +250,13 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
       // Staff IDs cannot be guessed at speed, and nobody rings their colleagues by going in and out of a course.
       const name = String(body.name), key = `${me.id}|join`, guess = ['joinCourse', 'findTa', 'inviteTa'].includes(name);
       if (guess && hits(s, key) >= MOST.join) return reply(429, { error: 'too_many' });
+      // Nor can the codes of courses be tried one after another: anyone may have an account, and a code opens its course. Only the ones that are not there are counted.
+      const looked = name === 'findCourse' && `${me.id}|look`;
+      if (looked && hits(s, looked) >= MOST.look) return reply(429, { error: 'too_many' });
       try {
         const result = run(s, me.id, name, body.args, now());
         if (name === 'joinCourse') hit(s, key);
+        if (looked) { if (!result.found) hit(s, looked); return reply(200, { result }, { dirty: !result.found }); }
         const notes = ['inviteTa', 'joinCourse'].includes(name) ? newsOf(s, me, name, body.args, result) : [];
         const vapid = notes.length ? plain(s.vapid) : null;
         return reply(200, { result }, { dirty: isAction(name), ...(notes.length ? { after: async () => { await ring(vapid, notes); return {}; } } : {}) });
@@ -308,7 +313,7 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
     };
   }
   // Most calls only look, and many of those can be answered at once; the others change something, one after another.
-  const looks = (path, name) => path === 'status' || (path === 'rpc' && !isAction(name) && name !== 'findTa');
+  const looks = (path, name) => path === 'status' || (path === 'rpc' && !isAction(name) && !['findTa', 'findCourse'].includes(name));
   async function serve(path, body, sid, ip, secure) {
     const ask = askOf(path, body, sid, ip), known = new Map(), name = String(body.name);
     const go = s => { const done = route(s, path, body, sid, ip, secure, known); return { ...done, text: JSON.stringify(done.body) }; };

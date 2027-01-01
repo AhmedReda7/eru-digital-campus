@@ -11,9 +11,9 @@ const memory = () => fileStore(null, { strict: true });
 const password = () => 'pw-' + Math.random().toString(36).slice(2);
 const BOSS = { email: 'boss@eru.test', password: password() };
 
-// boss: who opens the admin's link, unless the site has an admin already.
-async function start(t, { boss = BOSS, ...options }) {
-  const server = createApp(options), { tick } = server; await new Promise(r => server.listen(0, '127.0.0.1', r));
+// boss: who opens the admin's link, unless the site has an admin already. gate: whether new accounts wait for a yes. students: whether they can sign up, as they will one day.
+async function start(t, { boss = BOSS, gate = true, students = true, ...options }) {
+  const server = createApp({ students, ...options }), { tick } = server; await new Promise(r => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
   const post = async (path, body = {}, cookie = '', type = 'application/json') => {
@@ -22,7 +22,7 @@ async function start(t, { boss = BOSS, ...options }) {
   };
   const rpc = (cookie, name, args) => post('rpc', { name, args }, cookie);
   const claim = async who => post('claim', { token: (await adminLink(options.store, base, options.now?.())).split('/').at(-1), ...who });
-  if (boss && !await options.store.read({}, s => s.admin)) assert.equal((await claim(boss)).status, 200);
+  if (boss && !await options.store.read({}, s => s.admin)) { const made = await claim(boss); assert.equal(made.status, 200); if (gate) await rpc(made.cookie, 'setGate', { on: true }); }
   // Signs someone up, and has the admin let them in.
   let n = 0;
   const join = async who => {
@@ -143,6 +143,35 @@ test('the pages and the opening are served with their types', async t => {
   assert.ok(!page.includes('ERU ONE'));
 });
 
+for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${label}: assistants and doctors come straight in, students not yet, and the admin can bring the approval back`, async t => {
+  const store = await make(), { post, rpc } = await start(t, { store, gate: false, students: false });
+  const who = more => ({ gender: 'male', first: 'أحمد', name: 'Ahmed Samy', password: password(), ...more });
+  const ta = await post('signup', who({ role: 'ta', staffId: '700001', email: 'ta@eru.test' })), dr = await post('signup', who({ role: 'dr', name: 'Dr. Samy Fathy', first: 'د. سامى', email: 'dr@eru.test' }));
+  assert.deepEqual([(await rpc(ta.cookie, 'me')).body.result.state, (await rpc(dr.cookie, 'me')).body.result].map(x => x.name ? [x.state, x.doctor, x.name] : x), ['', ['', true, 'Samy Fathy']]);
+  assert.equal((await post('signup', who({ role: 'student', studentId: '900001', email: 's@eru.test' }))).body.error, 'soon');
+  for (const role of ['admin', '', 'constructor']) assert.equal((await post('signup', who({ role, email: 'x@eru.test', staffId: '700009' }))).body.error, 'bad_input', role);
+  // The doctor comes into the assistant's course by its code. Each keeps their own list of who came, and both are there for the next copy of the site.
+  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS', courseCode: 'CS201' })).body.result.id, one = { course, student: '900001' };
+  await rpc(ta.cookie, 'addStudents', { course, text: '900001 Mariam Fathy\n900002 Omar Hany' });
+  assert.equal((await rpc(dr.cookie, 'attend', { ...one, week: 1 })).body.error, 'forbidden');
+  assert.equal((await rpc(dr.cookie, 'joinCourse', { code: 'cs 201' })).body.result.id, course);
+  await rpc(ta.cookie, 'attend', { ...one, week: 1 }); await rpc(dr.cookie, 'attend', { ...one, week: 2 }); await rpc(dr.cookie, 'attend', { ...one, week: 3 }); await rpc(dr.cookie, 'attend', { ...one, week: 3, present: false });
+  const seen = (await rpc(dr.cookie, 'course', { course })).body.result.students[0];
+  assert.deepEqual([seen.lectures, Object.keys(seen.weeks)], [{ 2: true }, ['1']]);
+  assert.ok(!JSON.stringify((await rpc(ta.cookie, 'course', { course })).body).includes('lectures'));
+  const books = await Promise.all([dr, ta].map(async x => (await rpc(x.cookie, 'gradebook', { course })).body.result.course));
+  assert.deepEqual(books.map(b => [b.lec, b.log.attendance.map(l => l[5])]), [[{ 900001: { 2: true } }, ['Attendance', 'Lecture attendance', 'Lecture attendance', 'Lecture attendance cancelled']], [undefined, ['Attendance']]]);
+  // A code is read where it belongs, and every student has one.
+  const { list } = (await rpc(ta.cookie, 'codes', { course })).body.result;
+  assert.deepEqual([list.length, (await rpc(dr.cookie, 'scan', { course, token: list[1].token })).body.result], [2, { id: '900002', inCourse: true, name: 'Omar Hany' }]);
+  // With the approval back on, the next one waits.
+  const boss = await post('login', BOSS);
+  assert.equal((await rpc(ta.cookie, 'setGate', { on: true })).body.error, 'forbidden');
+  await rpc(boss.cookie, 'setGate', { on: true });
+  const late = await post('signup', who({ role: 'dr', email: 'late@eru.test' }));
+  assert.deepEqual([(await rpc(late.cookie, 'courses')).body.error, (await rpc(boss.cookie, 'accounts')).body.result.map(a => [a.role, a.doctor, a.number])], ['pending', [['ta', true, '']]]);
+});
+
 test('nobody can sign up while there is no admin to let them in', async t => {
   const { post, claim } = await start(t, { store: memory(), boss: null }), who = role => ({ role, gender: 'male', first: 'أحمد', name: 'X Y', staffId: '700001', studentId: '900001', email: 's@eru.test', password: password() });
   assert.equal((await post('status')).body.closed, true);
@@ -179,7 +208,7 @@ for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${
   const own = { email: NEXT.email, password: password() }, ta = { role: 'ta', gender: 'male', first: 'أحمد', name: 'The Boss', staffId: '700001', ...own };
   assert.equal((await post('signup', { ...ta, password: NEXT.password })).body.error, 'admin_password');
   const made = await post('signup', ta);
-  assert.equal((await rpc(made.cookie, 'accounts')).body.error, 'pending');
+  assert.equal((await rpc(made.cookie, 'accounts')).body.error, 'forbidden');
   // Signing up is no way around the limit on guesses either.
   for (let i = 0; i < 3; i++) await post('signup', { ...ta, password: 'guess-number-' + i });
   assert.deepEqual([(await post('signup', { ...ta, password: NEXT.password })).status, (await post('login', NEXT)).status], [429, 429]);
@@ -377,7 +406,10 @@ test('an invitation rings the colleague once, and neither codes nor staff IDs ca
   for (let i = 0; i < 3; i++) { await rpc(salma.cookie, 'leaveCourse', { course }); assert.equal((await rpc(salma.cookie, 'joinCourse', { code: 'CS201' })).status, 200); }
   for (let i = 0; i < 3; i++) await rpc(salma.cookie, 'joinCourse', { code: 'CS201' });
   assert.equal((await rpc(salma.cookie, 'joinCourse', { code: 'CS201' })).status, 429);   // nobody rings their colleagues all day by going in and out
-  for (let i = 0; i < 20; i++) assert.equal((await rpc(salma.cookie, 'findCourse', { code: 'CS999' })).body.result.code, 'CS999');   // looking a code up is free
+  // Looking a code up is no entrance, and one that is there can be looked up at will. The ones that are not run out, so nobody finds the codes of all courses by trying.
+  for (let i = 0; i < 30; i++) assert.equal((await rpc(salma.cookie, 'findCourse', { code: `CS${900 + i}` })).body.result.code, `CS${900 + i}`);
+  for (const code of ['CS999', 'CS201']) assert.equal((await rpc(salma.cookie, 'findCourse', { code })).status, 429);
+  for (let i = 0; i < 40; i++) assert.equal((await rpc(mona.cookie, 'findCourse', { code: 'CS201' })).body.result.found.name, 'DS');
 
   for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, i % 2 ? 'findTa' : ['findTa'], { number: '799999' })).body.error, 'no_ta');   // however the name is dressed
   for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, 'joinCourse', { code: 'ZZZZZZZ' })).body.error, 'bad_code');

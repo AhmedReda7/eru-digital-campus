@@ -13,7 +13,7 @@ const EDGE = 12;    // pixels kept free around the bubble
 
 const plain = el => (el?.innerText ?? '').replace(/\s+/g, ' ').trim();
 const label = el => plain(el.querySelector('strong, cite')) || el.getAttribute('aria-label') || plain(el);
-const pageKey = () => { const page = S.me?.role === 'admin' ? 'admin' : location.hash.split('/')[1]; return `page_${tip('page_' + page) ? page : 'home'}`; };
+const pageKey = () => { const page = S.me?.role === 'admin' ? 'admin' : location.hash.split('/')[1] || (S.me?.doctor ? 'courses' : 'home'); return `page_${tip('page_' + page) ? page : 'home'}`; };
 
 // A button, or anything marked with a tip.
 function control(el) {
@@ -59,10 +59,10 @@ const PARTS = {
   '.credit': () => ({ title: t('credit'), note: tip('credit') }),
   '.top h1': el => ({ title: plain(el), note: tip(pageKey()) }),
   '.slots time, .week time': el => el.closest('.times-days') ? null : { title: [...el.children].map(plain).join(' – '), note: tip('period_time') },   // in the timetable of a course the section itself has more to say
-  '.who-head': el => { const name = plain(el.querySelector('h2')), id = plain(el.querySelector('.id')); return { title: name, text: id, copy: [[t('copy_id'), id], [t('copy_name'), name]] }; },
+  '.who-head': el => { const name = plain(el.querySelector('h2')), id = plain(el.querySelector('.id')); return { title: name, text: id, copy: [[t(id.includes('@') ? 'copy' : 'copy_id'), id], [t('copy_name'), name]] }; },   // a doctor has no ID, and is known to the admin by their email
   '.hero': el => { const name = plain(el.querySelector('h2') || document.querySelector('.top h1')); return { title: name, text: plain(el.querySelector('p')), copy: [[t('copy_name'), name]] }; },
   '.tally': el => ({ title: [...el.querySelectorAll('b, span')].map(plain).join(' '), note: tip('tally') }),
-  '.qr-card': () => ({ title: t('my_qr'), note: tip('qr'), copy: [[t('copy_id'), S.me.studentId]] }),
+  '.qr-card': el => S.me.role === 'student' ? { title: t('my_qr'), note: tip('qr'), copy: [[t('copy_id'), S.me.studentId]] } : { title: plain(el.querySelector('h2')), note: tip('one_code'), copy: [[t('copy_id'), plain(el.querySelector('p'))]] },
   '.cam': () => ({ title: t('by_qr'), note: tip('cam') }),
   '.push-banner': el => ({ title: label(el), note: tip('banner') }),
   '.grip': () => ({ title: t('close'), note: tip('grip') }),

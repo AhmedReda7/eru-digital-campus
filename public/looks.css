@@ -118,6 +118,7 @@
 [data-look=moscow] .qr-frame { width: 100%; max-width: none; margin: 0; padding: 30px 46px; border-radius: 0; aspect-ratio: auto; }
 [data-look=moscow] .qr-card h2 { width: 100%; padding: 18px 20px; background: #0a3fa8; }
 [data-look=moscow] .qr-card p { width: 100%; padding: 14px 20px; background: #d52b1e; font-weight: 700; }
+[data-look=moscow] .qr-card .of-course { margin-top: -9px; padding-top: 0; font-weight: 400; }
 /* a line or a story: a white card with the flag for its edge */
 [data-look=moscow] .quote { border: 2.5px solid #0000; background: linear-gradient(var(--bg), var(--bg)) padding-box, var(--flag) border-box; color: var(--ink); }
 [data-look=moscow] :is(.q-acts button, .q-save) { background: var(--fill); }
@@ -236,6 +237,7 @@
 /* the code, held up at night */
 [data-look=badr] .qr-card { border-radius: 32px; background: var(--night); }
 [data-look=badr] .qr-card p { padding: 3px 16px; margin-top: 8px; border-radius: 99px; background: #ffd24a; color: #10241d; font-weight: 700; }
+[data-look=badr] .qr-card .of-course { background: none; color: #fff; font-weight: 400; }
 [data-look=badr] .ring { background: var(--moon); color: #10241d; box-shadow: none; }
 [data-look=badr] .grade::before, [data-look=badr] .grade::after { height: 5px; border-radius: 5px; }
 [data-look=badr] .fab { border-radius: 50%; }

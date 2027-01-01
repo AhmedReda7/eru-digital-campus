@@ -7,6 +7,7 @@ import { schedule, tas } from './views/schedule.js';
 import { courses, course, students, items } from './views/courses.js';
 import { times } from './views/times.js';
 import { attend, grade } from './views/record.js';
+import { marks } from './views/marks.js';
 import { qr } from './views/student.js';
 import { account } from './views/account.js';
 import { kept } from './views/kept.js';
@@ -24,6 +25,7 @@ const PAGES = {
   course: { view: course, depth: 1, tab: 'courses' }, times: { view: times, depth: 2, tab: 'courses' }, kept: { view: kept, depth: 1, tab: 'account' },
   attend: { view: attend, depth: 2, tab: 'courses', role: 'ta' }, grade: { view: grade, depth: 2, tab: 'courses', role: 'ta' },
   students: { view: students, depth: 2, tab: 'courses', role: 'ta' }, items: { view: items, depth: 2, tab: 'courses', role: 'ta' },
+  marks: { view: marks, depth: 2, tab: 'courses', role: 'ta' },
 };
 // The one page of someone who is not let in yet, and the one page of the admin.
 const ONLY = { review: { view: review, depth: 0 }, admin: { view: approvals, depth: 0 } };
@@ -53,6 +55,7 @@ S.render = async function render() {
   if (!S.me || (name === 'owner' && arg && S.api.claim)) {   // the admin's link opens for anyone, whoever is signed in on this phone
     const html = auth(name, arg), id = `${name}/${arg || ''}`;
     app.className = 'signed-out'; app.innerHTML = html; app.classList.toggle('still', last?.id === id);
+    fitFoot();
     last = { id, depth: -1 };
     return;
   }
@@ -61,7 +64,7 @@ S.render = async function render() {
   if (mine !== turn) return;
   if (!S.me) { S.drawing = false; return; }
   const only = S.me.role === 'admin' ? 'admin' : S.me.state ? 'review' : '';
-  let key = only || (Object.hasOwn(PAGES, name) ? name : 'home');
+  let key = only || (Object.hasOwn(PAGES, name) ? name : S.me.doctor ? 'courses' : 'home');   // a doctor comes in on their courses
   if (!only && PAGES[key].role && PAGES[key].role !== S.me.role) key = 'home';
   const page = only ? ONLY[only] : PAGES[key], id = `${key}/${arg || ''}`;
   let html;

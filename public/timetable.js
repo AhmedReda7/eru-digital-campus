@@ -2,7 +2,7 @@
 // The files are drawn on a canvas in the language of the screen, because the fonts that every PDF reader has know no Arabic, and each page goes in as one picture.
 // Like the list of marks they wear the university's white, blue and red, whatever look the site has.
 import { S, t, dayName, locale, colorOf, toast } from './ui.js';
-import { DAYS, NAME, held } from './core.js';
+import { DAYS, NAME, held, calledBy } from './core.js';
 import { placeWords } from './i18n.js';
 import { eng, initials } from './util.js';
 import { picturesPdf } from './pdf.js';
@@ -104,7 +104,7 @@ const safely = draw => async (...args) => { try { await letters(); return await 
 const AWAY = { off: 'away_off', research: 'away_research' };
 // A line for each day and a column for each period. Where there are more than five, the ones that hold nothing all week are left out, and if that is not enough the page is turned on its side.
 export const saveWeek = safely(async me => {
-  const { schedule, days = {} } = me, name = me.role === 'ta' ? eng(me.name) : me.name, used = me.periods.filter(x => DAYS.some(d => !days[d] && held(schedule[`${d}:${x.id}`])));
+  const { schedule, days = {} } = me, name = me.role === 'ta' ? eng(calledBy(me)) : me.name, used = me.periods.filter(x => DAYS.some(d => !days[d] && held(schedule[`${d}:${x.id}`])));
   const periods = me.periods.length > 5 && used.length ? used : me.periods, flatPage = periods.length > 5;
   const p = flatPage ? page(842, 595) : page(595, 842), top = head(p, { name, what: t('pdf_week') }), gap = 4, side = 66;
   const each = (p.width - 2 * EDGE - side - gap * periods.length) / periods.length, columnAt = i => EDGE + side + gap + i * (each + gap), hours = flatPage ? 9 : 10.5;

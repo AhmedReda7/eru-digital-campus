@@ -1,16 +1,18 @@
-// The list of courses, and everything an assistant sets up inside one.
+// The list of courses, and everything that whoever teaches one sets up inside it. A doctor has the same pages, with less on them.
 import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, oops, go, sheet, closeSheets, confirmSheet, celebrate, toast, copyText, topbar, line, empty, ring, row, avatar, courseTile, searchBox, ENGLISH_INPUT } from '../ui.js';
 import { downloadExcel } from '../files.js';
 import { joinLink } from '../join.js';
 import { codeIn, eng } from '../util.js';
 import { contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
-import { FACULTY, KEPT_DAYS } from '../core.js';
-import { standing } from '../workbook.js';
+import { FACULTY, KEPT_DAYS, STUDENTS } from '../core.js';
+import { standing, lecturesOf } from '../workbook.js';
 import { photoButton, photoSheet } from '../photo.js';
 import { studentCourse, nextCheer } from './student.js';
 import { detailsSheet } from './details.js';
 import { pdfSheet } from './print.js';
 import { timesCards } from './times.js';
+import { greeting } from './schedule.js';
+import { codesSheet } from '../codes.js';
 
 const codeOf = code => code ? `<bdi dir="ltr">${esc(code)}</bdi>` : '';
 // A few facts on a line. Where it is too short, it breaks between two of them, never inside one.
@@ -25,8 +27,8 @@ export async function courses() {
       : empty('courses', t('no_courses_student', { id: S.me.studentId }))}`;
   }
 
-  const { invites, bin } = S.me;
-  on.add = addCourse;
+  const { invites, bin, doctor } = S.me;
+  on.add = doctor ? () => sheet(`<h2>${h('add_course')}</h2><p class="muted center">${h('dr_code_text')}</p>${entry()}`, entryActs) : addCourse;
   on.accept = async b => {
     const id = b.dataset.id;
     if (!await call('answerInvite', { course: id, accept: true })) return S.render();
@@ -40,6 +42,13 @@ export async function courses() {
   const asking = invites.map(x => `<article class="who-card invite" data-tip="invite"><div class="who-head">${courseTile(x.name)}<div class="grow"><h2>${bdi(x.name)}</h2><p>${h('invited_by', { name: x.from })}</p></div></div>
     <div class="two"><button class="wide soft" data-do="decline" data-id="${x.id}">${h('decline')}</button><button class="wide yes" data-do="accept" data-id="${x.id}">${icon('check')}${h('accept')}</button></div></article>`).join('');
   const gone = bin.length ? `<h2 class="section">${h('bin_title')}</h2><div class="list cards gone">${bin.map((c, i) => row({ lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: h(c.days > 2 ? 'bin_days' : c.days > 1 ? 'bin_2' : 'bin_last', { n: c.days }), end: `<button class="pill" data-do="restore" data-id="${c.id}">${icon('undo')}${h('restore')}</button>`, tag: 'div', i })).join('')}</div>` : '';
+  if (doctor) {
+    on.dr_enter = entryActs.dr_enter;
+    return `${greeting()}${asking ? `<div class="asking">${asking}</div>` : ''}${list.length ? `<div class="list cards">${list.map((c, i) => row({
+      lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: facts(codeOf(c.code), h('n_students', { n: c.students }), ...c.names.map(bdi)),
+      end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div><button class="wide soft" data-do="add" data-tip="add_course">${icon('plus')}${h('add_course')}</button>`
+      : `<section class="first-course">${ring('courses')}<h2>${h('course_code')}</h2><p class="muted center">${h('dr_code_text')}</p>${entry()}</section>`}${gone}`;
+  }
   const add = `data-do="add" data-tip="add_course"`;   // a round button on a phone, and the last card where there is room
   return `${topbar(h('courses'))}${asking ? `<div class="asking">${asking}</div>` : ''}${list.length ? `<div class="list cards">${list.map((c, i) => row({
     lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: facts(codeOf(c.code), h('n_students', { n: c.students }), c.tas > 1 && h('n_tas', { n: c.tas })),
@@ -49,22 +58,35 @@ export async function courses() {
 }
 
 // Several people type this code, each on their own, and it has to come out the same.
-const codeBox = (attrs, value) => `${line('courseCode', t('course_code'), `${attrs} required dir="ltr" lang="en" autocapitalize="characters" spellcheck="false"`, value)}<p class="hint rare">${h('code_care')}</p>`;
+const codeLine = (attrs, value) => line('courseCode', t('course_code'), `${attrs} required dir="ltr" lang="en" autocapitalize="characters" spellcheck="false"`, value);
+const codeBox = (attrs, value) => `${codeLine(attrs, value)}<p class="hint rare">${h('code_care')}</p>`;
+const nameBox = value => line('name', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, value);
 const courseFields = (c = {}) => `${codeBox('maxlength="20"', c.courseCode)}
-  ${line('name', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, c.name)}
+  ${nameBox(c.name)}
   ${line('groupLink', t('group_link'), 'maxlength="200" dir="ltr" inputmode="url"', c.groupLink)}
-  <details class="more" ${Object.keys(S.me.contacts).length ? '' : 'open'}><summary data-tip="reach_ta"><span>${h('reach')}${Object.keys(S.me.contacts).length ? `<small><bdi dir="ltr">${esc(waysNamed(S.me.contacts))}</bdi></small>` : ''}</span>${icon('down')}</summary>
+  ${S.me.doctor && !STUDENTS ? `<p class="hint">${h('group_hint')}</p>` : `<details class="more" ${Object.keys(S.me.contacts).length ? '' : 'open'}><summary data-tip="reach_ta"><span>${h('reach')}${Object.keys(S.me.contacts).length ? `<small><bdi dir="ltr">${esc(waysNamed(S.me.contacts))}</bdi></small>` : ''}</span>${icon('down')}</summary>
     ${contactPicker('ta', S.me.contacts)}</details>
-  <p class="hint">${h('optional_for_students')}</p>
+  <p class="hint">${h('optional_for_students')}</p>`}
   <details class="more" data-sheet><summary>${h('sheet_details')}${icon('down')}</summary>
     ${line('department', t('department'), `maxlength="80" ${ENGLISH_INPUT}`, c.department)}
     ${line('faculty', t('faculty'), `maxlength="80" ${ENGLISH_INPUT}`, c.faculty ?? FACULTY)}
   </details>`;
-const values = f => ({ ...Object.fromEntries(['name', 'groupLink', 'courseCode', 'department', 'faculty'].map(k => [k, f.elements[k].value])), ...waysIn(f) });
+// What is on a form, which may have less on it than the others.
+const values = f => ({ ...Object.fromEntries(['name', 'groupLink', 'courseCode', 'department', 'faculty'].filter(k => f.elements[k]).map(k => [k, f.elements[k].value])), ...(f.querySelector('[data-way]') ? waysIn(f) : {}) });
 
 // Two assistants of one course have to end up in one and the same course, or its marks are in two places. So whoever adds one says first whether they teach it alone,
 // every course has the code it has at the university, and one that is here already is entered, not made again.
 let made = '';   // a course that was just made and has other assistants too: its page opens with the link and the code to send them
+// Makes a course of what is on a form, unless it turns out to be one that is here already. Returns its id.
+async function makeFrom(f) {
+  const given = values(f), make = apart => call('createCourse', { ...given, apart }, f, apart ? [] : ['code_used', 'name_used']);
+  const r = await make();
+  if (!r?.refused) return r?.id;
+  const byCode = r.refused === 'code_used', { found } = await call('findCourse', byCode ? { code: given.courseCode } : { name: given.name }) || {};
+  if (!found || !await isAnother(found, byCode ? 'here_title' : 'here_named')) return;
+  if (byCode) { oops({ code: 'code_used' }, f); return; }
+  return (await make(true))?.id;
+}
 function addCourse() {
   let alone = false;
   const fill = code => s.set(`<h2>${h('new_course')}</h2><form data-do="create">${courseFields({ courseCode: code })}<button class="primary wide">${h('create')}</button></form>`);
@@ -88,29 +110,36 @@ function addCourse() {
     },
     way: toggleWay,
     create: async f => {
-      const given = values(f), make = apart => call('createCourse', { ...given, apart }, f, apart ? [] : ['code_used', 'name_used']);
-      let r = await make();
-      if (r?.refused) {
-        const byCode = r.refused === 'code_used', { found } = await call('findCourse', byCode ? { code: given.courseCode } : { name: given.name }) || {};
-        if (!found || !await isAnother(found, byCode ? 'here_title' : 'here_named')) return;
-        if (byCode) return oops({ code: 'code_used' }, f);
-        r = await make(true);
-      }
-      if (!r) return;
-      made = alone ? '' : r.id;
-      s.close(); celebrate(); go(`#/course/${r.id}`);
+      const id = await makeFrom(f); if (!id) return;
+      made = alone ? '' : id;
+      s.close(); celebrate(); go(`#/course/${id}`);
     },
   });
 }
+
+// A doctor comes into a course by its code alone: the assistants have it here already, with its students and its marks. Only one that nobody has made yet asks for its name.
+const entry = () => `<form data-do="dr_enter" class="entry">${codeLine('maxlength="400" class="codebox"')}<button class="primary wide">${h('here_open')}</button></form>`;
+const entryActs = {
+  dr_enter: async f => {
+    const typed = f.elements.courseCode.value, r = await call('findCourse', { code: codeIn(typed) || typed }, f); if (!r) return;
+    closeSheets();
+    if (r.found?.mine) return go(`#/course/${r.found.id}`);
+    if (r.found) return void isAnother(r.found, 'here_title');
+    const s = sheet(`${ring('search')}<h2>${h('not_here_yet')}</h2><p class="muted center">${h('not_here_text')}</p>
+      <form data-do="create">${codeBox('maxlength="20"', r.code)}${nameBox()}<button class="primary wide">${h('add_course')}</button></form><button class="wide soft" data-close>${h('cancel')}</button>`, {
+      create: async form => { const id = await makeFrom(form); if (id) { made = id; s.close(); celebrate(); go(`#/course/${id}`); } },
+    });
+  },
+};
 // A course that is here already: what it is called, who teaches it, and the way into it. Says true when theirs is another one.
 const isAnother = (c, title) => new Promise(done => {
   let other = false;
   const way = c.mine ? 'here_open' : 'here_enter';
   const s = sheet(`<h2>${h(title)}</h2>
     <div class="who-card"><div class="who-head">${courseTile(c.name)}<div class="grow"><h2>${bdi(c.name)}</h2><p class="id">${codeOf(c.code)}</p></div></div>
-      <p>${esc(t('n_tas', { n: '' }))}${listed(c.tas.map(bdi))}</p><p class="muted">${h('n_students', { n: c.students })}</p></div>
+      <p>${h('course_tas')}: ${listed(c.tas.map(bdi))}</p><p class="muted">${h('n_students', { n: c.students })}</p></div>
     ${c.mine ? `<p class="hint center">${h('here_mine')}</p>` : ''}
-    <button class="primary wide" data-do="${way}">${h(way)}</button><button class="wide soft" data-do="here_other">${h('here_other')}</button>`, {
+    <button class="primary wide" data-do="${way}">${h(way)}</button>${title === 'here_title' && S.me.doctor ? `<button class="wide soft" data-close>${h('cancel')}</button>` : `<button class="wide soft" data-do="here_other">${h('here_other')}</button>`}`, {
     here_open: () => { closeSheets(); go(`#/course/${c.id}`); },
     here_enter: async () => { const r = await call('joinCourse', { code: c.code }); if (r) { closeSheets(); celebrate(t('joined')); go(`#/course/${r.id}`); } },
     here_other: () => { other = true; s.close(); },
@@ -132,7 +161,7 @@ function sendSheet(c) {
   sheet(`<h2>${h('made_title')}</h2><p class="muted center">${h('made_text')}</p>${chip}${send('next-step')}<button class="wide soft" data-close>${h('done')}</button>`, acts);
 }
 
-// Who teaches the course, and the ways to bring in someone else: ask them by their ID, send them a link that takes them in, or give them the code.
+// Who teaches the course, and the ways to bring in someone else: ask them by their ID, or a doctor by their email, send them a link that takes them in, or give them the code.
 function teamSheet(c) {
   let found = null, left = false;
   const { chip, send, acts } = passes(c);
@@ -145,7 +174,7 @@ function teamSheet(c) {
     ${send('')}
     ${c.courseCode ? `<p class="hint center or-code">${h('or_code')}</p>${chip}` : ''}`;
   const search = () => `<h2>${h('add_ta')}</h2><p class="muted">${h('add_ta_hint')}</p>
-    <form data-do="find_ta">${line('number', t('their_staff_id'), 'required maxlength="20" dir="ltr" inputmode="numeric" class="codebox"', found?.number)}
+    <form data-do="find_ta">${line('number', t('their_staff_id'), 'required maxlength="120" dir="ltr"', found?.number)}
     ${found ? '' : `<button class="primary wide">${icon('search')}${h('add_ta_find')}</button>`}</form>
     ${found ? `<div class="who-card pop-in"><div class="who-head">${avatar(found.name)}<div class="grow"><h2>${bdi(found.name)}</h2><p class="id"><bdi dir="ltr">${esc(found.number)}</bdi></p></div></div></div>
       <button class="wide primary" data-do="send_ta">${icon('send')}${h('add_ta_send')}</button>` : ''}`;
@@ -200,6 +229,7 @@ export async function course(id) {
   if (made === id) { made = ''; on.after = () => sendSheet(c); }
   on.excel = () => downloadExcel(id);
   on.pdf = () => pdfSheet(c, info);
+  on.codes = () => codesSheet(c);
   on.team = () => teamSheet(c);
   const info = (details = false) => {
     const s = sheet(`<h2>${h('course_info')}</h2><form data-do="save" data-tip="save_course">${courseFields(c)}<button class="primary wide">${h('save')}</button></form>`, {
@@ -216,16 +246,18 @@ export async function course(id) {
 
   const step = (n, title, href) => `<a class="step" href="${href}"><b>${n}</b><strong class="grow">${h(title)}</strong>${icon('next')}</a>`;
   const action = (href, iconName, label) => `<a class="action" href="${href}">${icon(iconName, true)}<span>${h(label)}</span></a>`;
+  // A doctor records lectures and goes over the marks; what the marks are made of is the assistants' to set up.
+  const { doctor } = S.me, doctors = c.tas.filter(x => x.doctor && !x.me), tas = c.tas.filter(x => !x.doctor).length;
   return `${topbar(named(c.name), { back: '#/courses' })}
     <div class="split"><div>
-    <section class="hero">${photoButton(courseTile(c.name, 'xl', c.photo))}<p>${facts(codeOf(c.courseCode), h('n_students', { n: c.students.length }), h('n_tas', { n: c.tas.length }))}</p></section>
+    <section class="hero">${photoButton(courseTile(c.name, 'xl', c.photo))}<p>${facts(codeOf(c.courseCode), h('n_students', { n: c.students.length }), tas && h('n_tas', { n: tas }), ...(doctors.length > 2 ? [h('n_drs', { n: doctors.length })] : doctors.map(x => bdi(x.name))))}</p></section>
     ${!c.students.length ? step(1, 'step_students', `#/students/${id}`) : ''}
-    ${!c.items.length ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
-    <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance')}${action(`#/grade/${id}`, 'mark', 'grades')}</div>
-    ${c.students.length ? `<div class="group">${card('excel', 'download', 'excel_title')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
+    ${!c.items.length && !doctor ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
+    <div class="actions-row">${action(`#/attend/${id}`, 'check', doctor ? 'lecture_attendance' : 'attendance')}${doctor ? action(`#/marks/${id}`, 'mark', 'review_grades') : action(`#/grade/${id}`, 'mark', 'grades')}</div>
+    ${c.students.length ? `<div class="group">${card('codes', 'qr', 'codes_title', 'codes_hint')}${card('excel', 'download', 'excel_title')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
     </div><div><div class="list">
       ${row({ ic: 'people', title: h('students'), end: `<em>${c.students.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/students/${id}"`, i: 0 })}
-      ${row({ ic: 'chart', title: h('items'), end: `<em>${c.items.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/items/${id}"`, i: 1 })}
+      ${doctor ? '' : row({ ic: 'chart', title: h('items'), end: `<em>${c.items.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/items/${id}"`, i: 1 })}
       ${row({ ic: 'user', title: h('course_tas'), end: `<em>${c.tas.length}</em>${icon('next')}`, attrs: 'data-do="team"', i: 2 })}
       ${row({ ic: 'tune', title: h('course_info'), end: icon('next'), attrs: 'data-do="info"', i: 3 })}
     </div>
@@ -236,13 +268,15 @@ export async function course(id) {
 export async function students(id) {
   const c = await call('course', { course: id }); if (!c) return '';
 
+  on.codes = () => codesSheet(c);
   on.add = async f => {
-    const r = await call('addStudents', { course: id, text: f.elements.list.value }, f); if (!r) return;
+    const first = !c.students.length, r = await call('addStudents', { course: id, text: f.elements.list.value }, f); if (!r) return;
     celebrate(t('added_n', { n: r.added + r.changed }));
     await S.render();
     // What was left out stays in the box, to be fixed and added again.
     const left = [...r.foreign, ...r.bad], box = document.querySelector('textarea[name=list]');
-    if (!left.length) return;
+    // The names are in, so there is a code for each of them. Said when the list is made or grows by many, and on the page itself for one more name.
+    if (!left.length) { if (r.added && (first || r.added > 4)) codesSheet(c, { ready: true }); return; }
     if (box) box.value = left.join('\n');
     toast(t(r.foreign.length ? 'not_english' : 'bad_lines', { n: r.foreign.length || r.bad.length, line: (r.foreign.length ? r.foreign : r.bad)[0] }), true);
   };
@@ -254,19 +288,22 @@ export async function students(id) {
     // Everything as the sheet counts it, with the bonus and the minus already in each mark.
     const p = c.students.find(x => x.id === b.dataset.id), now = standing(p);
     return {
-      title: p.name, text: p.id, list: [[t('attendance'), now.attended], [t('bonus'), now.left], ...c.items.filter(x => now.mark(x.id) !== null).map(x => [x.name, `${now.mark(x.id)}${x.max ? ` / ${x.max}` : ''}`]), ...(now.minus ? [[t('minus'), `−${now.minus}`]] : [])],
+      title: p.name, text: p.id, list: [...(S.me.doctor ? [[t('lectures'), lecturesOf(p)]] : []), [t(S.me.doctor ? 'sections' : 'attendance'), now.attended], [t('bonus'), now.left], ...c.items.filter(x => now.mark(x.id) !== null).map(x => [x.name, `${now.mark(x.id)}${x.max ? ` / ${x.max}` : ''}`]), ...(now.minus ? [[t('minus'), `−${now.minus}`]] : [])],
       copy: [[t('copy_id'), p.id], [t('copy_name'), p.name]],
     };
   };
   on.student = b => detailsSheet(c, c.students.find(x => x.id === b.dataset.id), { manage: () => S.render() });
 
-  const notes = [['order', 'add_note_1'], ['card', 'add_note_2'], ['check', 'add_note_3']].map(([name, key]) => `<li>${icon(name)}<span>${h(key)}</span></li>`).join('');
+  const folded = S.me.doctor && c.students.length > 0;   // the assistants have written the names already; there is room to add one more
+  const notes = [['card', 'add_note_2'], ['qr', 'add_note_3'], ['order', 'add_note_1']].map(([name, key]) => `<li>${icon(name)}<span>${h(key)}</span></li>`).join('');
   return `${topbar(h('students'), { back: `#/course/${id}` })}
     <div class="split side"><div>
+    ${folded ? `<details class="more"><summary data-tip="add_students"><span>${h('step_students')}</span>${icon('down')}</summary>` : ''}
     <form data-do="add" data-tip="add_students" class="composer"><textarea name="list" dir="ltr" spellcheck="false" autocomplete="off" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('step_students')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
-    <ul class="notes" data-tip="add_notes">${notes}</ul>
-    </div><div>${c.students.length > 8 ? searchBox() : ''}
+    <ul class="notes" data-tip="add_notes">${notes}</ul>${folded ? '</details>' : ''}
+    </div><div>${c.students.length ? `<div class="group"><button class="sheet-card codes" data-do="codes">${icon('qr')}<span class="grow"><strong>${h('codes_title')}</strong><small>${h('codes_hint')}</small></span>${icon('next')}</button></div>` : ''}
+    ${c.students.length > 8 ? searchBox() : ''}
     <div class="list people">${c.students.map((p, i) => row({ lead: avatar(p.name, '', p.photo), title: named(p.name), sub: bdi(p.id), end: icon('edit'), attrs: `data-do="student" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"`, i: Math.min(i, 12) })).join('')}</div></div></div>`;
 }
 
