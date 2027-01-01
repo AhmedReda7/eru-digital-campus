@@ -90,3 +90,4 @@
 - D-86 (2027-01-01): Male and Female are in English in both languages (owner's request; changes the Arabic words of D-73). The sentence under them keeps his words about the masculine and the feminine.
 - D-87 (2027-01-01): the question about the bonus is the last thing on a student's card, as he asked, with the items themselves as its answers instead of a button that led to them (Claude's choice, told to the owner).
 - D-88 (2027-01-01): "your students" is «طلابك» in Arabic, never «طلبتك» (owner's request). The group itself stays «الطلبة», the word he uses for it.
+- D-89 (2027-01-01): the Arabic follows the way the owner himself writes, and the rules are in docs/10-arabic.md (owner's request). Quotations stay in the standard Arabic of their translations; his own sentences («برجاء كتابة…», «جارى مراجعة حسابك», «تم الموافقة على حسابك») stay as he gave them.

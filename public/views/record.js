@@ -178,7 +178,7 @@ export async function attend(id) {
     names: () => `${c.students.length > 8 ? searchBox() : ''}<p class="note center tap-hint">${icon('press')}${h('names_hint')}</p><ol id="names" class="names">${names()}</ol>`,
   };
   return `${topbar(h('attendance'), { back: `#/course/${id}` })}
-    <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('present')}</span><bdi>${esc(c.name)}</bdi></p>
+    <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('came_n')}</span><bdi>${esc(c.name)}</bdi></p>
     <div class="tabline">${WAYS.map(([v, ic, label]) => `<button data-do="mode" data-tip="mode_${v}" data-v="${v}" class="${mode === v ? 'on' : ''}" aria-pressed="${mode === v}">${icon(ic)}${h(label)}</button>`).join('')}</div>
     <button class="week-bar" data-do="week"><span>${h('week')}</span><b>${week()}</b><em>${h('change')}${icon('down')}</em></button>
     ${ways[mode]()}`;

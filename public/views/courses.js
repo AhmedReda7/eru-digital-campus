@@ -32,7 +32,7 @@ export async function courses() {
   };
   const asking = invites.map(x => `<article class="who-card invite" data-tip="invite"><div class="who-head">${avatar(x.name)}<div class="grow"><h2>${bdi(x.name)}</h2><p>${h('invited_by', { name: x.from })}</p></div></div>
     <div class="two"><button class="wide soft" data-do="decline" data-id="${x.id}">${h('decline')}</button><button class="wide yes" data-do="accept" data-id="${x.id}">${icon('check')}${h('accept')}</button></div></article>`).join('');
-  const gone = bin.length ? `<h2 class="section">${h('bin_title')}</h2><div class="list gone">${bin.map((c, i) => row({ lead: avatar(c.name), title: named(c.name), sub: h(c.days > 1 ? 'bin_days' : 'bin_last', { n: c.days }), end: `<button class="pill" data-do="restore" data-id="${c.id}">${icon('undo')}${h('restore')}</button>`, tag: 'div', i })).join('')}</div>` : '';
+  const gone = bin.length ? `<h2 class="section">${h('bin_title')}</h2><div class="list gone">${bin.map((c, i) => row({ lead: avatar(c.name), title: named(c.name), sub: h(c.days > 2 ? 'bin_days' : c.days > 1 ? 'bin_2' : 'bin_last', { n: c.days }), end: `<button class="pill" data-do="restore" data-id="${c.id}">${icon('undo')}${h('restore')}</button>`, tag: 'div', i })).join('')}</div>` : '';
   return `${topbar(h('courses'))}${asking}${list.length ? `<div class="list">${list.map((c, i) => row({
     lead: avatar(c.name), title: named(c.name), sub: [h('n_students', { n: c.students }), c.tas > 1 ? h('n_tas', { n: c.tas }) : ''].filter(Boolean).join(' · '),
     end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div>`

@@ -711,24 +711,31 @@ test('the look goes with the account', () => {
 });
 
 // Words that command or describe one man. Said to a woman, each has another form.
-const TO_A_MAN = 'ابحث ابعت ابعته ابعتله اتأكد احذف احذفه اختار اخرج ارجع ارصد استخدم اسحب اسحبه اسحبها اسمح اضغط اطلب افتح اقرا اقفل اقفله اقفلها اكتب اكتبه امسح امسحها انسخ انضم جرّب جرّبها حاول حدّث دوّر دوس راجع راجعها رجّعه سيب سيبه سيبها شغّل شوف شيل ضيف ضيفه عدّل كلّم كلّمه كمّل نزّل وجّه وجّهها اذكر تتأكد تبعته تبعتله تحب تحتاج تحذف تحطه تختار تختاره تخرج تدخل ترجع تسيبها تشوف تشوفه تشيله تضيف تضيفها تعدّل تعدّله تعدّلها تعرف تعرفه تعيد تغيّره تغيّرها تفتح تفتحها تقدر تقفل تكتب تكلّمه تلزق تلزقه تمسح تمسحها تنزّله توافق توزّع توزّعه هتعمل بتختار بتخرج بتدخل بترصد بتسجّل خرجت دوست سجّلت غيّرت كتبت كتبته كتبتها جربته نسيت نسيتها وافقت خلصت إنت عايز عايزه متأكد موافق معندكش';
+const TO_A_MAN = 'ابحث ابعت ابعته ابعتله اتأكد احذف احذفه اختار اخرج ارجع ارصد استخدم اسحب اسحبه اسحبها اسمح اضغط اطلب افتح اقرا اقفل اقفله اقفلها اكتب اكتبه امسح امسحها انسخ انضم جرّب جرّبها حاول حدّث دوّر دوس راجع راجعها رجّعه سيب سيبه سيبها شغّل شوف شيل ضيف ضيفه عدّل كلّم كلّمه كمّل نزّل وجّه وجّهها اذكر تتأكد تبعته تبعتله تحب تحتاج تحذف تحطه تختار تختاره تخرج تدخل ترجع تسيبها تشوف تشوفه تشيله تضيف تضيفها تعدّل تعدّله تعدّلها تعرف تعرفه تعيد تغيّره تغيّرها تفتح تفتحها تقدر تقفل تكتب تكلّمه تلزق تلزقه تمسح تمسحها تنزّله توافق توزّع توزّعه هتعمل بتختار بتخرج بتدخل بترصد بتسجّل خرجت دوست سجّلت غيّرت كتبت كتبته كتبتها جربته نسيت نسيتها وافقت خلصت إنت عايز عايزه متأكد موافق معندكش الزق تقبله هتوافق هترفض تراجعهم تراجعها تغيّر غيّر غيّره غيّرها هتختاره شيلتها شيله تشيل ترجّع ترجّعه ترجّعها رجّعها ارجعلها وافق دخلت ادخل اعمل تعمل نزّله حمّله ضفته هتضيف هتخرج هتشوف حفظت قول جرّبت تبعت تبعتها تتفرج ترفضه تقفله تقفلها شغّلها تدوس تنقله خمّن حدد محتاج';
 test('the site speaks Arabic to a man as to a man and to a woman as to a woman, by name', () => {
   const him = { name: 'أحمد', woman: false }, her = { name: 'مريم', woman: true }, commands = new Set(TO_A_MAN.split(' '));
   const all = [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar).map(([k, v]) => [`tip ${k}`, v])], words = v => v.split(/[^\u0600-\u06ff]+/).flatMap(w => [w, w.replace(/^[وف]/, '')]);
   // Said about someone else, or by the reader: the same for both.
-  const others = { unofficial: ['توافق'], erase_password: [], or_code: ['انضم'], reset_message: ['نسيت'] };
+  const others = { unofficial: ['توافق'], erase_password: [], or_code: ['انضم'], reset_message: ['نسيت'], 'tip steps': ['محتاج'] };
   for (const [key, v] of all) {
     for (const to of [him, her, {}]) assert.ok(!/[[\]{]|(^| )يا ?[،.؟]| {2}/.test(speak('ar', v, { n: 1, name: 'DS', what: 'x', id: 1, list: 1, names: 'x', all: 1, code: 1, link: 'x', course: 'x', students: 1, items: 1, sum: 1, max: 1, most: 1, score: 1, time: 'x', line: 'x' }, to)), key);
     const left = words(speak('ar', v, {}, her)).filter(w => commands.has(w) && !(others[key] || []).includes(w));
     assert.deepEqual(left, [], `${key}: ${v}`);
-    assert.doesNotMatch(v, /طلبت(ك|ه)/, `${key}: the owner's word is طلابك`);
     assert.equal(speak('ar', v, {}, { ...him, name: '' }), speak('ar', v), key);   // whoever is not known is spoken to as before
   }
   for (const v of [...Object.values(STRINGS.en), ...Object.values(TIPS.en)]) assert.ok(!/[[\]]/.test(v), v);
   const say = (lang, key, to, vars = {}) => translate(lang, key, vars, to);
   assert.deepEqual([say('ar', 'hello', him), say('ar', 'hello', her), say('en', 'hello', her)], ['أهلًا يا باشمهندس', 'أهلًا يا باشمهندسة', 'Hello, Engineer']);
-  assert.deepEqual([say('ar', 'logout_ask', him), say('ar', 'logout_ask', her), say('ar', 'logout_ask'), say('en', 'logout_ask', { name: 'Mariam', woman: true }), say('en', 'logout_ask')], ['تسجّل خروج يا أحمد؟', 'تسجّلى خروج يا مريم؟', 'تسجّل خروج؟', 'Sign out, Mariam?', 'Sign out?']);
+  assert.deepEqual([say('ar', 'logout_ask', him), say('ar', 'logout_ask', her), say('ar', 'logout_ask'), say('en', 'logout_ask', { name: 'Mariam', woman: true }), say('en', 'logout_ask')], ['عايز تخرج من حسابك يا أحمد؟', 'عايزة تخرجى من حسابك يا مريم؟', 'عايز تخرج من حسابك؟', 'Sign out, Mariam?', 'Sign out?']);
   assert.equal(say('ar', 'drop_ask', him, { name: 'X [a|b] {me,}' }), 'متأكد إنك عايز تحذف X [a|b] {me,} يا أحمد؟');   // what people type is never read as ours
+});
+
+// The words Egyptians write, as the owner does himself (docs/10-arabic.md). On the left, what was here before and read as written by a stranger.
+const NOT_OURS = [[/(^|[^ا-ي])ما [\u0621-\u0652]+ش([^ا-ي]|$)/, 'مظهرش: one word'], [/علشان/, 'عشان'], [/كدة/, 'كده'], [/(^|[^ا-ي])وبعدها([^ا-ي]|$)/, 'وبعد كده'], [/دوسة/, 'دوس عشان'], [/ترصد/, 'اتسجّل'],
+  [/أوضة/, 'روم'], [/طلبت(ك|ه)/, 'طلابك'], [/مش صحيح/, 'مش صح'], [/(واخد|تعدّى|أعلى من) النهائية/, 'الدرجة النهائية'], [/متبقى/, 'فاضل'], [/رصيد/, 'البونص'], [/للقراءة/, 'تتفرج عليها بس']];
+test('the Arabic is the Arabic that people in Egypt write', () => {
+  for (const [key, v] of [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar)]) for (const [old, ours] of NOT_OURS) assert.doesNotMatch(v, old, `${key}: ${ours}`);
+  assert.equal(STRINGS.ar.days.split(',').length, 7); assert.equal(STRINGS.en.days.split(',').length, 7);
 });
 
 test('each language calls a person by the name they gave in it', () => {
@@ -738,7 +745,7 @@ test('each language calls a person by the name they gave in it', () => {
   for (const [name, called] of [['Abdel Rahman Mohamed', 'Abdel Rahman'], ['Abd El Rahman Ali', 'Abd El Rahman'], ['Abdelrahman Ali', 'Abdelrahman'], ['Abdullah Ahmed', 'Abdullah'], ['Abu Bakr Samy', 'Abu Bakr'], ['Nour El Din Hassan', 'Nour El Din'], ['Seif Eldeen Samy', 'Seif Eldeen'], ['Ahmed El Sayed', 'Ahmed'], ['', '']]) assert.equal(spokenTo({ name }, 'en').name, called);
   assert.deepEqual([spokenTo(null, 'ar'), spokenTo({ role: 'admin', name: 'Admin' }, 'ar')], [{}, {}]);
   const note = reminder('ar', { slot: { kind: 'office', places: [{ building: 'B', lab: '12' }] }, from: '09:00', left: 10 }, spokenTo(u, 'ar'));
-  assert.deepEqual([note.title, note.body], ['ساعات مكتبية بعد 10 دقايق', 'يا مريم، 9:00 ص · مبنى B أوضة 12']);
+  assert.deepEqual([note.title, note.body], ['ساعات مكتبية بعد 10 دقايق', 'يا مريم، 9:00 ص · مبنى B روم 12']);
   assert.match(testNote('ar', spokenTo(u, 'ar')).title, /يا مريم$/);
   assert.match(inviteNote('en', { name: 'Ahmed Samy', course: 'DS', id: 'c1' }, spokenTo(u, 'en')).body, /, Mariam$/);
 });

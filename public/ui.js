@@ -38,7 +38,7 @@ const person = (role, f) => `<img src="${portrait(role, f)}" alt="">`;
 export const genderPicker = (role, picked, attrs) => `<div class="genders" role="radiogroup" aria-label="${h('gender')}">${Object.entries(FIGURES_OF).map(([g, figures]) => `<label data-tip="gender"><input type="radio" name="gender" value="${g}" ${g === picked ? 'checked' : ''} ${attrs}><span class="pile" aria-hidden="true">${figures.map(f => person(role, f)).join('')}</span><b>${h('gender_' + g)}</b></label>`).join('')}</div>`;
 export const figurePicker = (role, picked, attrs) => `<div class="faces" role="radiogroup" aria-label="${h('your_figure')}">${FIGURES_OF.female.map(f => `<label><input type="radio" name="figure" value="${f}" aria-label="${h('figure_' + f)}" ${f === picked ? 'checked' : ''} ${attrs}>${person(role, f)}</label>`).join('')}</div>`;
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB' }[S.lang]);
-export const dayName = (d, style = 'long') => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2026, 7, 2 + d)); // 2 August 2026 is a Sunday
+export const dayName = d => t('days').split(',')[d]; // 0 is Sunday
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // How the site is dressed on this device (see theme.js): one of the looks, and '' to follow the phone, or 'light' / 'dark'.
 export const look = () => document.documentElement.dataset.look;

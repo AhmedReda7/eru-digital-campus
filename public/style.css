@@ -42,7 +42,7 @@ bdi { unicode-bidi: isolate; }
 .alert { color: var(--red); text-align: center; font-size: 14px; }
 .hint, .fine { color: var(--muted); font-size: 13px; margin-block: 8px; text-wrap: balance; }
 .fine { text-align: center; }
-.note { background: var(--fill); border-radius: 14px; padding: 12px 14px; font-size: 14px; margin-block: 10px; }
+.note { background: var(--fill); border-radius: 14px; padding: 12px 14px; font-size: 14px; margin-block: 10px; text-wrap: balance; }
 .grow { flex: 1; min-width: 0; }
 
 /* One flat colour for each person and each course, white on it at 4.9:1 or better. */

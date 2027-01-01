@@ -1,5 +1,11 @@
 # سجل التغييرات
 
+## 1.18.2 — Egyptian the way Egyptians write it
+- Every Arabic sentence on the site was read again, and about 365 of 916 were rewritten: on the screens, in what a long press says, in the notifications and in the true stories. Written as one word («مظهرش», «لسه متسجّلتش»), with the words people use («عشان», «وبعد كده», «روم», «فاضل»), and without the clipped sentences that read like a translation.
+- The days have their everyday names: «الحد», «الاتنين», «التلات», «الأربع».
+- Questions before something is deleted all ask the same way, «متأكد إنك عايز…», and the way out is «رجوع» instead of a second «إلغاء».
+- The rules are in docs/10-arabic.md, and the tests keep the old words out.
+
 ## 1.18.1 — «طلابك»
 - "Your students" is «طلابك» everywhere on the Arabic side. The word before it, «طلبتك», also reads as "your order".
 - The line under a sheet's title no longer leaves one word alone on its second line.

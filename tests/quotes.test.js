@@ -25,6 +25,7 @@ test('every hard moment is complete, has a source, and does not give away whose 
   assert.ok(moments.length > 60);
   for (const key of ['id', 'text_en', 'text_ar']) assert.equal(new Set(moments.map(m => m[key])).size, moments.length);
   for (const m of moments) {
+    assert.doesNotMatch(m.text_ar, /علشان|(^|[^ا-ي])ما [\u0621-\u0652]+ش([^ا-ي]|$)/, m.id);   // told the way people in Egypt write (docs/10-arabic.md)
     assert.deepEqual(Object.keys(m), ['id', 'person', 'text_en', 'text_ar', 'source', 'is_active'], m.id);
     assert.ok(m.source && latin.test(m.text_en) && !arabic.test(m.text_en) && arabic.test(m.text_ar), m.id);
     const words = `${m.person} ${people[m.person].name_ar}`.split(/[\s.]+/).filter(w => w.length > 3);
