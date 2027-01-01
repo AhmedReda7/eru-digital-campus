@@ -428,6 +428,15 @@ const actions = {
     }
     return { ok: true };
   },
+  // Deletes the account of an assistant for good. It has to be stopped first, so one tap on the wrong name deletes nobody.
+  deleteTa(s, u, { user }, now) {
+    need(u, 'admin');
+    const x = person(s, user);
+    if (x?.role !== 'ta' || x.state !== 'stopped') fail('not_found');
+    dropAccount(s, x.id);
+    s.audit.push({ at: now, by: u.id, what: 'delete', user: x.id });
+    return { ok: true };
+  },
   // A code for someone who forgot their password. It is shown once, to the admin, who sends it to the owner of the account.
   giveCode(s, u, { user }, now) {
     need(u, 'admin');
@@ -790,10 +799,10 @@ const queries = {
       return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: taken.has(cardOf(x)) ? 'used' : times.get(cardOf(x)) > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
     });
   },
-  // Every assistant who was let in, for the admin.
+  // Every assistant who was let in, for the admin. `alone`: the courses that would go with a stopped one, having nobody else.
   staff(s, u) {
     need(u, 'admin');
-    return s.users.filter(x => x.role === 'ta' && settled(x)).map(x => ({ id: x.id, name: x.name, number: numberOf(x), email: x.email, stopped: !approved(x) })).sort((a, b) => a.name.localeCompare(b.name));
+    return s.users.filter(x => x.role === 'ta' && settled(x)).map(x => ({ id: x.id, name: x.name, number: numberOf(x), email: x.email, stopped: !approved(x), alone: approved(x) ? [] : s.courses.filter(c => c.tas.every(id => id === x.id)).map(c => c.name) })).sort((a, b) => a.name.localeCompare(b.name));
   },
   // Who forgot their password, oldest first. `given`: a code was made that still works.
   resets(s, u, _, now) {
@@ -866,7 +875,7 @@ const queries = {
 };
 
 // All that an account may do while it is not approved, and all that the admin may do.
-const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide', 'staff', 'setStopped', 'resets', 'giveCode', 'dropReset'];
+const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide', 'staff', 'setStopped', 'deleteTa', 'resets', 'giveCode', 'dropReset'];
 export function run(state, userId, name, args = {}, now = Date.now()) {
   const u = state.users.find(x => x.id === userId) || fail('auth');
   if (u.role === 'admin' && !ADMIN.includes(name)) fail('forbidden');

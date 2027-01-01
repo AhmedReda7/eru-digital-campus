@@ -863,7 +863,7 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .says-hint:not(:empty) { margin-top: 5px; }
 .says-hint .chip { border-radius: 12px; overflow-wrap: anywhere; text-wrap: balance; }
 .applicant .two { margin-top: 12px; }
-.staff { margin-top: 26px; } .staff [hidden] { display: none; } .red-word { color: var(--red); }
+.staff { margin-top: 26px; } .staff strong { white-space: normal; } .staff .pill + .pill { margin-inline-start: -7px; } .staff [hidden] { display: none; } .red-word { color: var(--red); }
 .applicant .two button { margin: 0; }
 .wide.yes { align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 99px; background: var(--ok); color: #fff; font-weight: 600; transition: transform .18s var(--spring); }
 .seal { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ok); clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); pointer-events: none; }

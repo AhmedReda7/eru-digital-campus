@@ -443,6 +443,21 @@ test('the admin stops an assistant and opens the account again, and nothing is l
   assert.deepEqual([at(ta, 'me').state, view().tas.length, view().owner, view().times.length, at(stu, 'course', { course }).tas.length], ['', 2, true, 1, 2]);
 });
 
+test('the admin can delete a stopped assistant for good, and nobody else', () => {
+  const { s, at, ask, admin, ta, other, stu, course, view } = setup(), number = at(other, 'me').staffId;
+  const own = at(other, 'createCourse', { name: 'Alone', courseCode: 'cs900' }).id;
+  for (const who of [ta, stu]) assert.throws(() => at(who, 'deleteTa', { user: other }), code('forbidden'));
+  for (const user of [other, stu, admin, 'u99']) assert.throws(() => at(admin, 'deleteTa', { user }), code('not_found'));   // one that still works is stopped first
+  at(admin, 'setStopped', { user: other, stop: true });
+  assert.deepEqual(at(admin, 'staff').map(x => x.alone), [[], ['Alone']]);
+  at(admin, 'deleteTa', { user: other });
+  assert.deepEqual([at(admin, 'staff').map(x => x.id), s.courses.map(c => c.id), view().students.length], [[ta], [course], 2]);
+  assert.ok(!s.courses.some(c => c.id === own));
+  assert.throws(() => at(other, 'me'), code('auth'));
+  ask('ta', 'Mona Adel', 'mona@eru.test', number);   // the email and the ID are free again
+  assert.deepEqual(s.audit.at(-1), { at: s.audit.at(-1).at, by: admin, what: 'delete', user: other });
+});
+
 test('a name can be changed once the account is approved, and by the same rule as when it was made', () => {
   const { s, at, ask, admin, ta, stu, course, view } = setup();
   at(ta, 'setPrefs', { name: '  Ahmed   Reda ' });

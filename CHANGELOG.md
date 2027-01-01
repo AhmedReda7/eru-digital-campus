@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.5.0 — Delete a stopped assistant
+- A stopped account has a button that deletes it for good, after a question that names the courses that would go with it. An account that still works has to be stopped first.
+
 ## 2.4.3 — Two names, and no card
 - Assistants are asked for two names and their ID, with no mention of first and last or of a card, as the owner asked. One name alone gets the same answer as three. Students still write both as on their card.
 

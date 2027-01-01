@@ -1,6 +1,6 @@
 // The admin's only page: students who ask for an account in one box, assistants in the other, and a yes or a no for each.
 // Above them, while there are any, stand the people who forgot their password and wait for a code.
-import { S, on, tell, t, h, esc, icon, bdi, nameHead, avatar, topbar, call, confirmSheet, copyText, toast, empty, row, searchBox, named, still, locale, restart, $, $$ } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, nameHead, avatar, topbar, call, confirmSheet, copyText, toast, empty, row, searchBox, named, isolate, listed, still, locale, restart, $, $$ } from '../ui.js';
 import { spokenTo } from '../i18n.js';
 import { wayTo, discordSheet } from '../contact.js';
 import { signOut } from './account.js';
@@ -26,7 +26,7 @@ const nobody = () => empty('checks', t('none_asking'));
 /* ---------- assistants who were let in ---------- */
 let staff = [], look = '';
 const staffRows = () => staff.map((x, i) => row({ lead: avatar(x.name), title: named(x.name), sub: `${bdi(x.number)}${x.stopped ? ` · <span class="red-word">${h('stopped')}</span>` : ''}`, tag: 'div', i: Math.min(i, 8),
-  attrs: `data-hay="${esc(`${x.name} ${x.number} ${x.email}`.toLowerCase())}"`, end: `<button class="pill ${x.stopped ? '' : 'red-word'}" data-do="${x.stopped ? 'open_account' : 'stop_account'}" data-id="${x.id}">${h(x.stopped ? 'open_account' : 'stop_account')}</button>` })).join('');
+  attrs: `data-hay="${esc(`${x.name} ${x.number} ${x.email}`.toLowerCase())}"`, end: `${x.stopped ? `<button class="pill red-word" data-do="delete_account" data-id="${x.id}">${h('delete_account')}</button>` : ''}<button class="pill ${x.stopped ? '' : 'red-word'}" data-do="${x.stopped ? 'open_account' : 'stop_account'}" data-id="${x.id}">${h(x.stopped ? 'open_account' : 'stop_account')}</button>` })).join('');
 const showStaff = () => {
   const el = $('.staff'); if (!el) return;
   el.hidden = !staff.length; el.querySelector('.list').innerHTML = staffRows(); el.querySelector('.search').hidden = staff.length < 9; sift();
@@ -36,6 +36,16 @@ async function setStopped(b, stop) {
   const x = staff.find(y => y.id === b.dataset.id);
   if (stop && !await confirmSheet(t('stop_ask', { name: x.name }), t('stop_account'), true)) return;
   if (await call('setStopped', { user: x.id, stop })) { x.stopped = stop; showStaff(); }
+}
+
+// What goes with the account is asked for again at the moment of the question.
+async function deleteTa(b) {
+  staff = await call('staff') || staff;
+  const x = staff.find(y => y.id === b.dataset.id && y.stopped);
+  if (!x) return showStaff();
+  const ask = [t('delete_ask', { name: x.name }), x.alone.length ? t('delete_courses', { names: listed(x.alone.map(isolate)) }) : ''].filter(Boolean).join(' ');
+  if (!await confirmSheet(ask, t('delete_account'), true)) return;
+  if (await call('deleteTa', { user: x.id })) { staff = staff.filter(y => y.id !== x.id); showStaff(); toast(t('account_deleted')); }
 }
 
 /* ---------- forgotten passwords ---------- */
@@ -65,6 +75,7 @@ export async function approvals() {
 
   on.stop_account = b => setStopped(b, true);
   on.open_account = b => setStopped(b, false);
+  on.delete_account = deleteTa;
   on.find = el => { look = el.value.trim().toLowerCase(); sift(); };
   on.logout = () => signOut();
   on.back_to_account = async () => { await S.api.turn(); restart(); };
