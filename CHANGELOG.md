@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.4.3 — Two names, and no card
+- Assistants are asked for two names and their ID, with no mention of first and last or of a card, as the owner asked. One name alone gets the same answer as three. Students still write both as on their card.
+
 ## 2.4.2 — A greeting ready to send
 - Tapping the maker's WhatsApp username opens the chat with a greeting already written, in the owner's words.
 

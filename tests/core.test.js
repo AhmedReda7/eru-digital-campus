@@ -447,7 +447,7 @@ test('a name can be changed once the account is approved, and by the same rule a
   const { s, at, ask, admin, ta, stu, course, view } = setup();
   at(ta, 'setPrefs', { name: '  Ahmed   Reda ' });
   assert.deepEqual([at(ta, 'me').name, at(stu, 'course', { course }).tas[0].name], ['Ahmed Reda', 'Ahmed Reda']);
-  for (const [name, why] of [['Ahmed Reda Samy', 'two_names'], ['Ahmed', 'full_name'], ['', 'empty'], ['أحمد رضا', 'english']]) assert.throws(() => at(ta, 'setPrefs', { name }), code(why), why);
+  for (const [name, why] of [['Ahmed Reda Samy', 'two_names'], ['Ahmed', 'two_names'], ['', 'empty'], ['أحمد رضا', 'english']]) assert.throws(() => at(ta, 'setPrefs', { name }), code(why), why);
   at(stu, 'setPrefs', { name: 'Mariam Adel Samy Ali Omar' });
   assert.deepEqual([at(stu, 'me').name, view().students[0].name], ['Mariam Adel Samy Ali Omar', 'Mariam Adel']);   // the list is the assistants' own
   assert.throws(() => at(stu, 'setPrefs', { name: 'Mariam' }), code('full_name'));

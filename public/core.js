@@ -91,8 +91,8 @@ function arabicName(v) {
 // The name of an account, in English: two names for an assistant, and the whole name on the card for a student, which is two or more.
 function accountName(role, v) {
   const name = english(v, 80), n = namesIn(name);
+  if (role === 'ta' && n !== 2) fail('two_names');
   if (n < 2) fail('full_name');
-  if (role === 'ta' && n > 2) fail('two_names');
   return name;
 }
 export const cleanId = v => { const id = digits(v).trim(); if (!/^(?=.*\d)[A-Za-z0-9-]{3,20}$/.test(id)) fail('bad_id'); return id; };

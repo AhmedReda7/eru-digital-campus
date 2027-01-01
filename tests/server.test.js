@@ -41,7 +41,7 @@ for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${
   const ta = { role: 'ta', gender: 'female', figure: 'scarf', first: 'منى', name: 'Mona Samy', staffId: '700001', email: 'ta@eru.test', password: taPw };
   for (const [more, why] of [[{ gender: undefined }, 'gender'], [{ first: 'Mona' }, 'arabic']]) assert.equal((await post('signup', { ...ta, ...more })).body.error, why);
   assert.equal((await post('signup', { ...ta, staffId: '' })).body.error, 'bad_id');
-  assert.equal((await post('signup', { ...ta, name: 'Mona' })).body.error, 'full_name');
+  assert.equal((await post('signup', { ...ta, name: 'Mona' })).body.error, 'two_names');
   assert.equal((await post('signup', { ...ta, password: 'short' })).body.error, 'weak');
   const made = await post('signup', ta);
   assert.match(made.raw, /HttpOnly; SameSite=Strict/);
