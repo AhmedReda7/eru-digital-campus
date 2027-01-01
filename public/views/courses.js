@@ -48,8 +48,9 @@ export async function courses() {
     ${list.length || asking ? `<button class="fab" ${add} aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
 }
 
-const CODE_INPUT = 'required dir="ltr" lang="en" autocapitalize="characters" spellcheck="false"';
-const courseFields = (c = {}) => `${line('courseCode', t('code_box'), `maxlength="20" ${CODE_INPUT}`, c.courseCode)}
+// Several people type this code, each on their own, and it has to come out the same.
+const codeBox = (attrs, value) => `${line('courseCode', t('course_code'), `${attrs} required dir="ltr" lang="en" autocapitalize="characters" spellcheck="false"`, value)}<p class="hint rare">${h('code_care')}</p>`;
+const courseFields = (c = {}) => `${codeBox('maxlength="20"', c.courseCode)}
   ${line('name', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, c.name)}
   ${line('groupLink', t('group_link'), 'maxlength="200" dir="ltr" inputmode="url"', c.groupLink)}
   <details class="more" ${Object.keys(S.me.contacts).length ? '' : 'open'}><summary data-tip="reach_ta"><span>${h('reach')}${Object.keys(S.me.contacts).length ? `<small><bdi dir="ltr">${esc(waysNamed(S.me.contacts))}</bdi></small>` : ''}</span>${icon('down')}</summary>
@@ -75,7 +76,7 @@ function addCourse() {
     surely: () => { alone = true; fill(''); },
     together: () => {
       s.set(`<h2>${h('course_code')}</h2><p class="sure">${icon('warn')}<span>${h('code_must')}</span></p>
-        <form data-do="look_up">${line('courseCode', t('code_box'), `maxlength="400" class="codebox" ${CODE_INPUT}`)}<button class="primary wide">${h('go_on')}</button></form>`);   // room for the whole message the code came in
+        <form data-do="look_up">${codeBox('maxlength="400" class="codebox"')}<button class="primary wide">${h('go_on')}</button></form>`);   // room for the whole message the code came in
       s.$('textarea').focus();
     },
     // Whoever pastes the link, or the message around it, gets the code out of it.

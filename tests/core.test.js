@@ -846,7 +846,7 @@ test('the site speaks Arabic to a man as to a man and to a woman as to a woman, 
   const him = { name: 'أحمد', woman: false }, her = { name: 'مريم', woman: true }, commands = new Set(TO_A_MAN.split(' '));
   const all = [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar).map(([k, v]) => [`tip ${k}`, v])], words = v => v.split(/[^\u0600-\u06ff]+/).flatMap(w => [w, w.replace(/^[وف]/, '')]);
   // Said about someone else, or by the reader: the same for both. What a tap does («دوسة تقفلها») is said of the tap.
-  const others = { unofficial: ['توافق'], erase_password: [], or_code: ['انضم'], reset_message: ['نسيت'], 'tip steps': ['محتاج'] };
+  const others = { erase_password: [], or_code: ['انضم'], reset_message: ['نسيت'], 'tip steps': ['محتاج'] };
   for (const [key, v] of all) {
     for (const to of [him, her, {}]) assert.ok(!/[[\]{]|(^| )يا ?[،.؟]| {2}/.test(speak('ar', v, { n: 1, name: 'DS', what: 'x', id: 1, list: 1, names: 'x', all: 1, code: 1, link: 'x', course: 'x', students: 1, items: 1, sum: 1, max: 1, most: 1, score: 1, time: 'x', line: 'x' }, to)), key);
     const left = words(speak('ar', v, {}, her).replace(/دوسة(?: واحدة| تانية)? \S+/g, '')).filter(w => commands.has(w) && !(others[key] || []).includes(w));

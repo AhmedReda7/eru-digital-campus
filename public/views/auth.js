@@ -98,6 +98,5 @@ export function auth(page, arg) {
     ${asked() ? `<p class="note center">${h('join_first')}</p>` : ''}
     <form data-do="login">${email()}${secret(t('password'))}<button class="primary wide">${h('login')}</button></form>
     <a class="link center" href="#/forgot">${h('forgot')}</a>
-    <a class="wide line" href="#/new">${h('new_account')}</a>
-    <p class="fine">${h('unofficial')}</p>`);
+    <a class="wide line" href="#/new">${h('new_account')}</a>`);
 }

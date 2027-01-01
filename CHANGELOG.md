@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 2.1.1 — The code of a course, with care
+- Under the box for a course's code: watch the spaces and the capital letters, so that every assistant has the same code. The example is gone from the box and from its messages.
+- The sentence that the project is unofficial until the university approves it is off the sign-in and account pages.
+
 ## 2.1.0 — One course, one code
 - Adding a course starts with a question: do you teach it alone, or is someone else with you? Whoever says alone is asked once more, so that one course is never made twice and its grades are in one place.
 - Every course has the code it has at the university, such as CS307. It is required, and kept in capital letters however it is typed.

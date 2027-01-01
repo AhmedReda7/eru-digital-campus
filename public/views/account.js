@@ -135,6 +135,5 @@ export async function account() {
     ${me.gender === 'female' ? `<h3 class="section">${h('your_figure')}</h3>${figurePicker(me.role, me.figure, 'data-on="figure"')}` : ''}
     <button class="wide soft" data-do="logout">${icon('exit')}${h('logout')}</button>
     <button class="wide soft red" data-do="erase">${icon('trash')}${h('erase')}</button></div></div>
-    ${S.api.preview ? `<p class="fine">${h('preview_note')}</p><button class="link" data-do="try_net">${h('try_net')}</button><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}
-    <p class="fine">${h('unofficial')}</p>`;
+    ${S.api.preview ? `<p class="fine">${h('preview_note')}</p><button class="link" data-do="try_net">${h('try_net')}</button><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}`;
 }
