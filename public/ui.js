@@ -145,7 +145,9 @@ export const peek = b => { const input = b.parentElement.querySelector('input'),
 export const line = (name, label, attrs = '', value = '') => `<label class="field"><textarea name="${name}" placeholder=" " ${attrs} ${QUIET}>${esc(value)}</textarea><span>${esc(label)}</span></label>`;
 // The foot of every page: a line that tells of press and hold, and who made the site.
 const holdHint = () => `<p class="hold-hint" data-tip="hint_self">${icon('press')}<span>${h('hold_hint')}</span></p>`;
-const credit = () => `<p class="credit"><span>${h('credit')}</span><a href="https://wa.me/7med_reda" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('chat')}@7med_reda</a></p>`;
+// His WhatsApp usernames: assistants get both, everyone else the first.
+const MAKER = ['7med_reda', '27medreda'];
+const credit = () => `<p class="credit"><span>${h('credit')}</span>${MAKER.slice(0, S.me?.role === 'ta' ? 2 : 1).map(u => `<a href="https://wa.me/${u}" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('chat')}@${u}</a>`).join('')}</p>`;
 export const foot = () => `<div class="foot">${holdHint()}${credit()}</div>`;
 // Wide enough to show more than one thing beside the other: a tablet or a computer. wide.css draws the same line.
 export const roomy = matchMedia('(min-width: 720px)');

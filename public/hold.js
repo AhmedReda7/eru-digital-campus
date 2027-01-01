@@ -34,7 +34,7 @@ function link(el) {
     return { title, note: tip(el.classList.contains('back') ? 'back' : page === 'courses' ? `go_courses_${S.me?.role}` : `go_${page || 'home'}_${arg}`) || tip(`go_${page || 'home'}`) };
   }
   const host = el.hostname, { copy } = el.dataset;   // a way to reach someone says what to copy: a username is more use than its link
-  return { title, text: copy, note: tip(host.endsWith('.wikipedia.org') ? 'article' : HOSTS[host] || 'out_link'), copy: [copy ? [t('copy'), copy] : [t('copy_link'), el.href]] };
+  return { title, text: copy, note: tip(el.closest('.credit') ? 'credit_chat' : host.endsWith('.wikipedia.org') ? 'article' : HOSTS[host] || 'out_link'), copy: [copy ? [t('copy'), copy] : [t('copy_link'), el.href]] };
 }
 
 // A box to type in. The phone's own menu, with Paste, stays; what a password says is never shown.

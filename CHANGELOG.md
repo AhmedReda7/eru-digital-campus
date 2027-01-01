@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 2.1.2 — Two ways to reach the maker
+- Assistants see both of the maker's WhatsApp usernames at the foot of every page. Students, and visitors who are not signed in, see the first.
+- A long press on them says what to write about: a suggestion for the site, or getting in touch.
+
 ## 2.1.1 — The code of a course, with care
 - Under the box for a course's code: watch the spaces and the capital letters, so that every assistant has the same code. The example is gone from the box and from its messages.
 - The sentence that the project is unofficial until the university approves it is off the sign-in and account pages.
