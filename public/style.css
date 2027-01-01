@@ -631,6 +631,8 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .sheet-wrap.out { pointer-events: none; }
 .sheet-wrap.out .scrim { animation: fade .22s reverse both; }
 .sheet-wrap.out .sheet { animation: sheet-down .22s ease-in both; }
+/* What to do next, said so that nobody misses it. */
+.say-big { margin-block: 8px 2px; font-size: 18px; font-weight: 600; line-height: 1.55; text-align: center; text-wrap: balance; }
 .question { text-align: center; font-size: 17px; padding-block: 8px 8px; text-wrap: balance; }
 .ask { margin-top: 16px; font-size: 15px; font-weight: 600; text-align: center; }
 .counts { margin-top: 8px; font-weight: 600; text-align: center; }

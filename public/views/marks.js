@@ -105,7 +105,7 @@ export async function marks(id) {
     tally(); sift();
   };
 
-  const filter = (what, label, n, isOn) => `<button class="chip-btn ${isOn ? 'on' : ''} ${what === 'show_lacking' ? 'lacking' : ''}" data-do="${what}" data-tip="${what === 'show_all' ? 'show_all' : 'show_lacking'}" aria-pressed="${isOn}">${h(label)} <b>${n}</b></button>`;
+  const filter = (what, label, n, isOn) => `<button class="chip-btn ${isOn ? 'on' : ''} ${what === 'show_lacking' ? 'lacking' : ''}" data-do="${what}" data-tip="${what === 'show_all' ? 'show_all' : 'show_lacking'}" aria-pressed="${isOn}"><b>${n}</b> ${h(label, { n })}</button>`;
   const head = i => `<th scope="col"><button data-do="item" data-id="${i.id}">${bdi(i.name)}${i.max ? `<small dir="ltr">/ ${i.max}</small>` : ''}</button></th>`;
   return `${title}
     <p class="ta-courses">${bdi(c.name)}</p>

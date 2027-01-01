@@ -1,6 +1,6 @@
 // Account: reminders, language, how to be reached, the university's own sites, the look, signing out and deleting the account.
 import { sample } from '../net.js';
-import { S, on, t, h, esc, icon, bdi, hail, myself, nameHead, ENGLISH_INPUT, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
+import { S, on, t, h, esc, icon, bdi, hail, myself, nameHead, ENGLISH_INPUT, named, isolate, listed, howMany, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed } from '../util.js';
 import { LANGS, spokenTo } from '../i18n.js';
@@ -77,7 +77,7 @@ async function eraseSheet() {
   const ta = S.me.role === 'ta', courses = ta ? await call('courses') : [];
   if (!courses) return;
   const alone = courses.filter(c => c.tas + c.doctors === 1).map(c => isolate(c.name)), saved = new Set();
-  const files = () => courses.map((c, i) => row({ lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: h('n_students', { n: c.students }), end: icon(saved.has(c.id) ? 'check' : 'download'), attrs: `data-do="excel_one" data-id="${c.id}" ${saved.has(c.id) ? 'data-saved' : ''}`, i })).join('');
+  const files = () => courses.map((c, i) => row({ lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: howMany(c.students), end: icon(saved.has(c.id) ? 'check' : 'download'), attrs: `data-do="excel_one" data-id="${c.id}" ${saved.has(c.id) ? 'data-saved' : ''}`, i })).join('');
   const ask = () => `<h2>${h('erase_ask')}</h2><p class="muted">${h(ta ? 'erase_ta' : 'erase_student')}</p>
     ${alone.length ? `<p class="note warn">${h('erase_courses', { names: listed(alone) })}</p>` : ''}
     ${courses.length ? `<p class="ask">${h('erase_files')}</p><div class="list files">${files()}</div>` : ''}

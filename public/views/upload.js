@@ -35,7 +35,7 @@ function parts(given, c, useful) {
     none: !list.length,
     now: () => together(at < 0 ? list.map(x => x.f) : [found[at]]),
     turn: v => { at = Number(v); },
-    chips: () => list.length < 2 ? '' : `<p class="ask">${h('up_sheet')}</p><div class="chips center">${[[-1, h('up_all')], ...list.map(x => [x.i, `${bdi(given.tables[x.i].name)} <b>${x.n}</b>`])].map(([v, label]) => `<button class="chip-btn ${v === at ? 'on' : ''}" data-do="up_sheet" data-v="${v}" aria-pressed="${v === at}">${label}</button>`).join('')}</div>`,
+    chips: () => list.length < 2 ? '' : `<p class="ask">${h('up_sheet')}</p><div class="chips center">${[[-1, h('up_all')], ...list.map(x => [x.i, `${bdi(given.tables[x.i].name)} <span>(${x.n})</span>`])].map(([v, label]) => `<button class="chip-btn ${v === at ? 'on' : ''}" data-do="up_sheet" data-v="${v}" aria-pressed="${v === at}">${label}</button>`).join('')}</div>`,
   };
 }
 const head = (title, given) => `<h2>${h(title)}</h2><p class="muted file-name">${bdi(given.name)}</p>`;
@@ -57,7 +57,7 @@ function names(c, given, done) {
   const view = () => {
     const { f, list, fresh, renamed } = look(), to = fresh.length || renamed.length, marked = !to && f.columns.some(x => x.pick) && f.ids.some(match);
     const body = !list.length ? `<p class="note warn center">${h('up_foreign_all')}</p>${few(f.foreign.map(x => `<li><span>${bdi(x)}</span></li>`))}`
-      : `<p class="found"><b>${fresh.length || renamed.length || list.length}</b><span>${h(fresh.length ? 'up_fresh' : renamed.length ? 'up_renamed' : 'up_all_there')}</span></p>
+      : `<p class="found"><b>${fresh.length || renamed.length || list.length}</b><span>${h(fresh.length ? 'up_fresh' : renamed.length ? 'up_renamed' : 'up_all_there', { n: to })}</span></p>
       <div class="chips center"><span class="chip">${h('n_in_file', { n: list.length })}</span>${fresh.length && list.length > fresh.length ? `<span class="chip">${h('n_there', { n: list.length - fresh.length })}</span>` : ''}</div>
       ${few((fresh.length ? fresh : renamed).map(p => lineOf(p.id, p.name)))}
       ${fresh.length ? fold('n_renamed', renamed.map(p => lineOf(p.id, p.name)), true) : ''}

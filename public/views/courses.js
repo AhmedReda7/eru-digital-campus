@@ -1,5 +1,5 @@
 // The list of courses, and everything that whoever teaches one sets up inside it. A doctor has the same pages, with less on them.
-import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, oops, go, sheet, closeSheets, confirmSheet, celebrate, toast, copyText, topbar, line, empty, ring, row, card, avatar, courseTile, searchBox, ENGLISH_INPUT } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, named, listed, howMany, call, oops, go, sheet, closeSheets, confirmSheet, celebrate, toast, copyText, topbar, line, empty, ring, row, card, avatar, courseTile, searchBox, ENGLISH_INPUT } from '../ui.js';
 import { downloadExcel } from '../files.js';
 import { joinLink } from '../join.js';
 import { eng } from '../util.js';
@@ -46,13 +46,13 @@ export async function courses() {
   if (doctor) {
     on.dr_enter = entryActs.dr_enter;
     return `${greeting()}${asking ? `<div class="asking">${asking}</div>` : ''}${list.length ? `<div class="list cards">${list.map((c, i) => row({
-      lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: facts(codeOf(c.code), h('n_students', { n: c.students }), ...c.names.map(bdi)),
+      lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: facts(codeOf(c.code), howMany(c.students), ...c.names.map(bdi)),
       end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div><button class="wide soft" data-do="add" data-tip="add_course">${icon('plus')}${h('add_course')}</button>`
       : `<section class="first-course">${ring('courses')}<h2>${h('course_code')}</h2><p class="muted center">${h('dr_code_text')}</p>${entry()}</section>`}${gone}`;
   }
   const add = `data-do="add" data-tip="add_course"`;   // a round button on a phone, and the last card where there is room
   return `${topbar(h('courses'))}${asking ? `<div class="asking">${asking}</div>` : ''}${list.length ? `<div class="list cards">${list.map((c, i) => row({
-    lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: facts(codeOf(c.code), h('n_students', { n: c.students }), c.tas > 1 && h('n_tas', { n: c.tas })),
+    lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: facts(codeOf(c.code), howMany(c.students), c.tas > 1 && h('n_tas', { n: c.tas })),
     end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}<button class="add-card" ${add}>${icon('plus')}${h('add_course')}</button></div>`
     : asking ? '' : empty('courses', t('no_courses_ta'), `<button class="primary" ${add}>${icon('plus')}${h('add_course')}</button>`)}${gone}
     ${list.length || asking ? `<button class="fab" ${add} aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
@@ -135,7 +135,7 @@ const isAnother = (c, title) => new Promise(done => {
   const way = c.mine ? 'here_open' : 'here_enter';
   const s = sheet(`<h2>${h(title)}</h2>
     <div class="who-card"><div class="who-head">${courseTile(c.name)}<div class="grow"><h2>${bdi(c.name)}</h2><p class="id">${codeOf(c.code)}</p></div></div>
-      <p>${h('course_tas')}: ${listed(c.tas.map(bdi))}</p><p class="muted">${h('n_students', { n: c.students })}</p></div>
+      <p>${h('course_tas')}: ${listed(c.tas.map(bdi))}</p><p class="muted">${howMany(c.students)}</p></div>
     ${c.mine ? `<p class="hint center">${h('here_mine')}</p>` : ''}
     <button class="primary wide" data-do="${way}">${h(way)}</button>${title === 'here_title' && S.me.doctor ? `<button class="wide soft" data-close>${h('cancel')}</button>` : `<button class="wide soft" data-do="here_other">${h('here_other')}</button>`}`, {
     here_open: () => { closeSheets(); go(`#/course/${c.id}`); },
@@ -164,9 +164,12 @@ function teamSheet(c) {
   let found = null, left = false;
   const { chip, send, acts } = passes(c);
   const takeOut = x => `<button class="round" data-do="drop_ta" data-id="${x.id}" aria-label="${h('drop_ta', { name: x.name })}">${icon('x')}</button>`;
+  const member = x => ({ lead: avatar(x.name, '', x.photo), sub: bdi(x.email), end: x.me ? `<em>${h('you')}</em>` : c.owner ? takeOut(x) : '' });
+  const asked = x => ({ lead: avatar(x.name), sub: h('invite_waiting'), end: `<button class="round" data-do="cancel_invite" data-id="${x.user}" aria-label="${h('cancel_invite')}">${icon('x')}</button>` });
+  // A doctor who has not answered yet stands with the doctors as well.
+  const everyone = () => [...c.tas, ...c.invites].sort((a, b) => b.doctor - a.doctor);
   const team = () => `<h2>${h('course_tas')}</h2>
-    <div class="list">${c.tas.map((x, i) => row({ lead: avatar(x.name, '', x.photo), title: named(x.name), sub: bdi(x.email), end: x.me ? `<em>${h('you')}</em>` : c.owner ? takeOut(x) : '', tag: 'div', i })).join('')}
-      ${c.invites.map((x, i) => row({ lead: avatar(x.name), title: named(x.name), sub: h('invite_waiting'), end: `<button class="round" data-do="cancel_invite" data-id="${x.user}" aria-label="${h('cancel_invite')}">${icon('x')}</button>`, tag: 'div', i: c.tas.length + i })).join('')}</div>
+    <div class="list">${everyone().map((x, i) => row({ ...(x.user ? asked : member)(x), title: named(x.name), tag: 'div', i })).join('')}</div>
     <button class="wide primary" data-do="add_ta">${icon('user_add')}${h('add_ta')}</button>
     <p class="hint center or-code">${h('invite_hint')}</p>
     ${send('')}
@@ -191,7 +194,7 @@ function teamSheet(c) {
     find_ta: async f => { const number = f.elements.number.value.trim(), r = await call('findTa', { number }, f); if (r) { found = { ...r, number }; s.set(search()); } },
     send_ta: async () => {
       const r = await call('inviteTa', { course: c.id, number: found.number }); if (!r) return;
-      if (r.fresh) c.invites.push({ user: r.user, name: r.name });
+      if (r.fresh) c.invites.push(r);
       celebrate(t('add_ta_sent', { name: r.name }));
       found = null; s.set(team());
     },
@@ -247,7 +250,7 @@ export async function course(id) {
   const { doctor } = S.me, doctors = c.tas.filter(x => x.doctor && !x.me), tas = c.tas.filter(x => !x.doctor).length;
   return `${topbar(named(c.name), { back: '#/courses' })}
     <div class="split"><div>
-    <section class="hero">${photoButton(courseTile(c.name, 'xl', c.photo))}<p>${facts(codeOf(c.courseCode), h('n_students', { n: c.students.length }), tas && h('n_tas', { n: tas }), ...(doctors.length > 2 ? [h('n_drs', { n: doctors.length })] : doctors.map(x => bdi(x.name))))}</p></section>
+    <section class="hero">${photoButton(courseTile(c.name, 'xl', c.photo))}<p>${facts(...(doctors.length > 2 ? [h('n_drs', { n: doctors.length })] : doctors.map(x => bdi(x.name))), codeOf(c.courseCode), howMany(c.students.length), tas && h('n_tas', { n: tas }))}</p></section>
     ${!c.students.length ? step(1, 'step_students', `#/students/${id}`) : ''}
     ${!c.items.length && !doctor ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
     <div class="actions-row">${action(`#/attend/${id}`, 'check', doctor ? 'lecture_attendance' : 'attendance')}${doctor ? action(`#/marks/${id}`, 'mark', 'review_grades') : action(`#/grade/${id}`, 'mark', 'grades')}</div>
@@ -269,7 +272,7 @@ export async function students(id) {
   on.from_file = () => fromFile(c, 'names');
   on.add = async f => {
     const first = !c.students.length, r = await call('addStudents', { course: id, text: f.elements.list.value }, f); if (!r) return;
-    celebrate(t('added_n', { n: r.added + r.changed }));
+    celebrate(r.added ? t('added_n', { n: r.added }) : undefined);
     await S.render();
     // What was left out stays in the box, to be fixed and added again.
     const left = [...r.foreign, ...r.bad], box = document.querySelector('textarea[name=list]');
@@ -322,7 +325,7 @@ export function editItem(c, item, done = S.render) {
   s.$(`textarea[name=${item.name ? 'max' : 'name'}]`).focus();
 }
 // What a long press on an item says: what it is out of, how many have a mark, and the way to change it.
-export const itemFacts = (c, x, done) => ({ title: x.name, text: x.max ? t('out_of', { n: x.max }) : t('no_max'), list: [[t('recorded'), `${c.students.filter(p => p.scores[x.id] !== undefined).length} / ${c.students.length}`]], acts: [[t('edit_item'), () => editItem(c, x, done)]] });
+export const itemFacts = (c, x, done) => ({ title: x.name, text: x.max ? t('out_of', { n: x.max }) : t('no_max'), list: [[t('recorded'), t('score_of', { score: c.students.filter(p => p.scores[x.id] !== undefined).length, max: c.students.length })]], acts: [[t('edit_item'), () => editItem(c, x, done)]] });
 
 const PRESETS = ['p_quiz1', 'p_quiz2', 'p_quiz3', 'p_practical', 'p_assignment', 'p_project', 'p_midterm', 'p_final'];
 export async function items(id) {

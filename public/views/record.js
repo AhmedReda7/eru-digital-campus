@@ -46,14 +46,14 @@ const tellBack = r => { if (r.back) toast(t('bonus_returned', { n: r.back })); }
 // Where there are two columns, the second says what will come up in it while it is empty.
 const awaiting = () => `<div class="await">${ring('user')}<p>${h('student_here')}</p></div>`;
 
-// Three ways to record attendance: type an ID, scan a code, or pick from everyone's names. A doctor finds the names first, as on a sheet of paper.
+// Three ways to record attendance: type an ID, which is the surest and the fastest, scan a code, or pick from everyone's names.
 const WAYS = [['id', 'card', 'by_id'], ['qr', 'qr', 'by_qr'], ['names', 'people', 'by_names']];
 
 export async function attend(id) {
   const c = await call('course', { course: id }); if (!c) return '';
   const doctor = S.me.doctor, title = doctor ? 'lecture_attendance' : 'attendance';
   if (!c.students.length) return needStudents(id, title);
-  const mode = modeOf[id] ||= doctor ? 'names' : 'id';
+  const mode = modeOf[id] ||= 'id';
   weekOf[id] ||= OPEN_WEEKS.includes(S.me.term.week) ? S.me.term.week : latestWeek(c.students);
   let current = null, desk = null;   // desk: the sheet in which a student picked from the names is recorded
   const week = () => weekOf[id];
@@ -192,8 +192,8 @@ export async function attend(id) {
   };
   return `${topbar(h(title), { back: `#/course/${id}` })}
     <div class="split ${mode === 'names' ? 'side' : 'even'}"><div>
-    <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('came_n')}</span><bdi>${esc(c.name)}</bdi></p>
-    <div class="tabline">${(doctor ? [...WAYS].reverse() : WAYS).map(([v, ic, label]) => `<button data-do="mode" data-tip="mode_${v}" data-v="${v}" class="${mode === v ? 'on' : ''}" aria-pressed="${mode === v}">${icon(ic)}${h(label)}</button>`).join('')}</div>
+    <p class="tally"><b id="count">${count()}</b><span>${h('came_n', { n: c.students.length })}</span><bdi>${esc(c.name)}</bdi></p>
+    <div class="tabline">${WAYS.map(([v, ic, label]) => `<button data-do="mode" data-tip="mode_${v}" data-v="${v}" class="${mode === v ? 'on' : ''}" aria-pressed="${mode === v}">${icon(ic)}${h(label)}</button>`).join('')}</div>
     <button class="week-bar" data-do="week"><span>${h('week')}</span><b>${week()}</b><em>${h('change')}${icon('down')}</em></button>
     ${ways[mode]()}</div></div>`;
 }
@@ -277,6 +277,6 @@ export async function grade(id) {
 
   return `${topbar(h('grades'), { back: `#/course/${id}` })}
     <div class="chips scroll">${c.items.map(i => `<button class="chip-btn ${i.id === item().id ? 'on' : ''}" data-do="item" data-tip="pick_item" data-id="${i.id}" aria-pressed="${i.id === item().id}">${bdi(i.name)}</button>`).join('')}</div>
-    <div class="split even"><div><p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('recorded')}</span><bdi>${esc(c.name)}</bdi></p>
+    <div class="split even"><div><p class="tally"><b id="count">${count()}</b><span>${h('marked_n', { n: c.students.length })}</span><bdi>${esc(c.name)}</bdi></p>
     ${idBox()}<button class="link" data-do="marks_file">${h('marks_file')}</button></div><div><div id="student" aria-live="polite"></div>${awaiting()}</div></div>`;
 }

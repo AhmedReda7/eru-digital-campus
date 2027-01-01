@@ -178,7 +178,7 @@ function settle() {
   $('.fold').classList.toggle('shut', within(box).length < 2);
   counts();
 }
-// Whoever asked since comes in at the end; whoever was answered on another device goes. Cards on their way out are left alone.
+// Whoever asked since comes in where the list has them, a doctor before the assistants; whoever was answered on another device goes. Cards on their way out are left alone.
 async function refresh() {
   if (!$('.asks')) return;
   let list, asked, on_site;
@@ -191,10 +191,12 @@ async function refresh() {
   const shown = new Map($$('.asks .applicant').map(el => [el.dataset.id, el])), wanted = within(box);
   for (const [id, el] of shown) if (!leaving.has(id) && !wanted.some(a => a.id === id)) el.remove();
   if (wanted.length) holder.querySelector('.empty')?.remove();
-  for (const a of wanted) {
+  let next = null;   // from the last to the first, so that each is put before the one it stands before
+  for (const a of [...wanted].reverse()) {
     const el = shown.get(a.id);
-    if (!el) { holder.insertAdjacentHTML('beforeend', card(a)); continue; }
-    el.querySelector('.says-hint').innerHTML = hint(a); el.querySelector('[data-do=approve]').disabled = a.clash === 'used';
+    if (el) { el.querySelector('.says-hint').innerHTML = hint(a); el.querySelector('[data-do=approve]').disabled = a.clash === 'used'; next = el; continue; }
+    if (next) next.insertAdjacentHTML('beforebegin', card(a)); else holder.insertAdjacentHTML('beforeend', card(a));
+    next = next ? next.previousElementSibling : holder.lastElementChild;
   }
   settle();
 }

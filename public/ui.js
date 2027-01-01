@@ -33,6 +33,8 @@ export const bdi = v => `<bdi>${esc(v)}</bdi>`;
 // A name alone on its line. One that is too long is cut at its own end, so an English name on an Arabic page keeps its first letters.
 export const named = v => `<bdi class="named">${esc(v)}</bdi>`;
 export const listed = parts => parts.join(S.lang === 'ar' ? '، ' : ', ');
+// How many students a course has, the way people say it while there are none.
+export const howMany = n => h(n ? 'n_students' : 'students_none', { n });
 // For boxes that take a name: names are written in English, in either language of the screen.
 export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellcheck="false"';
 // For boxes that nothing should fill in by itself. Where an attribute is there twice, the first one counts.
@@ -152,7 +154,7 @@ const holdHint = () => `<p class="hold-hint" data-tip="hint_self">${icon('press'
 // His WhatsApp usernames: assistants get both, everyone else the first.
 const MAKER = ['7med_reda', '27medreda'];
 // What is ready to be sent to him, in his own words, whatever the language of the screen.
-const HELLO = encodeURIComponent('السلام عليكم ازيك يا باشمهندس احمد عامل ايه');
+const HELLO = encodeURIComponent('السلام عليكم ازيك يا احمد عامل ايه');
 const credit = () => `<p class="credit"><span>${h('credit')}</span>${MAKER.slice(0, S.me?.role === 'ta' ? 2 : 1).map(u => `<a href="https://wa.me/${u}?text=${HELLO}" data-copy="@${u}" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('chat')}@${u}</a>`).join('')}</p>`;
 // Each line of the foot stays one line: on a narrow phone, or one set to large letters, it gets smaller until it fits.
 export function fitFoot() {

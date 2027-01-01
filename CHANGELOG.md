@@ -1,5 +1,12 @@
 # سجل التغييرات
 
+## 2.7.1 — الدكتور الأول
+- **The doctor stands first** wherever people are listed, however late they came: in a course, in front of its students, on the admin's page, and in every sentence that names doctors and assistants.
+- **A number comes before what it counts**: «2 ناقصهم درجات», «3 طلبة», «0 من 3 حضروا». The word after it agrees with it, and a course without students says so instead of 0.
+- The sheet with the file of QR codes says in large letters what to do with it: send it to the students, each keeps their own code, and it is scanned when attendance is taken.
+- Lecture attendance opens on the ID, the surest and the fastest way, then come the QR and the names.
+- The greeting that is ready on WhatsApp calls the maker by his name alone.
+
 ## 2.7.0 — ارفع الكشف
 - **The list of students comes in from a file**, Excel or Word, all at once. Any layout will do: the site finds the IDs and the names, shows what it found, and adds them after a yes. For assistants and doctors.
 - **So do the marks.** Midterm, quizzes or anything else in an Excel file: each column goes to its item, or makes a new one, and each mark to its owner by ID. Before anything is saved it says which recorded marks would change, which are above the maximum, and who is not in the course.

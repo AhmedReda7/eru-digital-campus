@@ -335,11 +335,14 @@ const need = (u, role) => { if (u.role !== role) fail('forbidden'); };
 // An assistant reaches only the courses they made or were invited to.
 const mine = (s, u, id) => { const c = courseOf(s, id); if (u.role !== 'ta' || !c.tas.includes(u.id)) fail('forbidden'); return c; };
 const enrolled = (c, studentId) => c.students.find(x => x.id === studentId) || fail('not_in_course');
-const staffOf = (s, c) => c.tas.map(id => person(s, id)).filter(Boolean).sort((a, b) => !!b.doctor - !!a.doctor).map(calledBy);
+// Wherever people are listed the doctor stands first, however late they came. `c.tas` itself keeps the order in which they came in: whoever made the course is its first.
+const doctorsFirst = list => [...list].sort((a, b) => !!b.doctor - !!a.doctor);
+const peopleOf = (s, c) => doctorsFirst(c.tas.map(id => person(s, id)).filter(Boolean));
+const staffOf = (s, c) => peopleOf(s, c).map(calledBy);
 // The assistants of a course by name, and how many doctors are in it.
-const teamOf = (s, c) => { const all = c.tas.map(id => person(s, id)).filter(Boolean), tas = all.filter(u => !u.doctor); return { tas: tas.length, doctors: all.length - tas.length, names: tas.map(u => u.name) }; };
+const teamOf = (s, c) => { const all = peopleOf(s, c), tas = all.filter(u => !u.doctor); return { tas: tas.length, doctors: all.length - tas.length, names: tas.map(u => u.name) }; };
 // The ones its students see.
-const teaching = (s, c) => c.tas.map(id => person(s, id)).filter(u => u && approved(u));
+const teaching = (s, c) => peopleOf(s, c).filter(approved);
 const itemIn = (c, id) => c.items.find(i => i.id === id) || fail('not_found');
 const details = (given, old) => Object.fromEntries(['department', 'faculty'].map(k => [k, english(given[k] ?? old[k], 80, true)]));
 // A course is known by its code, so no two have one. Two of one name may be one course, and may not be.
@@ -641,7 +644,7 @@ const actions = {
       if (c.invites.length >= MAX_INVITES) fail('too_many');
       c.invites.push({ user: other.id, by: u.id, at: now });
     }
-    return { user: other.id, name: calledBy(other), fresh };
+    return { user: other.id, name: calledBy(other), doctor: !!other.doctor, fresh };
   },
   cancelInvite(s, u, { course, user }) {
     const c = mine(s, u, course);
@@ -876,10 +879,10 @@ const queries = {
         bin: binOf(s, u, now).map(x => ({ id: x.course.id, name: x.course.name, photo: x.course.photo || '', days: Math.ceil((x.at + KEPT - now) / 864e5) })),
       } : {}) };
   },
-  // New accounts that wait for the admin, oldest first, with what the courses' lists and the other accounts say about each ID.
+  // New accounts that wait for the admin, doctors first and then the oldest, with what the courses' lists and the other accounts say about each ID.
   accounts(s, u) {
     need(u, 'admin');
-    const waiting = s.users.filter(x => x.state === 'pending');
+    const waiting = doctorsFirst(s.users.filter(x => x.state === 'pending'));
     if (!waiting.length) return [];
     const names = new Map(s.courses.flatMap(c => c.students.map(p => [p.id, p.name]))), taken = new Set(s.users.filter(settled).map(cardOf)), times = countOf(waiting);
     return waiting.map(x => {
@@ -890,15 +893,15 @@ const queries = {
   // Every assistant and doctor who was let in, for the admin. `alone`: the courses that would go with a stopped one, having nobody else.
   staff(s, u) {
     need(u, 'admin');
-    return s.users.filter(x => x.role === 'ta' && settled(x)).map(x => ({ id: x.id, doctor: !!x.doctor, title: x.title || '', gender: x.gender || '', name: x.name, number: numberOf(x), email: x.email, stopped: !approved(x), alone: approved(x) ? [] : s.courses.filter(c => c.tas.every(id => id === x.id)).map(c => c.name) })).sort((a, b) => a.name.localeCompare(b.name));
+    return doctorsFirst(s.users.filter(x => x.role === 'ta' && settled(x)).sort((a, b) => a.name.localeCompare(b.name))).map(x => ({ id: x.id, doctor: !!x.doctor, title: x.title || '', gender: x.gender || '', name: x.name, number: numberOf(x), email: x.email, stopped: !approved(x), alone: approved(x) ? [] : s.courses.filter(c => c.tas.every(id => id === x.id)).map(c => c.name) }));
   },
-  // Who forgot their password, oldest first. `given`: a code was made that still works.
+  // Who forgot their password, doctors first and then whoever asked first. `given`: a code was made that still works.
   resets(s, u, _, now) {
     need(u, 'admin');
-    return s.users.filter(x => s.resets[x.email] && !resetStale(s.resets[x.email], now)).map(x => {
+    return doctorsFirst(s.users.filter(x => s.resets[x.email] && !resetStale(s.resets[x.email], now)).sort((a, b) => s.resets[a.email].at - s.resets[b.email].at)).map(x => {
       const r = s.resets[x.email];
       return { id: x.id, role: x.role, doctor: !!x.doctor, title: x.title || '', name: x.name, number: numberOf(x), email: x.email, contacts: contactsOf(x), first: x.first || '', gender: x.gender || '', at: r.at, given: r.until > now && r.tries < CODE_TRIES };
-    }).sort((a, b) => a.at - b.at);
+    });
   },
   // The weeks of the assistants who teach a student.
   taSchedules(s, u, _, now) {
@@ -912,7 +915,7 @@ const queries = {
         tas.set(ta.id, row);
       }
     }
-    return { tas: [...tas.values()] };
+    return { tas: doctorsFirst([...tas.keys()].map(id => person(s, id))).map(x => tas.get(x.id)) };
   },
   courses(s, u) {
     if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, code: c.courseCode || '', photo: c.photo || '', students: c.students.length, ...teamOf(s, c) }));
@@ -935,8 +938,8 @@ const queries = {
       const c = mine(s, u, course), members = new Map(s.users.filter(x => x.role === 'student' && approved(x)).map(x => [x.studentId, x]));
       return {
         id: c.id, name: c.name, photo: c.photo || '', ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, owner: c.tas[0] === u.id,
-        tas: c.tas.map(id => person(s, id)).filter(Boolean).map(x => ({ id: x.id, name: calledBy(x), doctor: !!x.doctor, photo: x.photo || '', email: x.email, me: x === u })),
-        invites: c.invites.map(x => ({ user: x.user, name: person(s, x.user) ? calledBy(person(s, x.user)) : '' })),
+        tas: peopleOf(s, c).map(x => ({ id: x.id, name: calledBy(x), doctor: !!x.doctor, photo: x.photo || '', email: x.email, me: x === u })),
+        invites: doctorsFirst(c.invites.map(x => person(s, x.user)).filter(Boolean)).map(x => ({ user: x.id, name: calledBy(x), doctor: !!x.doctor })),
         students: [...c.students].sort(byId).map(p => { const a = members.get(p.id); return { id: p.id, name: p.name, member: !!a, photo: a?.photo || '', contacts: contactsOf(a), ...copy(recordFor(u, c, p.id)) }; }),
         items: c.items, times: timesOf(s, c).map(x => ({ ...x, mine: inTimetable(x) && x.ta === u.id, edit: !u.doctor && changeable(x, u) })),
       };

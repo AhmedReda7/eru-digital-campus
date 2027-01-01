@@ -75,7 +75,7 @@ export function codesSheet(c, { ready = false } = {}) {
   let making = make();
   const made = async () => { const file = await making; if (!file) making = make(); return file; };   // the line was lost: the next tap asks again
   const view = () => `<i class="ring">${icon('qr')}</i><h2>${h(ready ? 'codes_ready' : 'codes_title')}</h2>
-    <p class="muted center">${h('codes_text')}</p><p class="hint center making">${says()}</p>
+    <p class="say-big">${h('codes_send')}</p><p class="hint center">${h('codes_text')}</p><p class="hint center making">${says()}</p>
     <button class="wide primary" data-do="codes_save">${icon('download')}${h('codes_save')}</button>
     ${canShare(PDF) ? `<button class="wide soft" data-do="codes_send">${icon('share')}${h('pdf_share')}</button>` : ''}
     ${c.groupLink ? `<a class="wa wide ${saved ? 'next-step' : ''}" href="${esc(c.groupLink)}" target="_blank" rel="noopener">${icon('people')}<span>${h('pdf_group')}</span></a>` : ''}

@@ -137,3 +137,8 @@
 - D-133 (2027-01-01): a doctor may have a higher title, which the admin chooses. The one doctor whom the owner named gets theirs on signing up. Only a hash of that name is in the code, because the repository is public (Claude's choice).
 - D-134 (2027-01-01): every page has a link that installs the site as an app, and the link goes once the app is there (owner's request).
 - D-135 (2027-01-01): the doctor comes first where somebody says who they are, and the assistant second (owner's request).
+- D-136 (2027-01-01): a doctor stands first wherever people are listed, even one who signed up last (owner's request). In the data a course keeps its people in the order in which they came in, because its first is whoever made it. The admin's lists, the invitations and the wording follow the same rule (Claude's choice).
+- D-137 (2027-01-01): a number comes before what it counts (owner's request, on «ناقصهم درجات 2»). So «الكل 3» is «3 طلبة», and "0 / 3", which reads from the wrong end in Arabic, is "0 من 3" (Claude's choice).
+- D-138 (2027-01-01): a doctor records lecture attendance by ID first, as the assistants do, and by QR or from the names after that (owner's request: the surest and the fastest).
+- D-139 (2027-01-01): the sheet with the file of QR codes says in large letters to send it to the students, and who scans it (owner's request; the sentence is worded by Claude, as he asked).
+- D-140 (2027-01-01): the greeting that is ready on WhatsApp is «السلام عليكم ازيك يا احمد عامل ايه», with no title (owner's request).

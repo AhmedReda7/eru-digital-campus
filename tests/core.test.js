@@ -200,7 +200,7 @@ test('a doctor is here as an assistant is, called a doctor, and not asked for an
   // They come in by the code of the course, and everyone reads them with their title.
   assert.deepEqual(at(dr, 'findCourse', { code: 'cs201' }).found.tas, ['Ahmed Samy']);
   at(dr, 'joinCourse', { code: 'CS201' });
-  assert.deepEqual([view().tas.map(x => [x.name, x.doctor]), at(stu, 'course', { course }).tas.map(x => x.name), at(other, 'findCourse', { code: 'CS201' }).found.tas], [[['Ahmed Samy', false], ['Dr. Laila Hassan', true]], ['Ahmed Samy', 'Dr. Laila Hassan'], ['Dr. Laila Hassan', 'Ahmed Samy']]);
+  assert.deepEqual([view().tas.map(x => [x.name, x.doctor]), at(stu, 'course', { course }).tas.map(x => x.name), at(other, 'findCourse', { code: 'CS201' }).found.tas], [[['Dr. Laila Hassan', true], ['Ahmed Samy', false]], ['Dr. Laila Hassan', 'Ahmed Samy'], ['Dr. Laila Hassan', 'Ahmed Samy']]);
   assert.deepEqual([at(ta, 'courses'), at(dr, 'courses')].map(([c]) => [c.tas, c.doctors, c.names]), Array(2).fill([1, 1, ['Ahmed Samy']]));
   // One who was taken out comes back only when they are asked in, by their email since they have no ID.
   at(ta, 'dropTa', { course, user: dr });
@@ -233,6 +233,25 @@ test('a doctor is here as an assistant is, called a doctor, and not asked for an
   assert.deepEqual([at(admin, 'accounts').map(x => [x.doctor, x.number, x.clash]), at(admin, 'decide', { ids: two, approve: true }).left], [[[true, '', ''], [true, '', '']], []]);
 });
 
+test('a doctor stands first wherever people are listed, however late they came', () => {
+  const { s, at, admin, ask, ta, other, stu, course, person, view } = setup();
+  at(other, 'joinCourse', { code: 'CS201' });
+  const dr = person('dr', 'Zein Fathy', 'zein@eru.test'), out = person('ta', 'Karim Wael', 'karim@eru.test', '700021'), late = person('dr', 'Laila Hassan', 'laila@eru.test');
+  at(dr, 'joinCourse', { code: 'CS201' });
+  const all = ['Dr. Zein Fathy', 'Ahmed Samy', 'Mona Adel'], names = list => list.map(x => x.name);
+  for (const who of [ta, other, dr, stu]) assert.deepEqual(names(at(who, 'course', { course }).tas), all);
+  assert.deepEqual([at(stu, 'courses')[0].tas, names(at(stu, 'taSchedules').tas), at(out, 'findCourse', { code: 'CS201' }).found.tas, at(ta, 'gradebook', { course }).staff], Array(4).fill(all));
+  assert.deepEqual([view().owner, at(dr, 'course', { course }).owner], [true, false]);   // the course is still whose it was
+  at(ta, 'inviteTa', { course, number: '700021' }); at(ta, 'inviteTa', { course, number: 'laila@eru.test' });
+  assert.deepEqual(view().invites.map(x => [x.name, x.doctor]), [['Dr. Laila Hassan', true], ['Karim Wael', false]]);
+  // And for the admin: the ones who were let in by name, and the ones who wait by who came first.
+  assert.deepEqual(names(at(admin, 'staff')), ['Laila Hassan', 'Zein Fathy', 'Ahmed Samy', 'Karim Wael', 'Mona Adel']);
+  for (const [role, name, email] of [['ta', 'Omar Hany', 'o@eru.test'], ['dr', 'Samy Fathy', 's@eru.test'], ['ta', 'Nour Adel', 'n@eru.test'], ['dr', 'Hany Ali', 'h@eru.test']]) ask(role, name, email);
+  assert.deepEqual(names(at(admin, 'accounts')), ['Samy Fathy', 'Hany Ali', 'Omar Hany', 'Nour Adel']);
+  [['mona@eru.test', 3], ['ta@eru.test', 1], ['zein@eru.test', 4]].forEach(([email, n]) => core.askReset(s, email, T + n * 1000));
+  assert.deepEqual(names(at(admin, 'resets')), ['Zein Fathy', 'Ahmed Samy', 'Mona Adel']);
+});
+
 test('the admin says what a doctor is called, and everyone in the course reads it', () => {
   const { s, at, admin, ta, course, person, view } = setup(), dr = person('dr', 'Samy Fathy', 'samy@eru.test', undefined, { first: 'أستاذ دكتور سامى' });
   assert.deepEqual([at(dr, 'me').title, at(dr, 'me').first, at(ta, 'me').title], ['', 'سامى', '']);
@@ -241,9 +260,9 @@ test('the admin says what a doctor is called, and everyone in the course reads i
   assert.throws(() => at(admin, 'setTitle', { user: ta, title: 'prof' }), code('not_found'));   // an assistant has none
   assert.throws(() => at(admin, 'setTitle', { user: dr, title: 'king' }), code('bad_input'));
   at(admin, 'setTitle', { user: dr, title: 'vice' });
-  assert.deepEqual([at(dr, 'me').title, view().tas[1].name, at(admin, 'staff').find(x => x.id === dr).title], ['vice', 'Prof. Dr. Samy Fathy', 'vice']);
+  assert.deepEqual([at(dr, 'me').title, view().tas[0].name, at(admin, 'staff').find(x => x.id === dr).title], ['vice', 'Prof. Dr. Samy Fathy', 'vice']);
   at(admin, 'setTitle', { user: dr, title: '' });
-  assert.deepEqual([at(dr, 'me').title, view().tas[1].name], ['', 'Dr. Samy Fathy']);
+  assert.deepEqual([at(dr, 'me').title, view().tas[0].name], ['', 'Dr. Samy Fathy']);
   assert.deepEqual(s.audit.slice(-2).map(x => [x.by, x.what, x.user]), Array(2).fill(['admin', 'title', dr]));
   assert.deepEqual(['Prof. Dr. Samy Fathy', 'Dr. Samy Fathy', 'Samy Fathy'].map(x => initials(x)), ['SF', 'SF', 'SF']);
 });
@@ -962,9 +981,9 @@ test('a colleague is asked in by their ID, and nothing opens until they say yes'
   for (const number of ['700009', '900001', '123456']) assert.throws(() => at(ta, 'findTa', { number }), code('no_ta'), number); // not approved, a student, nobody
   assert.throws(() => at(other, 'inviteTa', { course, number: '700002' }), code('forbidden'));
   assert.throws(() => at(ta, 'inviteTa', { course, number: '700001' }), code('already_ta'));
-  assert.deepEqual(at(ta, 'inviteTa', { course, number: '700002' }), { user: other, name: 'Mona Adel', fresh: true });
+  assert.deepEqual(at(ta, 'inviteTa', { course, number: '700002' }), { user: other, name: 'Mona Adel', doctor: false, fresh: true });
   assert.equal(at(ta, 'inviteTa', { course, number: '700002' }).fresh, false); // asked once
-  assert.deepEqual([view().invites, view().tas.length], [[{ user: other, name: 'Mona Adel' }], 1]);
+  assert.deepEqual([view().invites, view().tas.length], [[{ user: other, name: 'Mona Adel', doctor: false }], 1]);
   assert.deepEqual(at(other, 'me').invites, [{ id: course, name: 'DS', from: 'Ahmed Samy' }]);
   assert.throws(() => at(other, 'course', { course }), code('forbidden')); // not yet
   assert.throws(() => at(stu, 'answerInvite', { course, accept: true }), code('forbidden'));
@@ -1134,6 +1153,19 @@ test('a doctor is spoken to as one, in every sentence they read', () => {
   const names = lang => [{ doctor: true }, { doctor: true, title: 'prof' }, { doctor: true, title: 'vice' }, { doctor: true, title: 'dean' }, { doctor: true, title: 'vice', woman: true }, {}].map(x => called(lang, { name: lang === 'ar' ? 'سامى' : 'Samy', ...x }));
   assert.deepEqual(names('ar'), ['دكتور سامى', 'أستاذ دكتور سامى', 'سيادة وكيل الكلية', 'سيادة عميد الكلية', 'سيادة وكيلة الكلية', 'سامى']);
   assert.deepEqual(names('en'), ['Dr. Samy', 'Prof. Samy', 'Prof. Samy', 'Prof. Samy', 'Prof. Samy', 'Samy']);
+});
+
+test('a number comes before what it counts, and the word after it goes with it', () => {
+  const say = (lang, key, ...list) => list.map(n => translate(lang, key, { n }));
+  assert.deepEqual(say('ar', 'n_students', 0, 1, 2, 3, 10, 11, 99, 100, 102, 103, 523), ['0 طالب', '1 طالب', '2 طلبة', '3 طلبة', '10 طلبة', '11 طالب', '99 طالب', '100 طالب', '102 طالب', '103 طلبة', '523 طالب']);
+  assert.deepEqual(say('en', 'n_students', 0, 1, 2, 11), ['0 students', '1 student', '2 students', '11 students']);
+  assert.deepEqual([...say('ar', 'up_enroll', 1, 4), translate('ar', 'up_enroll', { n: 4 }, { name: 'سامى', doctor: true })], ['ضيف 1 طالب للمادة', 'ضيف 4 طلبة للمادة', 'إضافة 4 طلبة للمادة']);
+  // At the end it is a name (Hall 3, week 5), a maximum, points of a bonus, how far a file has come, or after a whole sentence.
+  const ENDS = 'building_n lab_n hall_n room_n week_n out_of bonus_left_n bonus_add_n codes_making kept_n unmark_ask'.split(' ');
+  for (const lang of ['ar', 'en']) for (const [key, v] of Object.entries(STRINGS[lang])) {
+    if (/\{n\}[^\p{L}]*$/u.test(v.replace('{,me}', ''))) assert.ok(ENDS.includes(key), `${lang} ${key}: the number first`);
+    if (v.includes('#')) assert.doesNotMatch(speak(lang, v, { n: 3, students: 3, items: 3 }), /[#{}]/, `${lang} ${key}`);
+  }
 });
 
 // The words Egyptians write, as the owner does himself (docs/10-arabic.md). On the left, what was here before and read as written by a stranger.
