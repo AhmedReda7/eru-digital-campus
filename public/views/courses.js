@@ -158,13 +158,13 @@ export async function course(id) {
     ${!c.items.length ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
     <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance')}${action(`#/grade/${id}`, 'mark', 'grades')}</div>
     ${c.students.length ? `<div class="group">${card('excel', 'download', 'excel_title')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
-    ${timesCards(c)}
     </div><div><div class="list">
       ${row({ ic: 'people', title: h('students'), end: `<em>${c.students.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/students/${id}"`, i: 0 })}
       ${row({ ic: 'chart', title: h('items'), end: `<em>${c.items.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/items/${id}"`, i: 1 })}
       ${row({ ic: 'user', title: h('course_tas'), end: `<em>${c.tas.length}</em>${icon('next')}`, attrs: 'data-do="team"', i: 2 })}
       ${row({ ic: 'tune', title: h('course_info'), end: icon('next'), attrs: 'data-do="info"', i: 3 })}
     </div>
+    ${timesCards(c)}
     <button class="wide soft red apart" data-do="drop_course" data-tip="${c.owner ? 'drop_course' : 'leave_course'}">${icon(c.owner ? 'trash' : 'exit')}${h(c.owner ? 'drop_course' : 'leave_course')}</button></div></div>`;
 }
 
