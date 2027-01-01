@@ -26,7 +26,9 @@ const MODES = [['light', 'sun', 'light'], ['dark', 'moon', 'dark'], ['', 'device
 export const modes = () => `<div class="modes">${MODES.map(([v, ic, key]) => `<button data-do="mode" data-tip="look_${v || 'system'}" data-v="${v}" class="${mode() === v ? 'on' : ''}" aria-pressed="${mode() === v}">${icon(ic)}<span>${h(key)}</span></button>`).join('')}</div>`;
 // Light or dark from now on, with the pictures of the looks inside `box`.
 export const setMode = (b, box) => redress('mode', b.dataset.v, b, () => { pressed(b.parentElement.children, b.dataset.v); paintPhones(box); });
-const choices = (what, tipOf) => `<div class="looks">${LOOKS.map(name => `<button data-do="${what}" data-tip="${tipOf(name)}" data-v="${name}" class="${look() === name ? 'on' : ''}" aria-pressed="${look() === name}">${phone(name)}<b>${h('look_' + name)}</b></button>`).join('')}</div>`;
+// The maker's own favourite says so, beside its name.
+const called = name => `${h('look_' + name)}${name === 'badr' ? ` <small>${h('favourite')}</small>` : ''}`;
+const choices = (what, tipOf) => `<div class="looks">${LOOKS.map(name => `<button data-do="${what}" data-tip="${tipOf(name)}" data-v="${name}" class="${look() === name ? 'on' : ''}" aria-pressed="${look() === name}">${phone(name)}<b>${called(name)}</b></button>`).join('')}</div>`;
 const keep = name => { S.me.look = name; return call('setPrefs', { look: name }); };
 
 // Once, when someone comes in for the first time: a tap dresses the whole site behind the question, and leaving it keeps what is on.
@@ -45,7 +47,7 @@ export function looksSection() {
   const mark = () => pressed($$('.looks button'), look());
   on.look = b => {
     const name = b.dataset.v, mine = name === look();
-    const s = sheet(`<h2>${h('look_' + name)}</h2><p class="muted">${h(`look_${name}_text`)}</p>
+    const s = sheet(`<h2>${called(name)}</h2><p class="muted">${h(`look_${name}_text`)}</p>
       <div class="phones">${[['light', 'sun'], ['dark', 'moon']].map(([m, ic]) => `<div>${phone(name, m)}<p>${icon(ic)}${h(m)}</p></div>`).join('')}</div>
       ${mine ? `<p class="note center">${h('look_mine')}</p>` : `<button class="wide primary" data-do="use" data-tip="look_use">${h('look_use')}</button>`}`, {
       // The sheet goes down first, then the new look opens out of its own picture.
