@@ -5,8 +5,8 @@ import { onApple, installed } from './util.js';
 
 const fail = code => { throw Object.assign(new Error(code), { code }); };
 async function post(path, body = {}) {
-  // These two take their time by nature: one waits before it rings, the other waits for Google.
-  const r = await reach('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, ['push-test', 'sync'].includes(path));
+  // Trying a notification takes its time by nature: it waits before it rings.
+  const r = await reach('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, path === 'push-test');
   let data;
   try { data = JSON.parse(r.text); } catch {}
   if (r.status >= 500 || !data) fail('server');
@@ -52,7 +52,6 @@ boot({
   reset: v => post('reset', v),
   erase: v => post('erase', v),
   logout: async () => post('logout', { endpoint: (await current().catch(() => null))?.endpoint }),
-  sync: course => post('sync', { course }).then(d => d.result),
   call: (name, args) => post('rpc', { name, args }).then(d => d.result),
 });
 // Also keeps a page to show when the site is opened without internet.

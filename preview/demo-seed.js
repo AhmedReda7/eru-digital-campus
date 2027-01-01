@@ -1,6 +1,6 @@
 // Trial data for the single-device preview only. The server never loads this file.
 // To remove it later: delete this file and its two uses in preview/demo.js.
-import { run, emptyState, signUp, adminAccount, sha256, DAYS } from '../public/core.js';
+import { run, emptyState, signUp, adminAccount, askReset, sha256, DAYS } from '../public/core.js';
 
 // Made-up sign-ins for the trial people. They work only in this preview.
 export const TRIAL = { ta: { email: 'ta@demo.test', pass: 'trial-ta-2026' }, student: { email: 'student@demo.test', pass: 'trial-st-2026' }, admin: { email: 'admin@demo.test', pass: 'trial-ad-2026' } };
@@ -63,15 +63,20 @@ export function seed(now = Date.now()) {
     ['ta', 'Youssef Nabil Adel (trial)', '700003', 'youssef', 'man'], ['ta', 'Salma Tarek Fouad (trial)', '700004', 'salma', 'hair']]
     .forEach(([role, name, number, box, figure], i) => asks(s, now - (50 - i * 9) * 60_000, { role, name, number, email: `${box}@demo.test`, figure }));
 
-  const slot = (user, day, period, kind, course = '', building = '', lab = '') => at(user, 'saveSlot', { day, period, kind, course, building, lab });
+  // Someone who forgot their password, for the admin to send a code to.
+  person(s, now, { role: 'student', name: 'Nour Tarek (trial)', number: '900006', email: 'nour@demo.test', figure: 'hair', whatsapp: 'eru.trial.nour' });
+  askReset(s, 'nour@demo.test', now - 12 * 60_000);
+
+  // `places`: building and lab, one pair after another.
+  const slot = (user, day, period, kind, course = '', ...places) => at(user, 'saveSlot', { day, period, kind, course, places: places.map(([building, lab]) => ({ building, lab })) });
   const [c1, c2] = courseNames;
   DAYS.forEach((day, i) => {
-    slot(ta, day, 'p1', i % 2 ? 'office' : 'section', c1, 'B', '3');
-    if (i % 3 !== 2) slot(ta, day, 'p2', 'section', i % 2 ? c1 : c2, 'A', '1');
+    slot(ta, day, 'p1', i % 2 ? 'office' : 'section', c1, ['B', '3'], ...(i ? [] : [['C', '5']])); // the first day's section is held in two places
+    if (i % 3 !== 2) slot(ta, day, 'p2', 'section', i % 2 ? c1 : c2, ['A', '1']);
     if (i % 2 === 0) slot(ta, day, 'p4', i % 4 ? 'quality' : 'office');
-    slot(student, day, 'p1', i % 2 ? 'section' : 'lecture', i % 2 ? c1 : c2, 'B', i % 2 ? '3' : '');
-    if (i % 3 !== 1) slot(student, day, 'p2', 'section', c1, 'A', '1');
-    if (i % 2) slot(second, day, 'p2', 'section', c1, 'C', '2');
+    slot(student, day, 'p1', i % 2 ? 'section' : 'lecture', i % 2 ? c1 : c2, ['B', i % 2 ? '3' : '']);
+    if (i % 3 !== 1) slot(student, day, 'p2', 'section', c1, ['A', '1']);
+    if (i % 2) slot(second, day, 'p2', 'section', c1, ['C', '2']);
     slot(second, day, 'p4', 'office');
   });
   at(second, 'saveDay', { day: 1, type: 'research' });

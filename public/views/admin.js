@@ -1,5 +1,6 @@
 // The admin's only page: students who ask for an account in one box, assistants in the other, and a yes or a no for each.
-import { S, on, tell, t, h, esc, icon, bdi, avatar, topbar, call, confirmSheet, toast, empty, still, locale, restart, $, $$ } from '../ui.js';
+// Above them, while there are any, stand the people who forgot their password and wait for a code.
+import { S, on, tell, t, h, esc, icon, bdi, avatar, topbar, call, confirmSheet, copyText, toast, empty, still, locale, restart, $, $$ } from '../ui.js';
 import { signOut } from './account.js';
 
 const LOOK = 15_000;   // how often new requests are looked for while the page is on screen
@@ -20,8 +21,25 @@ const card = (a, i = 0) => `<article class="applicant" data-tip="ask_card" data-
     <div class="seal" aria-hidden="true"><svg viewBox="0 0 52 52"><path class="tick" d="M12 27l10 10 19-22"/><path class="cross" d="M14 14l24 24M38 14L14 38"/></svg></div></article>`;
 const nobody = () => empty('checks', t('none_asking'));
 
+/* ---------- forgotten passwords ---------- */
+let forgot = [];
+const codes = new Map();   // codes made on this page: each is shown here only, until the admin is done with it
+// The code goes to the WhatsApp in the account, which whoever asked cannot change. Without one the admin finds the person.
+function resetCard(r) {
+  const code = codes.get(r.id), message = t('reset_message', { code, link: S.api.preview ? '' : `${location.origin}/#/forgot/code` }).trim();
+  return `<article class="applicant" data-tip="reset_card" data-id="${r.id}">
+    <div class="who-head">${avatar(r.name)}<div class="grow"><h2>${bdi(r.name)}</h2><p class="id"><bdi dir="ltr">${esc(r.number)}</bdi></p><div class="says-hint"><span class="chip">${h(r.role)}</span></div></div></div>
+    ${code ? `<button class="code-chip" data-do="copy_code" dir="ltr">${code}${icon('copy')}</button><p class="hint center">${h(r.whatsapp ? 'reset_to_owner' : 'reset_no_wa')}</p>
+      ${r.whatsapp ? `<a class="wa wide next-step" href="https://wa.me/${esc(r.whatsapp)}?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('send_code_on')}</span></a>` : ''}
+      <button class="wide soft" data-do="code_done">${h('done')}</button>`
+    : `<div class="two"><button class="wide soft" data-do="drop_reset">${h('ignore')}</button><button class="wide primary" data-do="give_code">${h(r.given ? 'another_code' : 'make_code')}</button></div>`}</article>`;
+}
+const resets = () => forgot.length ? `<h2 class="section">${h('forgot_box')}</h2>${forgot.map(resetCard).join('')}` : '';
+const showResets = () => { const el = $('.resets'); if (el) el.innerHTML = resets(); };
+
 export async function approvals() {
   asks = (await call('accounts') || asks).filter(a => !leaving.has(a.id));
+  forgot = await call('resets') || [];
   const waiting = S.api.waiting?.();   // in the preview: whoever came here from their own waiting account
   if (waiting && within(waiting.role).length) box = waiting.role;
   else if (!within(box).length && asks.length) box = asks[0].role;   // open on the box that has someone in it
@@ -38,6 +56,12 @@ export async function approvals() {
     $('.asks').className = `asks from-${box}`;
     settle();
   };
+  const asker = el => forgot.find(r => r.id === el.closest('.applicant').dataset.id);
+  on.give_code = async b => { const r = asker(b), made = await call('giveCode', { user: r.id }); if (made) { codes.set(r.id, made.code); r.given = true; showResets(); } };
+  on.copy_code = b => copyText(codes.get(asker(b).id));
+  on.code_done = b => { codes.delete(asker(b).id); showResets(); };
+  on.drop_reset = async b => { const r = asker(b); if (await call('dropReset', { user: r.id })) { forgot = forgot.filter(x => x !== r); showResets(); } };
+  tell.reset_card = el => { const r = asker(el); return r && { title: r.name, text: [r.number, r.email, r.whatsapp].filter(Boolean), list: [[t('asked_at'), when(r.at)]] }; };
   tell.ask_card = el => { const a = find(el); return a && { title: a.name, text: [a.number, a.email], list: [[t('signed_up'), when(a.at)]], copy: [[t('copy_id'), a.number], [t('copy_name'), a.name]] }; };
   on.approve = b => answer([b.closest('.applicant')], true, b);
   on.refuse = async b => { const a = find(b); if (a && await confirmSheet(t('refuse_ask', { name: a.name }), t('refuse'), true) && b.isConnected) answer([b.closest('.applicant')], false, b); };
@@ -47,11 +71,12 @@ export async function approvals() {
     if (sure.length && !await confirmSheet(t(ROLES[box].all, { n: sure.length }), t('approve_all'))) return;
     const ids = new Set(sure.map(a => a.id));
     if (left) toast(t('left_to_check', { n: left }));
-    answer($$('.applicant').filter(el => ids.has(el.dataset.id)), true);
+    answer($$('.asks .applicant').filter(el => ids.has(el.dataset.id)), true);
   };
   on.after = () => { S.timers.push(setInterval(() => { if (!document.hidden) refresh(); }, LOOK)); };
 
   return `${topbar(h('approvals'), { actions: `<button class="pill" data-do="logout">${icon('exit')}${h('logout')}</button>` })}
+    <div class="resets">${resets()}</div>
     <div class="boxes" role="tablist">${Object.entries(ROLES).map(([role, r]) => `<button class="box ${role === box ? 'on' : ''}" role="tab" aria-selected="${role === box}" data-do="box" data-tip="box_${role}" data-v="${role}"><b>${within(role).length}</b>${icon(r.icon)}<span>${h(r.name)}</span></button>`).join('')}</div>
     <div class="fold ${within(box).length > 1 ? '' : 'shut'}"><div><button class="wide primary" data-do="all" data-tip="approve_all">${icon('checks')}${h('approve_all')}</button></div></div>
     <div class="asks" role="tabpanel">${within(box).map(card).join('') || nobody()}</div>
@@ -104,12 +129,13 @@ function settle() {
 // Whoever asked since comes in at the end; whoever was answered on another device goes. Cards on their way out are left alone.
 async function refresh() {
   if (!$('.asks')) return;
-  let list;
-  try { list = await S.api.call('accounts'); } catch (e) { if (e.code === 'auth') { S.me = null; restart(); } return; }
+  let list, asked;
+  try { [list, asked] = await Promise.all([S.api.call('accounts'), S.api.call('resets')]); } catch (e) { if (e.code === 'auth') { S.me = null; restart(); } return; }
+  if (String(asked.map(r => r.id)) !== String(forgot.map(r => r.id))) { forgot = asked; showResets(); }
   const holder = $('.asks');
   if (!holder) return;
   asks = list.filter(a => !leaving.has(a.id));
-  const shown = new Map($$('.applicant').map(el => [el.dataset.id, el])), wanted = within(box);
+  const shown = new Map($$('.asks .applicant').map(el => [el.dataset.id, el])), wanted = within(box);
   for (const [id, el] of shown) if (!leaving.has(id) && !wanted.some(a => a.id === id)) el.remove();
   if (wanted.length) holder.querySelector('.empty')?.remove();
   for (const a of wanted) {

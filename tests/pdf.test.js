@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { marksPdf } from '../public/pdf.js';
+
+const people = n => Array.from({ length: n }, (_, i) => ({ id: String(900001 + i), name: `Trial Student ${i + 1}`, marks: [i % 11] }));
+const make = more => marksPdf({
+  university: 'Egyptian Russian University', course: 'Data Structures', code: 'CS201', title: 'Quiz 1', date: '1 January 2027', columns: [{ title: 'Quiz 1', note: '/ 10' }], rows: people(3),
+  details: [['Faculty', 'Faculty of Artificial Intelligence'], ['Department', 'Data Science'], ['Teaching assistants', ['Eng. Mona Ali', 'Eng. Omar Samy']], ['Students', '3']], ...more,
+});
+// What is written on the pages, in the order it was written.
+const words = file => [...Buffer.from(file).toString('latin1').matchAll(/\((.*?)\) Tj/g)].map(m => m[1].replace(/\\240/g, ' ').replace(/\\([\\()])/g, '$1'));
+const pages = file => Number(Buffer.from(file).toString('latin1').match(/\/Count (\d+)/)[1]);
+
+test('the PDF names the course, everything known about it, and what the marks are', () => {
+  const text = words(make());
+  for (const w of ['Egyptian Russian University', 'Data Structures', 'CS201', 'Quiz 1', '1 January 2027', 'Faculty', 'Faculty of Artificial Intelligence', 'Department', 'Data Science', 'Teaching assistants', 'Eng. Mona Ali, Eng. Omar Samy', 'Students', '3', '/ 10']) assert.ok(text.includes(w), w);
+  // A course that was not described yet leaves no empty labels behind.
+  const plain = words(make({ code: '', details: [['Faculty', ''], ['Department', ''], ['Students', '3']] }));
+  assert.ok(!plain.includes('Department') && !plain.includes('Faculty') && plain.includes('Students'));
+});
+
+test('the names of many assistants go over several lines, and no name is split', () => {
+  const staff = ['Eng. Mona Ali', 'Eng. Omar Samy', 'Dr. Laila Hassan', 'Eng. Karim Wael', 'Eng. Sara Mahmoud', 'Eng. Nour Tarek'], text = words(make({ details: [['Teaching assistants', staff]] })).join('|');
+  for (const name of staff) assert.ok(text.includes(name), name);
+});
+
+test('a mark, a missing mark, and a list by ID alone', () => {
+  const rows = [{ id: '900001', name: 'Trial Student', marks: [0] }, { id: '900002', name: 'Trial Second', marks: [null] }];
+  const text = words(make({ rows })), ids = words(make({ rows, names: false }));
+  assert.ok(text.includes('0') && text.includes('-') && text.includes('Trial Student') && text.includes('Name'));
+  assert.ok(ids.includes('900002') && !ids.includes('Name') && !ids.some(w => w.startsWith('Trial')));
+});
+
+test('a long list goes on over pages, each with its headings, and nobody is lost', () => {
+  const file = make({ rows: people(200) }), text = words(file);
+  assert.ok(pages(file) > 4);
+  assert.equal(text.filter(w => w === 'ID').length, pages(file));
+  assert.ok(text.includes(`Page ${pages(file)} of ${pages(file)}`));
+  for (const p of people(200)) assert.equal(text.filter(w => w === p.id).length, 1, p.id);
+});
+
+test('many columns turn the page on its side', () => {
+  const columns = Array.from({ length: 9 }, (_, i) => ({ title: `Quiz ${i + 1}`, note: '/ 10' })), rows = people(3).map(p => ({ ...p, marks: columns.map(() => 7) }));
+  assert.match(Buffer.from(make({ columns, rows })).toString('latin1'), /MediaBox \[0 0 841\.89 595\.28\]/);
+  assert.match(Buffer.from(make()).toString('latin1'), /MediaBox \[0 0 595\.28 841\.89\]/);
+});
+
+test('the file says where each of its parts starts, to the byte', () => {
+  const file = Buffer.from(make({ course: 'Data (Structures) \\ 1', rows: people(60) })).toString('latin1');
+  const table = Number(file.match(/startxref\n(\d+)/)[1]);
+  assert.ok(file.startsWith('xref', table));
+  const starts = [...file.slice(table).matchAll(/^(\d{10}) 00000 n /gm)].map(m => Number(m[1]));
+  starts.forEach((at, i) => assert.ok(file.startsWith(`${i + 1} 0 obj`, at), `part ${i + 1}`));
+  for (const m of file.matchAll(/\/Length (\d+) >>\nstream\n/g)) assert.ok(file.startsWith('\nendstream', m.index + m[0].length + Number(m[1])));
+  assert.ok(words(Buffer.from(file, 'latin1')).includes('Data (Structures) \\ 1'));
+});

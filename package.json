@@ -1,6 +1,6 @@
 {
   "name": "eru-one",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,10 +12,14 @@
     "preview": "node build-demo.mjs"
   },
   "dependencies": {
+    "@vercel/queue": "^0.12.1",
     "jsqr": "^1.4.0",
     "pg": "^8.23.1",
     "qrcode-generator": "^1.5.2",
     "web-push": "^3.6.7"
+  },
+  "overrides": {
+    "minimatch": "^11.0.33"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

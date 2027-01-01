@@ -1,9 +1,9 @@
-// Recording: attendance (by ID or by scanning) and scores (by ID).
-import { S, on, tell, t, h, esc, icon, bdi, isolate, call, pick, confirmSheet, celebrate, toast, topbar, empty, avatar, renderTab, renderKeeping, scanner, stopCamera, still, QUIET, $, $$ } from '../ui.js';
+// Recording: attendance (by ID, by scanning or from the names) and scores (by ID).
+import { S, on, tell, t, h, esc, icon, bdi, named, isolate, call, pick, sheet, confirmSheet, celebrate, toast, topbar, empty, avatar, searchBox, renderTab, renderKeeping, scanner, stopCamera, still, QUIET, $, $$ } from '../ui.js';
 import { WEEKS, MIDTERM, OPEN_WEEKS, digits } from '../core.js';
 import { itemGroup, standing } from '../workbook.js';
-import { queueSync } from '../sheets.js';
 import { bonusButton, bonusSheet } from './bonus.js';
+import { detailsSheet } from './details.js';
 import { editItem, itemFacts } from './courses.js';
 
 const weekOf = {}, modeOf = {}, itemOf = {};
@@ -36,34 +36,49 @@ const idBox = () => `<div class="idbox"><textarea id="lookup" data-on="find" max
 // Bonus that no longer fits under a mark goes back to the student, and the assistant hears of it.
 const tellBack = r => { if (r.back) toast(t('bonus_returned', { n: r.back })); };
 
+// Three ways to record attendance: type an ID, scan a code, or pick from everyone's names.
+const WAYS = [['id', 'card', 'by_id'], ['qr', 'qr', 'by_qr'], ['names', 'people', 'by_names']];
+
 export async function attend(id) {
   const c = await call('course', { course: id }); if (!c) return '';
   if (!c.students.length) return needStudents(id, 'attendance');
   const mode = modeOf[id] ||= 'id';
   weekOf[id] ||= OPEN_WEEKS.includes(S.me.term.week) ? S.me.term.week : latestWeek(c.students);
-  let current = null;
+  let current = null, desk = null;   // desk: the sheet in which a student picked from the names is recorded
   const week = () => weekOf[id];
-  const count = () => c.students.filter(p => p.weeks[week()]?.present).length;
+  const inWeek = p => p.weeks[week()] || blank;
+  const count = () => c.students.filter(p => inWeek(p).present).length;
+  const byNumber = b => c.students.find(p => p.id === b.dataset.id);
 
   // After a scan: on to the next student, or look one up by ID instead.
   const onward = () => `<div class="two"><button class="adjust go-next" data-do="next">${h('next_student')}${icon('next')}</button><button class="adjust go-search" data-do="search">${icon('search')}${h('search_id')}</button></div>`;
   const placeName = from => ({ bonus: t('place_bonus'), attendance: t('place_attendance') })[from] || c.items.find(i => i.id === from)?.name || '';
   const card = () => {
-    const w = current.weeks[week()] || blank;
+    const w = inWeek(current);
     const chips = [w.bonus ? `<button class="chip green pop" data-do="undo" data-k="bonus" aria-label="${h('undo_bonus')}"><bdi dir="ltr">+${w.bonus}</bdi> ${h('bonus')}${icon('x')}</button>` : '',
       ...placesOf(w).map(([from, n]) => `<button class="chip red pop" data-do="undo" data-k="minus" data-from="${from}" aria-label="${h('undo_minus')} ${h('taken_from', { name: placeName(from) })}"><bdi dir="ltr">−${n}</bdi> ${h('taken_from', { name: placeName(from) })}${icon('x')}</button>`)].join('');
-    return `<div class="who-card">${head(current.name, current.id)}<div class="chips center">${chips}</div>
+    // A code can be held up by someone else, so the face is checked before anything is recorded.
+    return `<div class="who-card">${head(current.name, current.id)}${mode === 'qr' && !w.present ? `<p class="sure">${icon('eye')}<span>${h('make_sure')}</span></p>` : ''}<div class="chips center">${chips}</div>
       <button class="wide submit ${w.present ? 'done' : ''}" data-do="present" data-tip="${w.present ? 'present_done' : 'present'}">${icon('check')}<span>${h(w.present ? 'submitted' : 'submit_attendance')} · ${h('week_n', { n: week() })}</span></button>
       <div class="two"><button class="adjust minus" data-do="minus">${icon('minus')}${h('minus')}</button><button class="adjust bonus" data-do="bonus">${icon('plus')}${h('bonus')}</button></div>
-      ${bonusButton(c, current)}${mode === 'qr' ? onward() : ''}</div>`;
+      <button class="wide soft" data-do="details">${icon('chart')}${h('all_marks')}</button>${bonusButton(c, current)}${mode === 'qr' ? onward() : ''}</div>`;
   };
   const show = (animate = false) => {
+    if (desk) return desk.set(card());
     const box = $('#student'); if (!box) return;
     box.innerHTML = current ? card() : line(S.camera ? t('point_camera') : '');
     if (animate && current) box.firstElementChild.classList.add('pop-in');
   };
-  const changed = () => { show(); $('#count').textContent = count(); queueSync(id); };
-  const apply = r => { Object.assign(current, r.record); changed(); tellBack(r); };
+  // Everyone by ID, each with what this week holds and a tick of their own.
+  const nameRow = p => { const w = inWeek(p); return `<li class="${w.present ? 'on' : ''}" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"><button class="row-item" data-do="open" data-tip="open_student" data-id="${esc(p.id)}">${avatar(p.name)}<span class="grow"><strong>${named(p.name)}</strong><small>${bdi(p.id)}${w.bonus ? ` <em class="up" dir="ltr">+${w.bonus}</em>` : ''}${w.minus ? ` <em class="down" dir="ltr">−${w.minus}</em>` : ''}</small></span></button>
+    <button class="tick" data-do="tick" data-id="${esc(p.id)}" aria-pressed="${w.present}" aria-label="${h('submit_attendance')}: ${esc(p.name)}">${icon('check')}</button></li>`; };
+  const names = () => c.students.map(nameRow).join('');
+  const changed = p => {
+    if (current) show();
+    const row = mode === 'names' && $$('#names li').find(x => x.dataset.id === p.id);
+    if (row) { const fresh = document.createElement('ol'); fresh.innerHTML = nameRow(p); row.classList.remove('on'); row.replaceWith(fresh.firstElementChild); }
+    $('#count').textContent = count();
+  };
 
   tell.week = () => ({ title: t('week_n', { n: week() }) });
   // Another week keeps the student who is on the screen.
@@ -72,47 +87,58 @@ export async function attend(id) {
     if (!chosen || !$('.week-bar')) return;
     weekOf[id] = Number(chosen);
     $('.week-bar b').textContent = chosen; $('#count').textContent = count();
+    if (mode === 'names') { $('#names').innerHTML = names(); filter(); }
     if (current) show();
   };
   on.mode = b => { if (modeOf[id] !== b.dataset.v) { modeOf[id] = b.dataset.v; stopCamera(); renderTab('.tabline'); } };
+  const filter = () => { const q = $('.search textarea')?.value.trim().toLowerCase(); for (const el of $$('#names li')) el.hidden = !!q && !el.dataset.hay.includes(digits(q)); };
   on.find = input => {
+    if (mode === 'names') return filter();
     const p = find(c, input.value);
     if (p) { if (current !== p) { current = p; show(true); } return; }
     current = null;
     $('#student').innerHTML = notFound(c, input.value);
   };
   // With a keyboard, Enter records whoever is shown. On a phone it only puts the keys away.
-  on.enter = box => { if (keys() && current && !current.weeks[week()]?.present) on.present(); else if (!keys()) box.blur(); };
-  on.present = async () => {
-    const p = current, was = p.weeks[week()]?.present;
+  on.enter = box => { if (keys() && current && !inWeek(current).present) acts.present(); else if (!keys()) box.blur(); };
+
+  const flip = async (p, loud) => {
+    const was = inWeek(p).present;
     if (was && !await confirmSheet(t('unmark_ask', { name: p.name, n: week() }), t('unmark'), true)) return;
     const r = await call('attend', { course: id, week: week(), student: p.id, present: !was });
     if (!r) return;
-    current = p; apply(r);
-    if (!was) celebrate(p.name);
-    $('#lookup')?.select();
+    Object.assign(p, r.record); changed(p);
+    if (!was && loud) celebrate(p.name); else navigator.vibrate?.(30);
   };
   const adjust = async (kind, amount, button, from) => {
-    const r = await call('adjust', { course: id, week: week(), student: current.id, kind, amount, from });
+    const p = current, r = await call('adjust', { course: id, week: week(), student: p.id, kind, amount, from });
     if (!r) return;
     if (amount > 0) float(button, kind === 'bonus' ? '+1' : '−1', kind);
-    apply(r);
+    Object.assign(p, r.record); changed(p); tellBack(r);
   };
-  on.bonus = b => adjust('bonus', 1, b);
-  on.bonus_put = () => bonusSheet(c, current, changed);
-  // A minus asks where it comes from: the bonus, the attendance or a marked item, but never the midterm.
-  on.minus = async b => {
-    const { attended, left: bonus, mark } = standing(current);
-    const from = await pick(t('minus_from'), [
-      ['bonus', placeName('bonus'), isolate(`${bonus > 0 ? '+' : ''}${bonus}`)], ['attendance', placeName('attendance'), String(attended), attended < 1],
-      ...c.items.filter(i => itemGroup(i.name) !== 'mid').map(i => {
-        const left = mark(i.id);
-        return [i.id, i.name, left === null ? t('not_marked') : isolate(`${left}${i.max ? ` / ${i.max}` : ''}`), !(left >= 1)];
-      }),
-    ]);
-    if (from) adjust('minus', 1, b, from);
+  // What can be done for the student who is shown, on the page or in the sheet.
+  const acts = {
+    present: async () => { await flip(current, true); $('#lookup')?.select(); },
+    bonus: b => adjust('bonus', 1, b),
+    bonus_put: () => { const p = current; return bonusSheet(c, p, () => changed(p)); },
+    details: () => { const p = current; return detailsSheet(c, p, { changed: () => changed(p) }); },
+    // A minus asks where it comes from: the bonus, the attendance or a marked item, but never the midterm.
+    minus: async b => {
+      const { attended, left: bonus, mark } = standing(current);
+      const from = await pick(t('minus_from'), [
+        ['bonus', placeName('bonus'), isolate(`${bonus > 0 ? '+' : ''}${bonus}`)], ['attendance', placeName('attendance'), String(attended), attended < 1],
+        ...c.items.filter(i => itemGroup(i.name) !== 'mid').map(i => {
+          const left = mark(i.id);
+          return [i.id, i.name, left === null ? t('not_marked') : isolate(`${left}${i.max ? ` / ${i.max}` : ''}`), !(left >= 1)];
+        }),
+      ]);
+      if (from) adjust('minus', 1, b, from);
+    },
+    undo: b => adjust(b.dataset.k, -1, null, b.dataset.from),
   };
-  on.undo = b => adjust(b.dataset.k, -1, null, b.dataset.from);
+  Object.assign(on, acts);
+  on.open = b => { current = byNumber(b); desk = sheet(card(), acts, { onClose: () => { desk = current = null; } }); };
+  on.tick = b => flip(byNumber(b), false);
 
   const scanned = async token => {
     const r = await call('scan', { course: id, token }); if (!r) return;
@@ -124,7 +150,7 @@ export async function attend(id) {
   on.enroll = async b => {
     if (!await call('addStudents', { course: id, text: `${b.dataset.id}\t${b.dataset.name}` })) return;
     const fresh = await call('course', { course: id }); if (!fresh) return;
-    c.students = fresh.students; current = c.students.find(x => x.id === b.dataset.id); show(true); queueSync(id);
+    c.students = fresh.students; current = byNumber(b); show(true);
   };
   on.camera = async b => {
     if (S.camera) { stopCamera(); $('#cam').innerHTML = ''; $('#cam').hidden = true; b.innerHTML = `${icon('scan')}${h('open_camera')}`; if (!current) show(); return; }
@@ -133,29 +159,28 @@ export async function attend(id) {
     b.innerHTML = `${icon('x')}${h('close_camera')}`;
     if (!current) show();
   };
-  let turned = false; // the preview's button is standing in for the camera
   on.next = async () => {
-    if (turned && !S.camera) return pretend();
     current = null; show();
     scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' });
     if (!S.camera) await on.camera($('[data-do=camera]'));
   };
-  on.search = async () => { modeOf[id] = 'id'; stopCamera(); await S.render(); $('#lookup')?.focus(); };
-  // The preview cannot use the camera, so this stands in for pointing it at a student.
-  let turn = 0;
-  on.pretend = () => { turned = true; return pretend(); };
-  const pretend = async () => scanned(await S.api.sampleQr(c.students[turn++ % c.students.length].id));
-  on.after = () => { show(); $('#lookup')?.addEventListener('focus', e => e.target.select()); if (mode === 'id' && keys()) $('#lookup')?.focus(); };
+  // To the box for an ID, with the keys up.
+  on.search = on.no_net = async () => { modeOf[id] = 'id'; stopCamera(); await renderTab('.tabline'); $('#lookup')?.focus(); };
+  on.after = () => { if (mode === 'names') return; show(); $('#lookup')?.addEventListener('focus', e => e.target.select()); if (mode === 'id' && keys()) $('#lookup')?.focus(); };
 
-  const why = `<div class="why" data-tip="why_id"><strong>${icon('fast', true)}${h('by_id_best')}</strong><ul><li>${h('by_id_1')}</li><li>${h('by_id_2')}</li></ul></div>`;
+  const ways = {
+    id: () => `${idBox()}<div id="student" aria-live="polite"></div>
+      <div class="why" data-tip="why_id"><strong>${icon('fast', true)}${h('by_id_best')}</strong><ul><li>${h('by_id_1')}</li><li>${h('by_id_2')}</li></ul></div>`,
+    qr: () => `<div id="cam" class="cam" hidden></div><button class="wide primary camera" data-do="camera">${icon('scan')}${h('open_camera')}</button>
+      <button class="wide no-net" data-do="no_net">${icon('wifi_off')}${h('no_net_student')}</button>
+      <div id="student" aria-live="polite"></div>`,
+    names: () => `${c.students.length > 8 ? searchBox() : ''}<ol id="names" class="names">${names()}</ol>`,
+  };
   return `${topbar(h('attendance'), { back: `#/course/${id}` })}
     <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('present')}</span><bdi>${esc(c.name)}</bdi></p>
-    <div class="tabline"><button data-do="mode" data-tip="mode_id" data-v="id" class="${mode === 'id' ? 'on' : ''}" aria-pressed="${mode === 'id'}">${icon('card')}${h('by_id')}</button><button data-do="mode" data-tip="mode_qr" data-v="qr" class="${mode === 'qr' ? 'on' : ''}" aria-pressed="${mode === 'qr'}">${icon('qr')}${h('by_qr')}</button></div>
+    <div class="tabline">${WAYS.map(([v, ic, label]) => `<button data-do="mode" data-tip="mode_${v}" data-v="${v}" class="${mode === v ? 'on' : ''}" aria-pressed="${mode === v}">${icon(ic)}${h(label)}</button>`).join('')}</div>
     <button class="week-bar" data-do="week"><span>${h('week')}</span><b>${week()}</b><em>${h('change')}${icon('down')}</em></button>
-    ${mode === 'id' ? idBox() : `<div id="cam" class="cam" hidden></div><button class="wide primary" data-do="camera">${icon('scan')}${h('open_camera')}</button>
-      ${S.api.sampleQr ? `<button class="wide soft" data-do="pretend">${icon('qr')}${h('pretend_scan')}</button>` : ''}`}
-    <div id="student" aria-live="polite"></div>
-    ${mode === 'id' ? why : `<p class="hint center">${h('by_qr_note')}</p>`}`;
+    ${ways[mode]()}`;
 }
 
 export async function grade(id) {
@@ -217,11 +242,11 @@ export async function grade(id) {
     if (current && !scoreBox().value && before !== JSON.stringify([current.scores, current.gifts])) { show(); scoreBox().focus({ preventScroll: true }); }
   };
   tell.item = b => itemFacts(c, c.items.find(i => i.id === b.dataset.id), renderKeeping);
-  on.bonus_put = () => bonusSheet(c, current, () => { show(); queueSync(id); }, item().id);
+  on.bonus_put = () => bonusSheet(c, current, () => show(), item().id);
   on.save = async f => {
     const p = current, x = item(), r = await call('score', { course: id, item: x.id, student: p.id, score: f.elements.score.value });
     if (!r) { f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); return; }
-    Object.assign(p, r.record); queueSync(id);
+    Object.assign(p, r.record);
     celebrate(`${p.name} · ${p.scores[x.id]}`); tellBack(r);
     current = null; saved = p;
     $('#lookup').value = ''; $('#lookup').focus();

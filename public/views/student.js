@@ -1,12 +1,46 @@
 // What a student sees: their own code, and their own grades.
-import { S, tell, tip, t, h, esc, icon, bdi, named, listed, call, topbar, empty, avatar, colorOf, qrSvg } from '../ui.js';
-import { WEEKS, MIDTERM } from '../core.js';
+import { S, on, tell, tip, t, h, esc, icon, bdi, named, listed, call, topbar, empty, avatar, colorOf, qrCode, qrSvg } from '../ui.js';
+import { WEEKS, MIDTERM, NAME } from '../core.js';
+import { onApple } from '../util.js';
+import { saveFile, fileName, canShare } from '../files.js';
+
+const PNG = 'image/png';
+// The code as a picture of its own, black on white so that any camera reads it, with the name and ID to be checked against the face.
+// It wears the university's white, blue and red, as the PDF does, whatever look the site has.
+async function picture(me) {
+  const code = qrCode(me.qr), n = code.getModuleCount(), cell = Math.floor(800 / n), side = cell * n, W = 1080, left = Math.floor((W - side) / 2), top = 210, H = top + side + 310;
+  const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = canvas.getContext('2d'), font = (weight, size) => `${weight} ${size}px 'Reddit Sans', sans-serif`;
+  await Promise.all([700, 600].map(weight => document.fonts.load(font(weight, 40), me.name))).catch(() => {});
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  ['#cdd7e8', '#0a3fa8', '#d52b1e'].forEach((color, i) => { g.fillStyle = color; g.fillRect(0, i * 14, W, 14); });
+  g.textAlign = 'center'; g.fillStyle = '#0a3fa8';
+  g.font = font(700, 46); g.fillText(NAME, W / 2, 140);
+  g.fillStyle = '#000';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (code.isDark(y, x)) g.fillRect(left + x * cell, top + y * cell, cell, cell);
+  // A long name gets smaller before it gets cut off by the edge.
+  let size = 62; do g.font = font(700, size -= 2); while (g.measureText(me.name).width > W - 120 && size > 30);
+  g.fillText(me.name, W / 2, top + side + 120);
+  g.font = font(700, 52); g.letterSpacing = '5px';
+  const wide = g.measureText(me.studentId).width + 90;
+  g.fillStyle = '#0a3fa8'; g.beginPath(); g.roundRect(W / 2 - wide / 2, top + side + 152, wide, 84, 42); g.fill();
+  g.fillStyle = '#fff'; g.fillText(me.studentId, W / 2, top + side + 212);
+  const blob = await new Promise(done => canvas.toBlob(done, PNG));
+  return new File([blob], fileName(`QR ${me.studentId} ${me.name}`, 'png'), { type: PNG });
+}
 
 export async function qr() {
+  on.save_qr = async () => {
+    const file = await picture(S.me);
+    // An iPhone puts a picture in its gallery from its own menu, not from a download.
+    if (onApple() && !S.api.preview && canShare(PNG)) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e?.name === 'AbortError') return; } }
+    saveFile(file.name, file);
+  };
   return `${topbar(h('my_qr'))}
     <div class="qr-card ${colorOf(S.me.name)}"><div class="qr-frame" role="img" aria-label="${h('my_qr')}">${qrSvg(S.me.qr)}</div>
       <h2>${bdi(S.me.name)}</h2><p dir="ltr">${esc(S.me.studentId)}</p></div>
-    <p class="hint center">${h('qr_hint')}</p>`;
+    <p class="hint center">${h('qr_hint')}</p>
+    <button class="wide primary" data-do="save_qr">${icon('download')}${h('save_qr')}</button>
+    <p class="hint center">${h('save_qr_hint')}</p>`;
 }
 
 const contact = c => {

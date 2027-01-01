@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as core from '../public/core.js';
 import { STRINGS, LANGS, knownLang, reminder } from '../public/i18n.js';
+import { gradeBook, standing, recordOf } from '../public/workbook.js';
 
-const { run, emptyState, signUp, adminAccount, sameName, sha256, qrToken, joinCode, parseStudents, cleanWhatsapp, sheetData, dueReminders, nextReminder, wallClock } = core;
+const { run, emptyState, signUp, adminAccount, sameName, sha256, qrToken, joinCode, parseStudents, cleanWhatsapp, dueReminders, nextWake, wallClock } = core;
+// The three sheets of the course's Excel file.
+const tabsOf = (s, c = s.courses[0]) => gradeBook(c, { staff: c.tas.map(id => s.users.find(u => u.id === id).name), weeks: core.OPEN_WEEKS });
 const code = c => e => e.code === c;
 const T = Date.UTC(2026, 11, 31, 8, 20); // Thursday 10:20 in Cairo
 
@@ -140,13 +143,20 @@ test('one name written in two ways is still one name, for the hint beside a requ
 test('timetable: each role has its own kinds, periods can be edited, empty boxes are cleared', () => {
   const { at, ta, stu } = setup();
   assert.deepEqual(at(ta, 'me').periods.map(p => `${p.from}-${p.to}`), ['09:00-10:30', '10:30-12:00', '12:00-12:30', '12:30-15:00']);
-  at(ta, 'saveSlot', { day: 6, period: 'p1', kind: 'section', course: 'DS', building: 'B', lab: '3' });
+  at(ta, 'saveSlot', { day: 6, period: 'p1', kind: 'section', course: 'DS', places: [{ building: 'B', lab: '3' }, { building: '', lab: ' ' }, { lab: '7' }] });
   at(ta, 'saveSlot', { day: 6, period: 'p2', kind: 'office' });
   assert.throws(() => at(ta, 'saveSlot', { day: 6, period: 'p3', kind: 'lecture', course: 'x' }), code('bad_input'));
   assert.throws(() => at(stu, 'saveSlot', { day: 6, period: 'p1', kind: 'office' }), code('bad_input'));
   assert.throws(() => at(ta, 'saveSlot', { day: 5, period: 'p1', kind: 'office' }), code('bad_input')); // Friday
   at(stu, 'saveSlot', { day: 0, period: 'p1', kind: 'lecture', course: 'AI' });
-  assert.deepEqual(at(ta, 'me').schedule['6:p1'], { kind: 'section', course: 'DS', building: 'B', lab: '3' });
+  assert.deepEqual(at(ta, 'me').schedule['6:p1'], { kind: 'section', course: 'DS', places: [{ building: 'B', lab: '3' }, { building: '', lab: '7' }] }); // an empty place is left out
+  // An assistant may hold one section in several places; a student sits in one.
+  const places = n => Array.from({ length: n }, (_, i) => ({ building: 'B', lab: String(i) })), held = (who, kind, n) => () => at(who, 'saveSlot', { day: 1, period: 'p1', kind, course: 'DS', places: places(n) });
+  held(ta, 'section', core.MAX_PLACES)(); held(stu, 'lecture', 1)();
+  assert.throws(held(ta, 'section', core.MAX_PLACES + 1), code('bad_input'));
+  assert.throws(held(stu, 'lecture', 2), code('bad_input'));
+  assert.throws(() => at(ta, 'saveSlot', { day: 1, period: 'p1', kind: 'section', course: 'DS', places: 'B' }), code('bad_input'));
+  at(ta, 'saveSlot', { day: 1, period: 'p1', kind: '' });
   const p = at(ta, 'me').periods;
   assert.throws(() => at(ta, 'savePeriods', { periods: [p[0], { ...p[1], from: '10:00' }] }), code('overlap'));
   assert.throws(() => at(ta, 'savePeriods', { periods: [{ from: '12:00', to: '11:00' }] }), code('bad_time'));
@@ -191,7 +201,7 @@ test('the ID on the list is all it takes: whoever holds it sees their own marks,
   // Who never signs up is recorded all the same, and finds it all there on signing up one day.
   at(ta, 'attend', { course, week: 1, student: '900002' });
   assert.deepEqual(view().students.map(p => [p.id, p.member]), [['900000', true], ['900001', true], ['900002', false]]);
-  assert.deepEqual(sheetData(s, s.courses[0]).tabs[0].rows.slice(12).map(r => [r[1].v, r.at(-1).v]), [['900000', 7], ['900001', 8.5], ['900002', 4]]);
+  assert.deepEqual(tabsOf(s)[0].rows.slice(12).map(r => [r[1].v, r.at(-1).v]), [['900000', 7], ['900001', 8.5], ['900002', 4]]);
   const youssef = person('student', 'Youssef Ibrahim', 'y@eru.test', '900002', { whatsapp: '@Youssef.I' });
   assert.deepEqual([at(youssef, 'course', { course }).items[0].score, at(youssef, 'course', { course }).attended], [3, 1]);
   // The assistant can write to whoever left a WhatsApp name; the other students never see it.
@@ -267,14 +277,14 @@ test('the marks of one student are edited together: all of them, or none', () =>
   assert.throws(() => at(ta, 'saveScores', { course, student: '1', scores: { [item]: 1 } }), code('not_in_course'));
   save({ [item]: ' ', [project]: 17.5 }); // an emptied box takes the mark away, and an unchanged one writes no history
   assert.deepEqual(marks(), { [project]: 17.5 });
-  assert.deepEqual(sheetData(s, s.courses[0]).tabs[1].rows.slice(1).map(r => r.slice(3).map(x => x.v)).slice(-2), [['Project', '', 17.5, 'Added'], ['Quiz 1', 6, '', 'Removed']]);
+  assert.deepEqual(tabsOf(s)[1].rows.slice(1).map(r => r.slice(3).map(x => x.v)).slice(-2), [['Project', '', 17.5, 'Added'], ['Quiz 1', 6, '', 'Removed']]);
 });
 
 test('bonus is put on marks, never past what the item is out of', () => {
   const { s, at, ta, stu, course, view, item } = setup(), who = { course, student: '900001' };
   for (const [name, max] of [['Quiz 2', 10], ['Project', 10], ['Midterm', 20], ['Assignment', ''], ['Oral', 10]]) at(ta, 'saveItem', { course, name, max });
   const id = Object.fromEntries(view().items.map(i => [i.name, i.id])), me = () => at(stu, 'course', { course }), score = name => me().items.find(i => i.name === name).score;
-  const sheet = () => { const { rows } = sheetData(s, s.courses[0]).tabs[0], heads = rows[10].map(x => x?.v); return title => title ? rows[12][heads.indexOf(title)].v : rows[12].at(-1).v; };
+  const sheet = () => { const { rows } = tabsOf(s)[0], heads = rows[10].map(x => x?.v); return title => title ? rows[12][heads.indexOf(title)].v : rows[12].at(-1).v; };
   at(ta, 'saveScores', { ...who, scores: { [id['Quiz 1']]: 6, [id['Quiz 2']]: 9, [id.Project]: 9, [id.Midterm]: 14, [id.Assignment]: 3 } });
   at(ta, 'adjust', { ...who, week: 1, kind: 'bonus', amount: 15 });
   const give = (name, amount) => at(ta, 'give', { ...who, item: id[name], amount }), total = sheet()();
@@ -315,7 +325,7 @@ test('bonus is put on marks, never past what the item is out of', () => {
   at(ta, 'adjust', { ...who, week: 1, kind: 'bonus', amount: -9 });
   assert.equal(me().left, 0);
 
-  const [, grades, attendance] = sheetData(s, s.courses[0]).tabs, last = tab => tab.rows.slice(1).map(r => r.slice(3).map(x => x.v));
+  const [, grades, attendance] = tabsOf(s), last = tab => tab.rows.slice(1).map(r => r.slice(3).map(x => x.v));
   assert.deepEqual(last(grades).filter(r => /Bonus/.test(r[3])).slice(0, 2), [['Quiz 1', 6, 10, 'Bonus added'], ['Quiz 2', 9, 10, 'Bonus added']]);
   assert.deepEqual(last(attendance).slice(0, 3), [[1, 15, 15, 'Bonus'], ['', -4, 11, 'Bonus put on Quiz 1'], ['', -1, 10, 'Bonus put on Quiz 2']]);
   assert.ok(last(attendance).some(r => r.join() === ',2,2,Bonus back from Quiz 1'));
@@ -355,8 +365,8 @@ test('names are written in English, whatever the language of the screen', () => 
   assert.equal(at(ta, 'saveItem', { course, item, name: 'Quiz ١' }).ok, true); // Arabic digits are just digits
   assert.equal(view().items[0].name, 'Quiz 1');
   // A building and a lab are places, not names.
-  assert.equal(at(ta, 'saveSlot', { day: 4, period: 'p2', kind: 'section', course: 'DS', building: 'مبنى ب', lab: '3' }).ok, true);
-  assert.equal(s.users.find(u => u.id === ta).schedule['4:p2'].building, 'مبنى ب');
+  assert.equal(at(ta, 'saveSlot', { day: 4, period: 'p2', kind: 'section', course: 'DS', places: [{ building: 'مبنى ب', lab: '3' }] }).ok, true);
+  assert.equal(s.users.find(u => u.id === ta).schedule['4:p2'].places[0].building, 'مبنى ب');
 });
 
 test('a course carries what the sheet writes above the marks', () => {
@@ -382,10 +392,9 @@ test('the sheet is laid out like the department sheet, with its two histories', 
   at(ta, 'score', { course, item, student: '900001', score: 9 });
   at(ta, 'score', { course, item: items['Quiz 2'], student: '900001', score: 8 });
   at(ta, 'score', { course, item: items.Midterm, student: '900001', score: 15 });
-  const d = sheetData(s, s.courses[0]);
-  assert.deepEqual(d.editors, ['ta@eru.test', 'mona@eru.test']);
-  assert.deepEqual(d.tabs.map(x => x.name), ['Sheet1', 'GradeLog', 'AttendanceLog']);
-  const [marks, grades, attendance] = d.tabs, at1 = (r, c) => marks.rows[r - 1][c - 1].v;
+  const tabs = tabsOf(s);
+  assert.deepEqual(tabs.map(x => x.name), ['Sheet1', 'GradeLog', 'AttendanceLog']);
+  const [marks, grades, attendance] = tabs, at1 = (r, c) => marks.rows[r - 1][c - 1].v;
   const titles = marks.rows[10].slice(1).map(x => x.v);
   assert.deepEqual(titles.slice(0, 3), ['Code', 'Student Name', 'Week 1']);
   assert.deepEqual(titles.slice(2, 13), [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12].map(n => `Week ${n}`)); // no column for the midterm week
@@ -402,7 +411,7 @@ test('the sheet is laid out like the department sheet, with its two histories', 
   assert.deepEqual(grades.rows.slice(1).map(r => r.slice(1).map(x => x.v)), [
     ['900001', 'Mariam Adel', 'Quiz 1', '', 7, 'Added'], ['900001', 'Mariam Adel', 'Quiz 1', 7, 9, 'Updated'],
     ['900001', 'Mariam Adel', 'Quiz 2', '', 8, 'Added'], ['900001', 'Mariam Adel', 'Midterm', '', 15, 'Added']]);
-  assert.equal(grades.rows[1][0].t, '2026-12-31 10:20'); // Cairo time
+  assert.equal(grades.rows[1][0].v, 46387 + (10 * 60 + 20) / 1440); // 31 December 2026, 10:20 in Cairo, as a sheet counts days
   assert.deepEqual(attendance.rows.slice(1).map(r => r.slice(3).map(x => x.v)), [
     [1, 0, 0, 'Attendance'], [3, 0, 0, 'Attendance'], [1, 2, 2, 'Bonus'], [3, -1, 1, 'Minus']]);
   // Only the course's own assistants get the workbook, and nobody gets another student's history.
@@ -417,7 +426,7 @@ test('the sheet is laid out like the department sheet, with its two histories', 
 test('reminders ring once before a filled period, in Cairo time, and never for empty ones', () => {
   const { s, at, ta, stu } = setup();
   assert.deepEqual(wallClock(T), { date: '2026-12-31', day: 4, minutes: 10 * 60 + 20 });
-  at(ta, 'saveSlot', { day: 4, period: 'p2', kind: 'section', course: 'DS', building: 'B', lab: '3' });
+  at(ta, 'saveSlot', { day: 4, period: 'p2', kind: 'section', course: 'DS', places: [{ building: 'B', lab: '3' }, { building: 'C' }] });
   at(stu, 'saveSlot', { day: 4, period: 'p2', kind: 'lecture', course: 'AI' });
   const user = id => s.users.find(u => u.id === id);
   assert.deepEqual(dueReminders(s, T), []); // notifications off, no phone
@@ -428,7 +437,7 @@ test('reminders ring once before a filled period, in Cairo time, and never for e
   assert.deepEqual(due.map(d => [d.user, d.from, d.left]), [[ta, '10:30', 10]]);
   assert.deepEqual(dueReminders(s, T + 5 * 60_000), []); // already rung
   assert.equal(reminder('en', due[0]).title, 'Section DS in 10 minutes');
-  assert.match(reminder('ar', due[0]).body, /10:30 ص · مبنى B · لاب 3/);
+  assert.equal(reminder('ar', due[0]).body, '10:30 ص · مبنى B لاب 3 · مبنى C');
   assert.equal(reminder('en', { ...due[0], left: 0 }).title, 'Section DS now');
   assert.deepEqual([1, 2, 7].map(left => reminder('ar', { ...due[0], left }).title), ['سكشن DS بعد دقيقة', 'سكشن DS بعد دقيقتين', 'سكشن DS بعد 7 دقايق']);
   // Russian is paused: an account that chose it reads as English.
@@ -436,18 +445,18 @@ test('reminders ring once before a filled period, in Cairo time, and never for e
   assert.deepEqual(['ar', 'en', 'ru', 'xx', null].map(knownLang), ['ar', 'en', 'en', 'ar', 'ar']);
 });
 
-test('the clock is told when the next reminder of the day has to go out', () => {
+test('the clock is told when to look next: at the next reminder, or after midnight', () => {
   const { s, at, ta, stu } = setup(), early = T - 60 * 60_000 + 31_000; // 9:20 and 31 seconds
   at(ta, 'saveSlot', { day: 4, period: 'p2', kind: 'office' });    // 10:30
   at(stu, 'saveSlot', { day: 4, period: 'p3', kind: 'lecture', course: 'AI' }); // 12:00
-  assert.equal(nextReminder(s, early), null); // no phone to ring
+  assert.equal(nextWake(s, early), null); // no phone to ring
   for (const id of [ta, stu]) Object.assign(s.users.find(u => u.id === id), { notify: true, push: [{ endpoint: 'x' }] });
-  assert.equal(nextReminder(s, early), T);    // 10:20, on the minute
-  assert.equal(nextReminder(s, T), T);        // due now
+  assert.equal(nextWake(s, early), T);    // 10:20, on the minute
+  assert.equal(nextWake(s, T), T);        // due now
   dueReminders(s, T);
-  assert.equal(nextReminder(s, T), T + 90 * 60_000); // 11:50
+  assert.equal(nextWake(s, T), T + 90 * 60_000); // 11:50
   dueReminders(s, T + 90 * 60_000);
-  assert.equal(nextReminder(s, T + 91 * 60_000), null); // nothing left today
+  assert.deepEqual(wallClock(nextWake(s, T + 91 * 60_000)), { date: '2027-01-01', day: 5, minutes: 1 }); // nothing left today
 });
 
 test('a day off shows nothing and never rings, and only an assistant has research days', () => {
@@ -474,13 +483,14 @@ test('a day off shows nothing and never rings, and only an assistant has researc
 
 test('a student sees the weeks of their own assistants only', () => {
   const { at, ta, other, stu, course, person } = setup();
-  at(ta, 'saveSlot', { day: 6, period: 'p1', kind: 'section', course: 'DS', building: 'B', lab: '3' });
+  at(ta, 'saveSlot', { day: 6, period: 'p1', kind: 'section', course: 'DS', places: [{ building: 'B', lab: '3' }, { building: 'A', lab: '1' }] });
   at(ta, 'saveSlot', { day: 0, period: 'p1', kind: 'office' });
   at(ta, 'saveDay', { day: 0, type: 'off' });
   at(other, 'createCourse', { name: 'Graphics' }); // Mariam is not in it
   const seen = at(stu, 'taSchedules');
   assert.deepEqual(seen.tas.map(x => [x.name, x.courses, x.days, Object.keys(x.schedule)]), [['Ahmed Samy', ['DS'], { 0: 'off' }, ['6:p1']]]);
   assert.deepEqual(Object.keys(seen.tas[0]).sort(), ['courses', 'days', 'id', 'name', 'periods', 'schedule', 'term']); // no email, nothing else
+  assert.equal(seen.tas[0].schedule['6:p1'].places.length, 2); // every place, so nobody waits at the wrong door
   assert.throws(() => at(ta, 'taSchedules'), code('forbidden'));
   const outsider = person('student', 'Sara Mahmoud', 'sara@eru.test', '900009');
   assert.deepEqual(at(outsider, 'taSchedules'), { tas: [] });
@@ -490,7 +500,7 @@ test('a student sees the weeks of their own assistants only', () => {
 
 test('the sheet has only the columns the assistant added, and students go by ID', () => {
   const { s, at, ta, course } = setup();
-  const marks = () => sheetData(s, s.courses[0]).tabs[0];
+  const marks = () => tabsOf(s)[0];
   const heads = () => marks().rows[10].slice(14).map(x => x.v); // after Code, Student Name and the 11 weeks
   at(ta, 'removeItem', { course, item: at(ta, 'course', { course }).items[0].id });
   assert.deepEqual(heads(), ['Attendance', 'Bonus', '']);
@@ -527,7 +537,6 @@ test('a colleague is asked in by their ID, and nothing opens until they say yes'
   at(ta, 'inviteTa', { course, number: '700002' });
   assert.deepEqual(at(other, 'answerInvite', { course, accept: true }), { id: course });
   assert.deepEqual(view().tas.map(x => x.name), ['Ahmed Samy', 'Mona Adel']);
-  assert.deepEqual(sheetData(s, s.courses[0]).editors, ['ta@eru.test', 'mona@eru.test']);
 
   // The code is the other way in, and settles an invitation that was still open.
   at(admin, 'decide', { ids: [waiting], approve: true });
@@ -581,18 +590,60 @@ test('an account that is deleted leaves the marks, and takes only the courses no
   assert.deepEqual([at(other, 'course', { course }).owner, at(other, 'course', { course }).tas.length, at(third, 'me').invites], [true, 1, []]);
 });
 
-test('a state kept by the version before is brought up to date', () => {
+test('a state kept by an earlier version is brought up to date', () => {
   const { s, at, ta, stu, course } = setup();
+  at(ta, 'saveSlot', { day: 6, period: 'p1', kind: 'section', course: 'DS', places: [{ building: 'B', lab: '3' }] }); at(ta, 'saveSlot', { day: 6, period: 'p2', kind: 'office' }); at(stu, 'saveSlot', { day: 6, period: 'p1', kind: 'lecture', course: 'AI' });
   const old = structuredClone(s);
-  old.v = 2; delete old.bin;
+  old.v = 2; delete old.bin; old.wake = T; old.resets = { 'ta@eru.test': { hash: 'x', until: T, tries: 0 } };
+  for (const slot of old.users.flatMap(u => Object.values(u.schedule)).filter(x => x.places)) { Object.assign(slot, { building: '', lab: '', ...slot.places[0] }); delete slot.places; }
   for (const u of old.users) delete u.whatsapp;
-  for (const c of old.courses) { delete c.gifts; delete c.invites; Object.assign(c, { confirmed: [], requests: [{ user: stu, id: '900001', name: 'M', at: T }], contacts: { [ta]: 'eru.ta', u999: 'nobody' }, section: '2', term: 'Fall 2026/2027' }); }
-  const rev = old.courses[0].rev, now = core.upgrade(old), as = (who, name, args) => run(now, who, name, args, T);
-  assert.deepEqual([now.v, now.bin, as(ta, 'me').whatsapp, as(stu, 'me').whatsapp], [3, [], 'eru.ta', '']);
+  for (const c of old.courses) { delete c.gifts; delete c.invites; Object.assign(c, { confirmed: [], requests: [{ user: stu, id: '900001', name: 'M', at: T }], contacts: { [ta]: 'eru.ta', u999: 'nobody' }, section: '2', term: 'Fall 2026/2027', sheet: null, rev: 3, syncedRev: 0 }); }
+  const middle = structuredClone(old), now = core.upgrade(old), as = (who, name, args) => run(now, who, name, args, T);
+  assert.deepEqual([now.v, now.bin, now.resets, 'wake' in now, as(ta, 'me').whatsapp, as(stu, 'me').whatsapp], [4, [], {}, false, 'eru.ta', '']);
   assert.deepEqual(Object.keys(now.courses[0]).sort(), Object.keys(s.courses[0]).sort());
-  assert.equal(now.courses[0].rev, rev + 1); // the sheet is written again, without section and term
+  assert.deepEqual([as(ta, 'me').schedule, as(stu, 'me').schedule], [at(ta, 'me').schedule, at(stu, 'me').schedule]); // the one place became a list
   assert.equal(as(stu, 'course', { course }).items.length, 1);
-  assert.equal(core.upgrade(now).courses[0].rev, rev + 1); // once
+  // The version in between had everything but the places, and may hold a deleted course.
+  for (const c of middle.courses) { c.gifts = { 900001: { [c.items[0].id]: 1 } }; c.invites = []; }
+  Object.assign(middle, { v: 3, bin: [{ at: T, by: ta, course: { ...structuredClone(middle.courses[0]), id: 'c99' } }] });
+  const then = core.upgrade(middle);
+  assert.deepEqual([then.v, 'rev' in then.courses[0], 'rev' in then.bin[0].course, Object.keys(then.courses[0].gifts)], [4, false, false, ['900001']]);
+  assert.deepEqual(core.upgrade(structuredClone(then)), then); // once
+});
+
+test('a forgotten password: the owner asks, the admin makes a code, and it works once', () => {
+  const { s, at, admin, ask, ta, stu } = setup(), DAY = 864e5, email = 'ta@eru.test';
+  core.askReset(s, 'nobody@eru.test', T); // says nothing, and keeps nothing
+  assert.throws(() => core.askReset(s, 'not an email', T), code('bad_email'));
+  assert.deepEqual(at(admin, 'resets'), []);
+  assert.throws(() => at(admin, 'giveCode', { user: ta }), code('not_found')); // only for someone who asked
+  at(ta, 'setPrefs', { whatsapp: 'eru.ta' });
+  core.askReset(s, ' TA@eru.test', T); core.askReset(s, 'm@eru.test', T + 1000);
+  const [first, second] = at(admin, 'resets');
+  assert.deepEqual(first, { id: ta, role: 'ta', name: 'Ahmed Samy', number: '700001', email, whatsapp: 'eru.ta', at: T, given: false });
+  assert.deepEqual([second.id, second.whatsapp], [stu, '']);
+  for (const who of [ta, stu]) for (const name of ['resets', 'giveCode', 'dropReset']) assert.throws(() => at(who, name, { user: stu }), code('forbidden'));
+
+  const made = at(admin, 'giveCode', { user: ta }).code;
+  assert.match(made, /^\d{6}$/);
+  assert.equal(JSON.stringify(s).includes(made), false); // kept as a signature only
+  assert.equal(at(admin, 'resets')[0].given, true);
+  core.askReset(s, email, T + 5000); // asking again does not spoil a code that is on its way
+  assert.equal(core.codeFits(s, email, made, T), true);
+  assert.equal(core.codeFits(s, 'm@eru.test', made, T), false); // it belongs to one account
+  assert.equal(core.codeFits(s, email, [...made].map(d => String.fromCharCode(0x660 + Number(d))).join(''), T), true); // typed in Arabic digits
+  assert.equal(core.codeFits(s, email, made, T + DAY + 1), false); // a day later
+  const wrong = made === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) assert.equal(core.codeFits(s, email, wrong, T), false);
+  assert.equal(core.codeFits(s, email, made, T), false); // five wrong ones end it
+  assert.equal(at(admin, 'resets')[0].given, false);
+  const again = at(admin, 'giveCode', { user: ta }).code;
+  assert.equal(core.codeFits(s, email, again, T), true);
+  at(admin, 'dropReset', { user: stu });
+  assert.deepEqual(at(admin, 'resets').map(r => r.id), [ta]);
+  assert.deepEqual(run(s, admin, 'resets', {}, T + 8 * DAY), []); // forgotten after a week
+  core.dropAccount(s, ta);
+  assert.deepEqual(s.resets, {});
 });
 
 test('a figure for the opening is kept only if known, and told only to its owner', () => {
@@ -624,7 +675,7 @@ test('a minus is taken from the bonus, the attendance or any item, but never fro
   assert.throws(() => minus(item, { amount: 8 }), code('minus_none'));
 
   // Each mark in the sheet has its own minus off it, and the total loses each only once.
-  const sheet = sheetData(s, s.courses[0]).tabs, heads = sheet[0].rows[10].map(x => x?.v), row = sheet[0].rows[12], col = title => row[heads.indexOf(title)];
+  const sheet = tabsOf(s), heads = sheet[0].rows[10].map(x => x?.v), row = sheet[0].rows[12], col = title => row[heads.indexOf(title)];
   assert.deepEqual([col('Quiz 1 (10)').v, col('Total Quiz').v, col('Attendance').v, col('Bonus').v, col('Midterm').v, row.at(-1).v], [7, 7, 0, -1, 15, 21]);
   assert.equal(col('Attendance').f, 'MAX(0,SUM(D13:N13)-1)');
   assert.deepEqual(sheet[1].rows.slice(1).map(r => r.slice(3).map(x => x.v)), [['Quiz 1', '', 9, 'Added'], ['Midterm', '', 15, 'Added'], ['Quiz 1', 9, 7, 'Minus']]);
@@ -639,12 +690,12 @@ test('a minus is taken from the bonus, the attendance or any item, but never fro
   minus(item, { amount: -1 });
   at(ta, 'score', { course, item, student: '900001', score: 10 });
   assert.equal(at(stu, 'course', { course }).items[0].score, 9);
-  assert.deepEqual(sheetData(s, s.courses[0]).tabs[1].rows.slice(4).map(r => r.slice(4).map(x => x.v)), [[7, 8, 'Minus taken back'], [8, 9, 'Updated']]);
+  assert.deepEqual(tabsOf(s)[1].rows.slice(4).map(r => r.slice(4).map(x => x.v)), [[7, 8, 'Minus taken back'], [8, 9, 'Updated']]);
   minus(project, { amount: -3 }); // nothing to take back
   // A mark lowered under its minus, or a cancelled attendance, counts as nothing and never less.
   at(ta, 'score', { course, item, student: '900001', score: 0.5 });
   at(ta, 'attend', { ...who, present: false });
-  const low = sheetData(s, s.courses[0]).tabs[0].rows[12];
+  const low = tabsOf(s)[0].rows[12];
   assert.deepEqual([at(stu, 'course', { course }).items[0].score, low[heads.indexOf('Quiz 1 (10)')].v, low[heads.indexOf('Attendance')].v, low.at(-1).v], [0, 0, 0, 14]);
   at(ta, 'attend', who);
   // Removing the item removes what was taken from it.
@@ -675,7 +726,7 @@ test('a term has twelve weeks, and nothing is held or rung in the sixth', () => 
   }
   assert.equal(dueReminders(s, T).length, 3);
   assert.deepEqual(dueReminders(s, T + week).map(d => d.user), [other]); // the midterm week: quiet for both, except where no week was set
-  assert.equal(nextReminder(s, T + week + 60_000), null);
+  assert.equal(wallClock(nextWake(s, T + week + 60_000)).minutes, 1); // and no alarm before midnight
   assert.equal(dueReminders(s, T + 2 * week).length, 3); // and everything is back
 });
 

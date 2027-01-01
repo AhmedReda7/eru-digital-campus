@@ -1,18 +1,19 @@
 import { createServer } from 'node:http';
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
-import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webpush from 'web-push';
-import { run, isAction, emptyState, upgrade, signUp, adminAccount, dropAccount, approved, cleanEmail, digits, sheetData, dueReminders, nextReminder, KEPT, AppError } from './public/core.js';
-import { translate, reminder, inviteNote, testNote } from './public/i18n.js';
+import { run, isAction, emptyState, upgrade, signUp, adminAccount, dropAccount, approved, askReset, codeFits, resetStale, dueReminders, nextWake, KEPT, AppError } from './public/core.js';
+import { reminder, inviteNote, testNote } from './public/i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
 export const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'" };
 const MINUTE = 60_000, LOCK = 15 * MINUTE, SESSION = 14 * 864e5, REFUSED = 30 * 864e5;
+const LATE = 3 * MINUTE; // an alarm that is this late was lost
 const digest = v => createHash('sha256').update(v).digest('hex');
 const scrypt = (pw, salt = randomBytes(16).toString('hex')) => ({ salt, hash: scryptSync(pw, salt, 32).toString('hex') });
 const checks = (pw, p) => !!p && timingSafeEqual(Buffer.from(scrypt(pw, p.salt).hash, 'hex'), Buffer.from(p.hash, 'hex'));
@@ -57,16 +58,7 @@ export function pgStore(connect) {
   } };
 }
 
-/* ---------- outside services ---------- */
-// The Apps Script in google/bridge.gs: it writes the course sheets and sends the reset mails.
-export function googleBridge(url, key, send = fetch) {
-  return { key, async call(payload) {
-    const r = await send(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, key }), signal: AbortSignal.timeout(25_000) });
-    const data = await r.json();
-    if (data.error) throw new Error(data.error);
-    return data;
-  } };
-}
+/* ---------- notifications ---------- */
 // High urgency rings a locked phone at once. For a phone that is off or has no internet, the message waits `ttl` seconds and is then dropped.
 export const pushOptions = (vapid, site, ttl) => ({ vapidDetails: { subject: site, publicKey: vapid.publicKey, privateKey: vapid.privateKey }, TTL: ttl, urgency: 'high', timeout: 8000 });
 const sendPush = (vapid, site) => (sub, payload, ttl) => webpush.sendNotification(sub, payload, pushOptions(vapid, site, ttl));
@@ -84,7 +76,8 @@ export function pushTarget(sub) {
 
 /* ---------- API ---------- */
 // admin: { email, password } of the one person who approves new accounts. Without it nobody can sign up, because nobody could let them in.
-export function createHandler({ store, bridge = null, admin = null, now = () => Date.now(), push = sendPush, testWait = 8000, site = 'https://eru-campus.vercel.app' }) {
+// clock: { id, ring(at) }, something outside that calls tick() at a given time. Without it no reminder goes out. `id` is the copy of the site that set it.
+export function createHandler({ store, clock = null, admin = null, now = () => Date.now(), push = sendPush, testWait = 8000, site = 'https://eru-campus.vercel.app' }) {
   const reply = (status, body, extra = {}) => ({ status, body, ...extra });
   // Attempts counted over 15 minutes.
   const hits = (s, key) => { const f = s.failures[key]; return f && now() - f.at < LOCK ? f.n : 0; };
@@ -106,23 +99,12 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
     const token = randomBytes(24).toString('hex');
     for (const [k, v] of Object.entries(s.logins)) if (v.until < now()) delete s.logins[k];
     for (const [k, v] of Object.entries(s.failures)) if (now() - v.at > LOCK) delete s.failures[k];
-    for (const [k, v] of Object.entries(s.resets)) if (v.until < now()) delete s.resets[k];
+    for (const [k, v] of Object.entries(s.resets)) if (resetStale(v, now())) delete s.resets[k];
     if (s.audit.length > 500) s.audit = s.audit.slice(-500);
     s.bin = s.bin.filter(x => now() - x.at < KEPT);
     s.users = s.users.filter(u => u.state !== 'refused' || now() - u.at < REFUSED);
     s.logins[digest(token)] = { user, until: now() + SESSION };
     return reply(200, { ok: true }, { dirty: true, cookie: `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION / 1000}${secure ? '; Secure' : ''}` });
-  }
-  async function writeSheet(data) {
-    const r = await bridge.call({ action: 'sync', ...data });
-    await store.tx(s => {
-      const c = s.courses.find(x => x.id === data.course);
-      if (!c) return {};
-      c.sheet = { url: r.url, failed: r.failed || [], at: now() };
-      c.syncedRev = Math.max(c.syncedRev, data.rev);
-      return { dirty: true };
-    });
-    return r;
   }
 
   // Rings the given phones and forgets those the push service says are gone. Returns how many rang.
@@ -142,40 +124,39 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
     return (u.push || []).map(sub => ({ sub, note, ttl: TTL.invite }));
   }
 
-  // Sends the reminders that are due and brings any sheet that fell behind up to date.
-  function tick(s) {
-    const vapid = s.vapid, jobs = [];
-    for (const r of vapid ? dueReminders(s, now()) : []) {
-      const u = s.users.find(x => x.id === r.user), note = JSON.stringify(reminder(u.lang, r));
-      for (const sub of u.push) jobs.push({ sub, note, ttl: TTL.reminder });
-    }
-    const behind = bridge ? s.courses.filter(c => c.rev !== c.syncedRev && c.students.length).slice(0, 5).map(c => sheetData(s, c)) : [];
-    // The clock stays away until the next reminder, or the hour is up, so the database can sleep. A sheet that fell behind is tried again sooner.
-    const next = s.wake = Math.min(now() + (behind.length ? 10 : 60) * MINUTE, nextReminder(s, now()) ?? Infinity);
-    return reply(200, { ok: true }, { dirty: true, after: async () => {
-      const sent = await ring(vapid, jobs);
-      let synced = 0;
-      for (const data of behind) try { await writeSheet(data); synced++; } catch (e) { console.error('sheet', e.message); }
-      return reply(200, { ok: true, sent, synced, next });
-    } });
-  }
-  // An edit that needs a reminder before the clock's next visit calls it sooner.
-  function wakeSooner(s, out) {
-    const next = bridge && s.wake ? nextReminder(s, now()) : null;
-    if (next === null || next >= s.wake) return out;
-    s.wake = next;
-    return { ...out, after: async () => {
-      const done = out.after ? await out.after() : {};
-      try { await bridge.call({ action: 'wake', at: next }); } catch (e) { console.error('wake', e.message); }
-      return done;
+  /* The clock. s.alarm says when it rings next and which copy of the site set it, so the site and its database sleep in between. */
+  const alarmStands = s => s.alarm?.by === clock.id && s.alarm.at > now() - LATE;
+  // Sets the alarm where none stands, or where a change needs one sooner. One that turns out to be too early only looks again.
+  function wind(s, out) {
+    if (!clock || !(out.dirty || !alarmStands(s))) return out;
+    const next = nextWake(s, now());
+    if (next === null || (alarmStands(s) && s.alarm.at <= next)) return out;
+    s.alarm = { at: next, by: clock.id };
+    return { ...out, dirty: true, after: async () => {
+      try { await clock.ring(next); }
+      catch (e) { console.error('clock', e.message); await store.tx(st => { st.alarm = null; return { dirty: true }; }); }   // the next visitor sets it again
+      return out.after ? await out.after() : {};
     } };
+  }
+  // Sends the reminders that are due, once each, and sets the next alarm. An alarm that an older copy of the site set is not this one's business.
+  async function tick() {
+    const out = await store.tx(s => {
+      if (!clock || s.alarm?.by !== clock.id) return {};
+      const vapid = s.vapid, jobs = [];
+      for (const r of dueReminders(s, now())) {
+        const u = s.users.find(x => x.id === r.user), note = JSON.stringify(reminder(u.lang, r));
+        for (const sub of u.push) jobs.push({ sub, note, ttl: TTL.reminder });
+      }
+      if (s.alarm.at <= now() + MINUTE) s.alarm = null; // this was it; a call left over from an older alarm leaves the one that stands alone
+      return wind(s, { dirty: true, after: async () => ({ sent: await ring(vapid, jobs) }) });
+    });
+    return out.after ? await out.after() : {};
   }
 
   function route(s, path, body, sid, ip, secure) {
     const login = s.logins[sid ? digest(sid) : ''];
     const me = login && login.until >= now() && (login.user !== 'admin' || bossStands(s)) ? s.users.find(u => u.id === login.user) : null;
-    if (path === 'status') return reply(200, { mail: !!bridge, closed: !boss });
-    if (path === 'tick') return bridge && same(body.key, bridge.key) ? tick(s) : reply(403, { error: 'forbidden' });
+    if (path === 'status') return reply(200, { closed: !boss });
     if (path === 'signup') {
       const key = `${ip}|signup`;
       // A whole class may sign up from one campus address, so the limit is generous.
@@ -197,33 +178,19 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
       delete s.failures[key]; delete s.failures[all];
       return signIn(s, u.id, secure);
     }
+    // The request goes to the admin's page. The answer is the same whether or not the address has an account.
     if (path === 'forgot') {
-      if (!bridge) return reply(400, { error: 'no_mail' });
-      cleanEmail(email);
       if (hits(s, `${ip}|forgot`) >= 30) return reply(429, { error: 'too_many' });
       hit(s, `${ip}|forgot`);
-      const u = s.users.find(v => v.email === email), key = `*|forgot|${email}`;
-      // The answer is the same whether or not the address has an account.
-      if (!u || hits(s, key) >= 3) return reply(200, { ok: true }, { dirty: true });
-      hit(s, key);
-      const code = String(randomInt(1_000_000)).padStart(6, '0');
-      s.resets[email] = { hash: digest(code), until: now() + LOCK, tries: 0 };
-      return reply(200, { ok: true }, { dirty: true, after: async () => {
-        try { await bridge.call({ action: 'mail', to: email, subject: translate(u.lang, 'mail_subject'), text: translate(u.lang, 'mail_text', { code }) }); }
-        catch (e) { console.error('mail', e.message); }
-        return {};
-      } });
+      askReset(s, email, now());
+      return reply(200, { ok: true }, { dirty: true });
     }
     if (path === 'reset') {
-      const key = `${ip}|reset`, r = s.resets[email];
+      const key = `${ip}|reset`;
       if (hits(s, key) >= 40) return reply(429, { error: 'too_many' });
-      if (!r || r.until < now() || r.tries >= 5 || !same(digest(digits(body.code).trim()), r.hash)) {
-        hit(s, key); if (r) r.tries++;
-        return reply(401, { error: 'bad_code' }, { dirty: true });
-      }
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' });
       const u = s.users.find(v => v.email === email);
-      if (!u) return reply(401, { error: 'bad_code' });
+      if (!u || !codeFits(s, email, body.code, now())) { hit(s, key); return reply(401, { error: 'bad_code' }, { dirty: true }); }
       u.pass = scrypt(body.password);
       delete s.resets[email]; delete s.failures[`${ip}|${email}`]; delete s.failures[`*|${email}`];
       for (const [k, v] of Object.entries(s.logins)) if (v.user === u.id) delete s.logins[k];
@@ -285,21 +252,10 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
         return await ring(vapid, [{ sub, note: JSON.stringify(testNote(me.lang)), ttl: TTL.test }]) ? {} : reply(502, { error: 'push_failed' });
       } });
     }
-    if (path === 'sync') {
-      const c = s.courses.find(x => x.id === body.course);
-      if (!c || me.role !== 'ta' || !c.tas.includes(me.id)) return reply(403, { error: 'forbidden' });
-      if (!bridge) return reply(200, { result: { off: true } });
-      if (!c.students.length || c.rev === c.syncedRev) return reply(200, { result: c.sheet || {} });
-      const data = sheetData(s, c);
-      return reply(200, {}, { after: async () => {
-        try { const r = await writeSheet(data); return reply(200, { result: { url: r.url, failed: r.failed || [] } }); }
-        catch (e) { console.error('sheet', e.message); return reply(502, { error: 'sheet_failed' }); }
-      } });
-    }
     return reply(404, { error: 'not_found' });
   }
 
-  return async function handle(req, res) {
+  async function handle(req, res) {
     const send = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY, ...headers }); res.end(JSON.stringify(body)); };
     try {
       const url = new URL(req.url, 'http://x');
@@ -312,7 +268,7 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
       const sid = /(?:^|; )sid=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
       const hosted = !!process.env.VERCEL;
       const ip = hosted ? String(req.headers['x-forwarded-for']).split(',')[0] : req.socket.remoteAddress;
-      let out = await store.tx(s => { const done = route(s, path, body, sid, ip, hosted); return done.dirty ? wakeSooner(s, done) : done; });
+      let out = await store.tx(s => wind(s, route(s, path, body, sid, ip, hosted)));
       // Calls to outside services happen after the data is saved and unlocked.
       if (out.after) out = { ...out, ...await out.after() };
       send(out.status, out.body, out.cookie ? { 'set-cookie': out.cookie } : {});
@@ -320,14 +276,17 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
       if (e instanceof AppError) return send(['forbidden', 'pending'].includes(e.code) ? 403 : 400, { error: e.code });
       console.error(e.message); send(500, { error: 'server' });
     }
-  };
+  }
+  return Object.assign(handle, { tick });
 }
 
-export const fromEnv = env => ({ bridge: env.SHEETS_URL && env.SHEETS_KEY ? googleBridge(env.SHEETS_URL, env.SHEETS_KEY) : null, admin: env.ADMIN_EMAIL && env.ADMIN_PASSWORD ? { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD } : null, ...(env.SITE_URL ? { site: env.SITE_URL } : {}) });
+export const fromEnv = env => ({ admin: env.ADMIN_EMAIL && env.ADMIN_PASSWORD ? { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD } : null, ...(env.SITE_URL ? { site: env.SITE_URL } : {}) });
 
 export function createApp(options) {
-  const api = createHandler(options);
-  return createServer(async (req, res) => {
+  // On a machine that stays on, a timer is clock enough.
+  const clock = { id: randomBytes(4).toString('hex'), ring: async at => { setTimeout(() => api.tick().catch(e => console.error('tick', e.message)), Math.max(0, at - Date.now())).unref(); } };
+  const api = createHandler({ clock, ...options });
+  return Object.assign(createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://x');
     if (pathname.startsWith('/api/')) return api(req, res);
     const notFound = () => { res.writeHead(404, SECURITY); res.end(); };
@@ -337,7 +296,7 @@ export function createApp(options) {
       const data = await readFile(file);
       res.writeHead(200, { ...SECURITY, 'content-type': types[extname(file)] || 'application/octet-stream' }); res.end(data);
     } catch { notFound(); }
-  });
+  }), { tick: api.tick });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

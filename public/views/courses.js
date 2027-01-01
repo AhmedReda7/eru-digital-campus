@@ -1,10 +1,10 @@
 // The list of courses, and everything an assistant sets up inside one.
-import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, line, empty, row, avatar, QUIET, ENGLISH_INPUT } from '../ui.js';
-import { queueSync, sheetState, showTables, downloadExcel } from '../sheets.js';
+import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, line, empty, row, avatar, searchBox, ENGLISH_INPUT } from '../ui.js';
+import { downloadExcel } from '../files.js';
 import { FACULTY, KEPT_DAYS } from '../core.js';
 import { standing } from '../workbook.js';
 import { studentCourse } from './student.js';
-import { bonusButton, bonusSheet } from './bonus.js';
+import { detailsSheet } from './details.js';
 import { pdfSheet } from './print.js';
 
 export async function courses() {
@@ -20,12 +20,11 @@ export async function courses() {
   on.accept = async b => {
     const id = b.dataset.id;
     if (!await call('answerInvite', { course: id, accept: true })) return S.render();
-    celebrate(); queueSync(id, 300); go(`#/course/${id}`);
+    celebrate(); go(`#/course/${id}`);
   };
   on.decline = async b => { await call('answerInvite', { course: b.dataset.id, accept: false }); S.render(); };
   on.restore = async b => {
-    const r = await call('restoreCourse', { course: b.dataset.id });
-    if (r) { celebrate(t('restored')); queueSync(r.id); }
+    if (await call('restoreCourse', { course: b.dataset.id })) celebrate(t('restored'));
     S.render();
   };
   const asking = invites.map(x => `<article class="who-card invite" data-tip="invite"><div class="who-head">${avatar(x.name)}<div class="grow"><h2>${bdi(x.name)}</h2><p>${h('invited_by', { name: x.from })}</p></div></div>
@@ -57,7 +56,7 @@ function addCourse() {
     fresh: () => s.set(`<h2>${h('new_course')}</h2><form data-do="create">${courseFields()}<button class="primary wide">${h('create')}</button></form>`),
     join: () => s.set(`<h2>${h('join_course')}</h2><p class="muted">${h('join_course_hint')}</p><form data-do="enter">${line('code', t('code'), CODE_BOX)}<button class="primary wide">${h('join')}</button></form>`),
     create: async f => { const r = await call('createCourse', values(f)); if (r) { s.close(); celebrate(); go(`#/course/${r.id}`); } },
-    enter: async f => { const r = await call('joinCourse', { code: f.elements.code.value }); if (r) { s.close(); celebrate(); queueSync(r.id, 300); go(`#/course/${r.id}`); } },
+    enter: async f => { const r = await call('joinCourse', { code: f.elements.code.value }); if (r) { s.close(); celebrate(); go(`#/course/${r.id}`); } },
   });
 }
 
@@ -96,7 +95,7 @@ function teamSheet(c) {
 
 // Removing a course says what goes with it, and offers its file first. Only its owner removes it; anyone else leaves it.
 async function dropCourse(c) {
-  const gone = words => { delete sheetState[c.id]; toast(t(words)); go('#/courses'); };
+  const gone = words => { toast(t(words)); go('#/courses'); };
   const leave = async () => {
     if (!await confirmSheet(t('leave_ask', { name: c.name }), t('leave_yes'), true) || !await call('leaveCourse', { course: c.id })) return false;
     gone('left_course'); return true;
@@ -118,30 +117,19 @@ async function dropCourse(c) {
 export async function course(id) {
   if (S.me.role === 'student') return studentCourse(id);
   const c = await call('course', { course: id }); if (!c) return '';
-  if (c.students.length && !c.synced && !sheetState[id]) queueSync(id, 800);
 
-  on.sheet = () => showTables(id);
   on.excel = () => downloadExcel(id);
-  on.pdf = () => pdfSheet(c, on.info);
-  on.retry = () => { delete sheetState[id]; queueSync(id, 100); toast(t('sheet_making')); };
+  on.pdf = () => pdfSheet(c, info);
   on.team = () => teamSheet(c);
-  on.info = () => {
+  const info = (details = false) => {
     const s = sheet(`<h2>${h('course_info')}</h2><form data-do="save" data-tip="save_course">${courseFields(c)}<button class="primary wide">${h('save')}</button></form>`, {
-      save: async f => { if (await call('saveCourse', { course: id, ...values(f) })) { s.close(); celebrate(); queueSync(id); S.render(); } },
+      save: async f => { if (await call('saveCourse', { course: id, ...values(f) })) { s.close(); celebrate(); S.render(); } },
     });
+    s.$('details').open = details;
   };
+  on.info = () => info();
   on.drop_course = () => dropCourse(c);
 
-  const state = sheetState[id] || c.sheet || {};
-  const link = state.url || c.sheet?.url;
-  const failed = state.failed?.length ? `<p class="alert">${h('share_failed', { emails: state.failed.join(', ') })}</p>` : '';
-  const sheetCard = S.api.preview || (S.status && !S.status.mail)
-    ? `<button class="sheet-card" data-do="sheet">${icon('sheet')}<span class="grow"><strong>${h('sheet_title')}</strong><small>${h(S.api.preview ? 'sheet_preview' : 'sheet_off')}</small></span>${icon('next')}</button>`
-    : link
-      ? `<a class="sheet-card" href="${esc(link)}" target="_blank" rel="noopener">${icon('sheet')}<span class="grow"><strong>${h('sheet_open')}</strong><small>${h(c.synced ? 'sheet_synced' : 'sheet_updating')}</small></span>${icon('out')}</a>${failed}`
-      : state.failedSync
-        ? `<button class="sheet-card off" data-do="retry">${icon('sheet')}<span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_retry')}</small></span></button>`
-        : `<div class="sheet-card off" data-tip="sheet_making">${icon('sheet')}<span class="grow"><strong>${h('sheet_title')}</strong><small>${h('sheet_making')}</small></span><b class="spinner"></b></div>`;
   const card = (what, name, title, hint) => `<button class="sheet-card ${what}" data-do="${what}">${icon(name)}<span class="grow"><strong>${h(title)}</strong><small>${h(hint)}</small></span>${icon('next')}</button>`;
 
   const step = (n, title, href) => `<a class="step" href="${href}"><b>${n}</b><strong class="grow">${h(title)}</strong>${icon('next')}</a>`;
@@ -151,7 +139,7 @@ export async function course(id) {
     ${!c.students.length ? step(1, 'step_students', `#/students/${id}`) : ''}
     ${!c.items.length ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
     <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance')}${action(`#/grade/${id}`, 'mark', 'grades')}</div>
-    ${c.students.length ? `<div class="group">${sheetCard}${card('excel', 'download', 'excel_title', 'excel_hint')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
+    ${c.students.length ? `<div class="group">${card('excel', 'download', 'excel_title', 'excel_hint')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
     <div class="list">
       ${row({ ic: 'people', title: h('students'), end: `<em>${c.students.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/students/${id}"`, i: 0 })}
       ${row({ ic: 'chart', title: h('items'), end: `<em>${c.items.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/items/${id}"`, i: 1 })}
@@ -163,12 +151,11 @@ export async function course(id) {
 
 export async function students(id) {
   const c = await call('course', { course: id }); if (!c) return '';
-  const changed = async () => { queueSync(id); await S.render(); };
 
   on.add = async f => {
     const r = await call('addStudents', { course: id, text: f.elements.list.value }); if (!r) return;
     celebrate(t('added_n', { n: r.added + r.changed }));
-    await changed();
+    await S.render();
     // What was left out stays in the box, to be fixed and added again.
     const left = [...r.foreign, ...r.bad], box = document.querySelector('textarea[name=list]');
     if (!left.length) return;
@@ -187,55 +174,15 @@ export async function students(id) {
       copy: [[t('copy_id'), p.id], [t('copy_name'), p.name]],
     };
   };
-  on.student = b => studentSheet(c, c.students.find(x => x.id === b.dataset.id), changed);
+  on.student = b => detailsSheet(c, c.students.find(x => x.id === b.dataset.id), { manage: () => S.render() });
 
   const notes = [['order', 'add_note_1'], ['card', 'add_note_2'], ['check', 'add_note_3']].map(([name, key]) => `<li>${icon(name)}<span>${h(key)}</span></li>`).join('');
   return `${topbar(h('students'), { back: `#/course/${id}` })}
     <form data-do="add" data-tip="add_students" class="composer"><textarea name="list" dir="ltr" spellcheck="false" autocomplete="off" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('step_students')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
     <ul class="notes" data-tip="add_notes">${notes}</ul>
-    ${c.students.length > 8 ? `<div class="search">${icon('search')}<textarea data-on="find" placeholder="${esc(t('search'))}" aria-label="${h('search')}" ${QUIET}></textarea></div>` : ''}
+    ${c.students.length > 8 ? searchBox() : ''}
     <div class="list">${c.students.map((p, i) => row({ lead: avatar(p.name), title: named(p.name), sub: bdi(p.id), end: icon('edit'), attrs: `data-do="student" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"`, i: Math.min(i, 12) })).join('')}</div>`;
-}
-
-// One student: every mark open to be changed, the bonus, a way to write to them, and the way out of the course.
-function studentSheet(c, p, changed) {
-  // What a mark comes to, when bonus or a minus is on it.
-  const sum = i => { const plus = p.gifts[i.id] || 0, now = standing(p), minus = now.off.items[i.id] || 0; return plus || minus ? `<small dir="ltr">${plus ? `<em class="up">+ ${plus}</em>` : ''}${minus ? `<em class="down">− ${minus}</em>` : ''}<span>= ${now.mark(i.id)}</span></small>` : ''; };
-  const facts = () => { const now = standing(p); return [[t('attendance'), now.attended, ''], [t('bonus'), now.left, 'green'], ...(now.minus ? [[t('minus'), `−${now.minus}`, 'red']] : [])].map(([name, n, cls]) => `<span class="chip ${cls}">${esc(name)} <bdi dir="ltr">${n}</bdi></span>`).join(''); };
-  const s = sheet(`<section class="hero small">${avatar(p.name, 'xl')}<h2>${bdi(p.name)}</h2><p dir="ltr">${esc(p.id)}</p></section>
-    <div class="chips center" data-facts>${facts()}</div>
-    <p class="hint center">${h(p.member ? 'is_member' : 'not_member')}</p>
-    ${p.whatsapp ? `<a class="wa wide" href="https://wa.me/${esc(p.whatsapp)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('message_student')}</span></a>` : ''}
-    <h3 class="section">${h('grades')}</h3>
-    ${c.items.length ? `<form data-do="save_marks"><div class="marks">${c.items.map(i => `<label class="mark-line"><span class="grow"><strong>${bdi(i.name)}</strong><span data-sum="${i.id}">${sum(i)}</span></span><span class="mark-in" dir="ltr"><textarea name="${i.id}" data-tip="mark_box" inputmode="decimal" dir="ltr" maxlength="6" placeholder="—" aria-label="${esc(i.name)}" ${QUIET}>${p.scores[i.id] ?? ''}</textarea><small class="max">${i.max ? `/ ${i.max}` : ''}</small></span></label>`).join('')}</div>
-      <button class="wide primary">${h('save_marks')}</button></form><div data-bonus>${bonusButton(c, p)}</div>`
-    : `<p class="muted center">${h('no_items')}</p><a class="wide soft" href="#/items/${c.id}">${h('step_items')}</a>`}
-    <button class="wide soft red apart" data-do="remove" data-tip="remove_student">${icon('trash')}${h('remove_student')}</button>
-    ${p.member ? `<button class="link" data-do="unlink">${h('not_theirs')}</button>` : ''}`, {
-    save_marks: async f => {
-      const typed = c.items.map(i => [i.id, f.elements[i.id].value.trim()]).filter(([item, v]) => v !== String(p.scores[item] ?? ''));
-      if (!typed.length) return s.close();
-      const r = await call('saveScores', { course: c.id, student: p.id, scores: Object.fromEntries(typed) });
-      if (!r) { f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); return; }
-      s.close(); celebrate(p.name); await changed();
-      if (r.back) toast(t('bonus_returned', { n: r.back }));
-    },
-    // Only what the bonus changes is drawn again, so marks that are typed and not saved yet stay.
-    bonus_put: () => bonusSheet(c, p, () => {
-      for (const i of c.items) s.$(`[data-sum="${i.id}"]`).innerHTML = sum(i);
-      s.$('[data-facts]').innerHTML = facts(); s.$('[data-bonus]').innerHTML = bonusButton(c, p);
-      queueSync(c.id);
-    }),
-    unlink: async () => {
-      if (!await confirmSheet(t('reset_ask', { name: p.name }), t('reset_account'), true)) return;
-      if (await call('unlink', { course: c.id, student: p.id })) { s.close(); toast(t('reset_done')); S.render(); }
-    },
-    remove: async () => {
-      if (!await confirmSheet(t('remove_ask', { name: p.name }), t('remove_student'), true)) return;
-      if (await call('removeStudent', { course: c.id, student: p.id })) { s.close(); await changed(); }
-    },
-  });
 }
 
 // Naming a grade item, saying what it is out of, or deleting it: from its own page, or from a long press where marks are entered.
@@ -245,10 +192,10 @@ export function editItem(c, item, done = S.render) {
     ${line('max', t('item_max'), 'inputmode="decimal" maxlength="6" dir="ltr"', item.max)}
     <button class="primary wide">${h('save')}</button></form>
     ${item.id ? `<button class="wide soft red" data-do="remove" data-tip="remove_item">${icon('trash')}${h('delete')}</button>` : ''}`, {
-    save: async f => { if (await call('saveItem', { course: c.id, item: item.id, name: f.elements.name.value, max: f.elements.max.value })) { s.close(); celebrate(); queueSync(c.id); done(); } },
+    save: async f => { if (await call('saveItem', { course: c.id, item: item.id, name: f.elements.name.value, max: f.elements.max.value })) { s.close(); celebrate(); done(); } },
     remove: async () => {
       if (!await confirmSheet(t('remove_item_ask', { name: item.name }), t('delete'), true)) return;
-      if (await call('removeItem', { course: c.id, item: item.id })) { s.close(); queueSync(c.id); done(); }
+      if (await call('removeItem', { course: c.id, item: item.id })) { s.close(); done(); }
     },
   });
   s.$(`textarea[name=${item.name ? 'max' : 'name'}]`).focus();

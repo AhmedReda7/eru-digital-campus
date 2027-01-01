@@ -11,7 +11,7 @@ const password = () => 'pw-' + Math.random().toString(36).slice(2);
 const BOSS = { email: 'boss@eru.test', password: password() };
 
 async function start(t, options) {
-  const server = createApp({ admin: BOSS, ...options }); await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const server = createApp({ admin: BOSS, ...options }), { tick } = server; await new Promise(r => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
   const post = async (path, body = {}, cookie = '', type = 'application/json') => {
@@ -27,22 +27,12 @@ async function start(t, options) {
     await rpc(made.cookie, 'begin');
     return made;
   };
-  return { base, post, rpc, join };
-}
-
-// Stands in for the Apps Script.
-function fakeBridge() {
-  const calls = [];
-  return { calls, key: 'bridge-key', broken: false, async call(payload) {
-    calls.push(payload);
-    if (this.broken) throw new Error('down');
-    return payload.action === 'sync' ? { url: 'https://docs.google.com/spreadsheets/d/' + payload.course, failed: [] } : { ok: true };
-  } };
+  return { base, post, rpc, join, tick };
 }
 
 for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglite]]) test(`${label}: accounts, permissions and sessions`, async t => {
   const { base, post, rpc } = await start(t, { store: make() });
-  assert.deepEqual((await post('status')).body, { mail: false, closed: false });
+  assert.deepEqual((await post('status')).body, { closed: false });
   const taPw = password(), stPw = password();
   const ta = { role: 'ta', name: 'Ahmed Samy', staffId: '700001', email: 'ta@eru.test', password: taPw };
   assert.equal((await post('signup', { ...ta, staffId: '' })).body.error, 'bad_id');
@@ -55,7 +45,7 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   assert.equal(stu.status, 200);
 
   // Nothing opens until the admin, who signs in on the same page, has said yes.
-  assert.deepEqual([(await rpc(made.cookie, 'createCourse', { name: 'DS' })).body, (await post('push-key', {}, made.cookie)).body.error, (await post('sync', { course: 'c1' }, made.cookie)).body.error], [{ error: 'pending' }, 'pending', 'pending']);
+  assert.deepEqual([(await rpc(made.cookie, 'createCourse', { name: 'DS' })).body, (await post('push-key', {}, made.cookie)).body.error], [{ error: 'pending' }, 'pending']);
   assert.equal((await rpc(made.cookie, 'accounts')).body.error, 'pending');
   assert.equal((await post('login', { ...BOSS, password: 'wrong-pass' })).status, 401);
   const boss = await post('login', { email: ' BOSS@eru.test', password: BOSS.password });
@@ -78,10 +68,6 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   assert.equal((await rpc('', 'me')).status, 401);
   assert.equal((await rpc(made.cookie, 'me')).body.result.figure, 'scarf');
   assert.equal((await post('rpc', { name: 'me' }, made.cookie, 'text/plain')).status, 405);
-  assert.deepEqual((await post('sync', { course }, made.cookie)).body.result, { off: true });
-  assert.equal((await post('sync', { course }, stu.cookie)).status, 403);
-  assert.equal((await post('forgot', { email: 'ta@eru.test' })).body.error, 'no_mail');
-  assert.equal((await post('tick', { key: 'anything' })).status, 403);
 
   assert.equal((await post('login', { email: ' TA@eru.test ', password: taPw })).status, 200);
   for (let i = 0; i < 5; i++) assert.equal((await post('login', { email: 'm@eru.test', password: 'wrong-pass' })).status, 401);
@@ -166,108 +152,100 @@ test('a refused account can be corrected at once, and is forgotten after a month
   assert.equal((await post('login', who)).status, 401);
 });
 
-test('course sheets follow changes, and a failure is reported and caught up later', async t => {
-  const bridge = fakeBridge(), { post, rpc, join } = await start(t, { store: fileStore(null), bridge });
-  const ta = await join({ role: 'ta', email: 'ta@eru.test' });
-  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
-  assert.deepEqual((await post('sync', { course }, ta.cookie)).body.result, {});
-  assert.equal(bridge.calls.length, 0); // nothing to write yet
-  await rpc(ta.cookie, 'addStudents', { course, text: '900001 Mariam' });
-  const first = await post('sync', { course }, ta.cookie);
-  assert.equal(first.body.result.url, 'https://docs.google.com/spreadsheets/d/' + course);
-  assert.deepEqual(bridge.calls[0].editors, ['ta@eru.test']);
-  assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.synced, true);
-  await post('sync', { course }, ta.cookie);
-  assert.equal(bridge.calls.length, 1); // unchanged, so not written again
-
-  bridge.broken = true;
-  await rpc(ta.cookie, 'attend', { course, week: 1, student: '900001' });
-  const failed = await post('sync', { course }, ta.cookie);
-  assert.equal(failed.status, 502);
-  assert.equal(failed.body.error, 'sheet_failed');
-  assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.synced, false);
-  bridge.broken = false;
-  assert.equal((await post('tick', { key: 'wrong' })).status, 403);
-  assert.equal((await post('tick', { key: 'bridge-key' })).body.synced, 1);
-  assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.synced, true);
-  const marks = bridge.calls.at(-1).tabs[0].rows;
-  assert.deepEqual([marks[12][1].v, marks[12][3].v], ['900001', 1]); // the first student attended week 1
-});
-
-test('a forgotten password is reset with a mailed code, inside the site', async t => {
-  const bridge = fakeBridge(), { post, rpc } = await start(t, { store: fileStore(null), bridge });
-  const old = password(), fresh = password();
-  const me = await post('signup', { role: 'ta', name: 'Ahmed Samy', staffId: '700001', email: 'ta@eru.test', password: old });
-  assert.deepEqual((await post('forgot', { email: 'nobody@eru.test' })).body, { ok: true });
-  assert.equal(bridge.calls.length, 0);
-  assert.deepEqual((await post('forgot', { email: 'ta@eru.test' })).body, { ok: true });
-  const mail = bridge.calls[0];
-  assert.equal(mail.to, 'ta@eru.test');
-  const code = mail.text.match(/\d{6}/)[0];
-  assert.equal((await post('reset', { email: 'ta@eru.test', code: code === '000000' ? '111111' : '000000', password: fresh })).body.error, 'bad_code');
-  assert.equal((await post('reset', { email: 'ta@eru.test', code, password: 'short' })).body.error, 'weak');
-  const back = await post('reset', { email: 'ta@eru.test', code, password: fresh });
+test('a forgotten password is changed with a code from the admin, inside the site', async t => {
+  const { post, rpc, join } = await start(t, { store: fileStore(null) });
+  const old = password(), fresh = password(), email = 'ta@eru.test';
+  const me = await join({ role: 'ta', email, password: old, whatsapp: 'eru.ta' }), boss = (await post('login', BOSS)).cookie;
+  for (const who of ['nobody@eru.test', email]) assert.deepEqual((await post('forgot', { email: who })).body, { ok: true }); // the same answer
+  const [asked, ...others] = (await rpc(boss, 'resets')).body.result;
+  assert.deepEqual([asked.email, asked.whatsapp, others.length], [email, 'eru.ta', 0]);
+  assert.equal((await rpc(me.cookie, 'giveCode', { user: asked.id })).status, 403);
+  const { code } = (await rpc(boss, 'giveCode', { user: asked.id })).body.result;
+  assert.equal((await post('reset', { email, code: code === '000000' ? '111111' : '000000', password: fresh })).body.error, 'bad_code');
+  assert.equal((await post('reset', { email, code, password: 'short' })).body.error, 'weak');
+  const back = await post('reset', { email: ' TA@eru.test', code, password: fresh });
   assert.equal(back.status, 200);
   assert.equal((await rpc(me.cookie, 'me')).status, 401); // other sessions are signed out
   assert.equal((await rpc(back.cookie, 'me')).status, 200);
-  assert.equal((await post('login', { email: 'ta@eru.test', password: old })).status, 401);
-  assert.equal((await post('login', { email: 'ta@eru.test', password: fresh })).status, 200);
-  assert.equal((await post('reset', { email: 'ta@eru.test', code, password: fresh })).body.error, 'bad_code'); // used once
+  assert.equal((await post('login', { email, password: old })).status, 401);
+  assert.equal((await post('login', { email, password: fresh })).status, 200);
+  assert.equal((await post('reset', { email, code, password: fresh })).body.error, 'bad_code'); // used once
+  assert.deepEqual((await rpc(boss, 'resets')).body.result, []);
+  for (let i = 0; i < 30; i++) await post('forgot', { email: 'nobody@eru.test' });
+  assert.equal((await post('forgot', { email })).status, 429);
 });
 
+// Stands in for whatever calls the site at a given time.
+const fakeClock = (id = 'copy-1') => ({ id, rung: [], broken: false, async ring(at) { if (this.broken) throw new Error('down'); this.rung.push(at); } });
+const PHONE = name => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } });
+
 test('timetable reminders are pushed to the phone, and dead phones are forgotten', async t => {
-  const sent = [], bridge = fakeBridge();
+  const sent = [], clock = fakeClock();
   let now = Date.UTC(2026, 11, 31, 8, 20); // Thursday 10:20 in Cairo
   const push = vapid => async (sub, payload) => {
     if (sub.endpoint.includes('dead')) throw Object.assign(new Error('gone'), { statusCode: 410 });
     sent.push({ key: vapid.publicKey, endpoint: sub.endpoint, note: JSON.parse(payload) });
   };
-  const { post, rpc, join } = await start(t, { store: fileStore(null), bridge, push, now: () => now });
+  const { post, rpc, join, tick } = await start(t, { store: fileStore(null), clock, push, now: () => now });
   const ta = await join({ role: 'ta', email: 'ta@eru.test', lang: 'en' });
   const key = (await post('push-key', {}, ta.cookie)).body.result;
   assert.ok(key.length > 60);
   assert.equal((await post('push-key', {}, ta.cookie)).body.result, key); // made once
-  const sub = name => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } });
-  assert.equal((await post('push', { sub: sub('phone') }, ta.cookie)).status, 200);
-  await post('push', { sub: sub('dead') }, ta.cookie);
-  assert.equal((await post('push', { sub: { endpoint: 'https://evil.example/x', keys: sub('a').keys } }, ta.cookie)).status, 400);
+  assert.equal((await post('push', { sub: PHONE('phone') }, ta.cookie)).status, 200);
+  await post('push', { sub: PHONE('dead') }, ta.cookie);
+  assert.equal((await post('push', { sub: { endpoint: 'https://evil.example/x', keys: PHONE('a').keys } }, ta.cookie)).status, 400);
   await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p2', kind: 'office' });
-  assert.equal((await post('tick', { key: 'bridge-key' })).body.sent, 1);
+  assert.equal(clock.rung.at(-1), now); // ten minutes before it is now
+  assert.equal((await tick()).sent, 1);
   assert.deepEqual(sent[0].note, { title: 'Office hours in 10 minutes', body: '10:30 am', tag: 'eru-10:30' });
   assert.equal(sent[0].key, key);
-  assert.equal((await post('tick', { key: 'bridge-key' })).body.sent, 0); // once only
+  assert.equal((await tick()).sent, 0); // once only, however often it is called
   now += 7 * 864e5;
-  assert.equal((await post('tick', { key: 'bridge-key' })).body.sent, 1); // next week, only the living phone
+  await rpc(ta.cookie, 'me'); // the alarm was lost for a week: any visit sets it again
+  assert.equal(clock.rung.at(-1), now);
+  assert.equal((await tick()).sent, 1); // next week, only the living phone
   assert.equal(sent.length, 2);
   await rpc(ta.cookie, 'setPrefs', { notify: false });
   now += 7 * 864e5;
-  assert.equal((await post('tick', { key: 'bridge-key' })).body.sent, 0);
+  const before = clock.rung.length;
+  await rpc(ta.cookie, 'me');
+  assert.deepEqual([(await tick()).sent ?? 0, clock.rung.length], [0, before]); // nobody wants any, so the site sleeps
 });
 
-test('the clock sleeps until the next reminder, and an edit that needs it sooner wakes it', async t => {
-  const bridge = fakeBridge(), MIN = 60_000;
-  let now = Date.UTC(2026, 11, 31, 6, 0); // Thursday 8:00 in Cairo
-  const { post, rpc, join } = await start(t, { store: fileStore(null), bridge, push: () => async () => {}, now: () => now });
-  const tick = async () => (await post('tick', { key: 'bridge-key' })).body.next, at = (h, m) => Date.UTC(2026, 11, 31, h - 2, m);
+test('the site is called at the next reminder, sooner if an edit needs it, and by its newest copy only', async t => {
+  const clock = fakeClock(), store = fileStore(null), at = (h, m, day = 31) => Date.UTC(2026, 11, day, h - 2, m);
+  let now = at(8, 0); // Thursday in Cairo
+  const options = { store, push: () => async () => {}, now: () => now };
+  const { post, rpc, join, tick } = await start(t, { ...options, clock });
   const ta = await join({ role: 'ta', email: 'ta@eru.test' });
   await post('push-key', {}, ta.cookie);
-  await post('push', { sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/phone', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } } }, ta.cookie);
-  assert.equal(await tick(), at(9, 0)); // nothing planned: once an hour
-  await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p4', kind: 'office' }); // 12:30, the hourly visit is soon enough
-  assert.equal(bridge.calls.length, 0);
+  assert.deepEqual(clock.rung, []); // no phone yet
+  await post('push', { sub: PHONE('phone') }, ta.cookie);
+  assert.deepEqual(clock.rung, [at(24, 1)]); // nothing planned: after midnight
+  await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p4', kind: 'office' }); // 12:30
   await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p1', kind: 'office' }); // 9:00
-  assert.deepEqual(bridge.calls, [{ action: 'wake', at: at(8, 50) }]);
-  await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p1', kind: 'quality' });
-  assert.equal(bridge.calls.length, 1); // already coming in time
-  now = at(8, 53);
-  assert.equal(await tick(), at(9, 53)); // rung, and the next one is hours away
-  now = at(12, 0);
-  assert.equal(await tick(), at(12, 20));
-  // A sheet that could not be written is tried again in ten minutes, not at once and not in an hour.
-  bridge.broken = true; now = at(15, 0);
-  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
-  await rpc(ta.cookie, 'addStudents', { course, text: '900001 Mariam' });
-  assert.equal(await tick(), now + 10 * MIN);
+  await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p1', kind: 'quality' }); // already called in time
+  assert.deepEqual(clock.rung.slice(1), [at(12, 20), at(8, 50)]);
+  now = at(8, 50);
+  assert.equal((await tick()).sent, 1);
+  assert.equal(clock.rung.at(-1), at(12, 20));
+  now = at(12, 20); await tick();
+  assert.deepEqual([clock.rung.at(-1), clock.rung.length], [at(24, 1), 5]);
+  await tick(); // the call left over from before the edit
+  assert.equal(clock.rung.length, 5);
+
+  // A call that could not be booked is booked by the next visitor.
+  clock.broken = true;
+  await rpc(ta.cookie, 'savePeriods', { periods: [{ id: 'p1', from: '14:00', to: '15:00' }] });
+  clock.broken = false; now += 60_000;
+  await rpc(ta.cookie, 'me');
+  assert.equal(clock.rung.at(-1), at(13, 50));
+  // A newer copy of the site takes over at its first visitor, and the old one's calls do nothing.
+  const newer = fakeClock('copy-2'), second = await start(t, { ...options, clock: newer });
+  await second.rpc(ta.cookie, 'me');
+  assert.deepEqual(newer.rung, [at(13, 50)]);
+  now = at(13, 50);
+  assert.deepEqual([await tick(), (await second.tick()).sent], [{}, 1]);
 });
 
 test('a phone can be tried: only your own, not without end, and urgently', async t => {

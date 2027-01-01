@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, tell, app, t, h, esc, icon, ring, face, store, call, closeSheets, stopCamera, paintChrome, foot, langButton, switchLang, LOST } from './ui.js';
+import { S, on, tell, app, t, h, ring, store, call, closeSheets, stopCamera, tabbar, foot, langButton, switchLang, LOST } from './ui.js';
 import { NAME } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
@@ -23,13 +23,7 @@ const PAGES = {
 };
 // The one page of someone who is not let in yet, and the one page of the admin.
 const ONLY = { review: { view: review, depth: 0 }, admin: { view: approvals, depth: 0 } };
-const TABS = {
-  ta: [['home', 'schedule', 'home'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
-  student: [['home', 'schedule', 'home'], ['qr', 'my_qr_short', 'qr'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
-};
-// The tab you are on has a solid icon, your own picture stands for your account, and the courses carry the number of colleagues who are asking you in.
-const nav = tab => `<nav class="tabs"><b class="tabs-mark" dir="ltr">${esc(NAME)}</b>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}>${ic === 'user' ? face(S.me) : icon(ic, page === tab || ic === 'qr')}${page === 'courses' && S.me.invites?.length ? `<b class="badge">${S.me.invites.length}</b>` : ''}<span>${h(label)}</span></a>`).join('')}</nav>`;
-const frame = (html, tab, motion) => `${tab ? nav(tab) : ''}<main class="screen ${tab ? '' : 'bare'} ${motion ? 'in-' + motion : 'still'}">${html}${foot()}</main>`;
+const frame = (html, tab, motion) => `${tab ? tabbar(tab) : ''}<main class="screen ${tab ? '' : 'bare'} ${motion ? 'in-' + motion : 'still'}">${html}${foot()}</main>`;
 
 // In place of a page that could not be read.
 const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; return `<header class="bare-top">${langButton('pill')}</header><section class="lost">${ring(k === 'lost' ? 'wifi_off' : 'wifi')}<h1>${h(k)}</h1><p>${h(k + '_text')}</p><button class="primary wide" data-do="reopen">${h('retry')}</button></section>`; };
@@ -105,7 +99,6 @@ async function start() {
 
 export async function boot(backend) {
   S.api = backend;
-  paintChrome();
   intro();
   watch(again);
   await start();

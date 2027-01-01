@@ -1,8 +1,7 @@
-// The course workbook, laid out like the department's own attendance sheet. This one description
-// becomes the .xlsx file, the shared Google sheet and the table shown on screen, all in English.
+// The course workbook, laid out like the department's own attendance sheet, in English. xlsx.js writes it as a file.
 const UNIVERSITY = ['Egyptian Russian University', 'الجامعة المصرية الروسية']; // as the department's sheet heads it
 
-// How each kind of cell looks, and the colours of the lines. The Google script and the .xlsx writer read the same list.
+// How each kind of cell looks, and the colours of the lines.
 export const STYLES = {
   title: { bold: true, size: 18, align: 'center' },
   university: { bold: true, size: 12, align: 'center' },
@@ -50,24 +49,20 @@ export function taken(weeks) {
 export const less = (mark, minus) => Math.max(0, round(mark - minus));
 // All that a course holds about one student.
 export const recordOf = (course, id) => ({ weeks: course.att[id] || {}, scores: Object.fromEntries(course.items.filter(i => course.scores[i.id]?.[id] !== undefined).map(i => [i.id, course.scores[i.id][id]])), gifts: course.gifts?.[id] || {} });
-// One student as the sheet counts them: every mark with the bonus put on it and the minuses off it, and the bonus that is still on nothing.
+// One student as the sheet counts them: every mark with the bonus put on it and the minuses off it, the bonus that is still on nothing, and all of it together.
 export function standing({ weeks, scores = {}, gifts = {} }) {
-  const all = totals(weeks), off = taken(weeks);
-  return {
-    attended: less(all.attended, off.attendance), bonus: all.bonus, minus: all.minus, off,
-    left: round(all.bonus - off.bonus - Object.values(gifts).reduce((t, n) => t + n, 0)),
-    mark: id => scores[id] === undefined ? null : less(scores[id] + (gifts[id] || 0), off.items[id] || 0),
-  };
+  const all = totals(weeks), off = taken(weeks), attended = less(all.attended, off.attendance);
+  const left = round(all.bonus - off.bonus - Object.values(gifts).reduce((t, n) => t + n, 0));
+  const mark = id => scores[id] === undefined ? null : less(scores[id] + (gifts[id] || 0), off.items[id] || 0);
+  return { attended, bonus: all.bonus, minus: all.minus, off, left, mark, total: round(Object.keys(scores).reduce((t, id) => t + mark(id), 0) + attended + left) };
 }
 
-const titled = name => /^(eng|dr|prof|mr|mrs|ms|miss)\b\.?/i.test(name) ? name : `Eng. ${name}`;
-const two = n => String(n).padStart(2, '0');
+export const titled = name => /^(eng|dr|prof|mr|mrs|ms|miss)\b\.?/i.test(name) ? name : `Eng. ${name}`;
 // The log keeps moments; the sheet shows them as Cairo dates and times.
 const cairo = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 function moment(at) {
   const p = Object.fromEntries(cairo.formatToParts(new Date(at)).map(x => [x.type, x.value]));
-  const serial = (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Date.UTC(1899, 11, 30)) / 864e5;
-  return { serial, text: `${p.year}-${two(p.month)}-${two(p.day)} ${two(p.hour)}:${two(p.minute)}` };
+  return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Date.UTC(1899, 11, 30)) / 864e5;
 }
 
 // A grid being filled: cells are {v, s} or {v, f, s}; rows and columns count from 1.
@@ -143,10 +138,9 @@ function marksSheet(course, { staff, weeks }) {
   course.students.forEach((p, n) => {
     const r = FIRST + n, own = course.att[p.id] || {};
     tab.heights[r] = 30;
-    const now = standing(recordOf(course, p.id)), { off, attended, left } = now, score = item => now.mark(item.id) ?? undefined;
+    const now = standing(recordOf(course, p.id)), { off, attended, left, total } = now, score = item => now.mark(item.id) ?? undefined;
     const sum = list => round(list.reduce((t, x) => t + (typeof x === 'number' ? x : 0), 0));
     const quizScores = quizzes.map(q => score(q.item)).filter(v => v !== undefined);
-    const total = round(sum(course.items.map(score)) + attended + left);
     const at = c => columnName(c) + r;
     const summed = [];
     columns.forEach((col, i) => {
@@ -174,8 +168,6 @@ function marksSheet(course, { staff, weeks }) {
   if (course.students.length) tab.formats.push([FIRST, 2, bottom, 2, '@']); // IDs stay as typed
   tab.freeze = [HEADS + 1, 3];
   tab.repeat = { rows: [HEADS, HEADS + 1], cols: [2, 3] };
-  // For the table on screen: how many rows are headings, how many columns are margin, and the column names.
-  Object.assign(tab, { head: HEADS + 1, skip: 1, titles: columns.slice(1).map(c => c.title) });
   return tab;
 }
 
@@ -184,14 +176,12 @@ function logSheet(name, headings, widths, rows) {
   const tab = grid(name, widths);
   headings.forEach((h, i) => tab.put(1, i + 1, h, 'logHead'));
   rows.forEach(([at, ...rest], n) => {
-    const { serial, text } = moment(at);
-    tab.put(n + 2, 1, serial, 'time', { t: text });
+    tab.put(n + 2, 1, moment(at), 'time');
     rest.forEach((v, i) => tab.put(n + 2, i + 2, v, i === 0 ? 'code' : 'log'));
   });
   tab.boxes.push([1, 1, rows.length + 1, headings.length, 'light']);
   if (rows.length) tab.formats.push([2, 1, rows.length + 1, 1, 'yyyy-mm-dd hh:mm'], [2, 2, rows.length + 1, 2, '@']);
   tab.freeze = [1, 0];
-  Object.assign(tab, { head: 1, skip: 0, titles: headings });
   return tab;
 }
 

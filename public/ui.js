@@ -2,7 +2,7 @@
 import { translate, knownLang, LANGS } from './i18n.js';
 import { esc } from './util.js';
 import { icon } from './icons.js';
-import { FIGURES } from './core.js';
+import { FIGURES, NAME } from './core.js';
 import { TIPS } from './tips.js';
 import { portrait } from './scene.js';
 export { esc, icon };
@@ -35,19 +35,18 @@ export const figurePicker = (role, picked, attrs) => `<div class="faces" role="r
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB' }[S.lang]);
 export const dayName = (d, style = 'long') => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2026, 7, 2 + d)); // 2 August 2026 is a Sunday
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-// The look: '' follows the phone, or 'light' / 'dark'.
-export const look = () => { const v = store.get('mode'); return v === 'light' || v === 'dark' ? v : ''; };
-export function paintChrome() {
-  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = (look() || ((m.getAttribute('media') || '').includes('dark') ? 'dark' : 'light')) === 'dark' ? '#000000' : '#ffffff';
-}
+// How the site is dressed on this device (see theme.js): one of the looks, and '' to follow the phone, or 'light' / 'dark'.
+export const LOOKS = ['moscow', 'cairo', 'badr'];
+export const look = () => document.documentElement.dataset.look;
+export const mode = () => { const v = store.get('mode'); return v === 'light' || v === 'dark' ? v : ''; };
+// The new choice opens in a circle from the button that was pressed, which keeps its place on the screen although everything around it changes size.
 // `after` runs together with the change, so the old picture still shows the old choice.
-export function setLook(next, at, after) {
-  store.set('mode', next);
-  const root = document.documentElement;
-  const apply = () => { if (next) root.dataset.mode = next; else delete root.dataset.mode; paintChrome(); after?.(); };
+export function redress(key, value, from, after) {
+  store.set(key, value);
+  const apply = () => { const was = from.getBoundingClientRect().top; window.dress(); after?.(); scrollBy({ top: from.getBoundingClientRect().top - was, behavior: 'instant' }); };
   if (!document.startViewTransition || still()) return apply();
-  const r = Math.hypot(Math.max(at.x, innerWidth - at.x), Math.max(at.y, innerHeight - at.y));
-  document.startViewTransition(apply).ready.then(() => root.animate({ clipPath: [`circle(0px at ${at.x}px ${at.y}px)`, `circle(${r}px at ${at.x}px ${at.y}px)`] }, { duration: 550, easing: 'cubic-bezier(.4, 0, .2, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+  const b = from.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.startViewTransition(apply).ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 550, easing: 'cubic-bezier(.4, 0, .2, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
 }
 export const go = hash => { if (location.hash === hash) S.render(); else location.hash = hash; };
 // Back to the first screen with exactly one redraw: a second one would wipe what is being typed.
@@ -119,6 +118,12 @@ export const avatar = (name, cls = '') => {
 const otherLang = () => LANGS.find(l => l[0] !== S.lang);
 export const langButton = (cls = 'round') => `<button class="${cls} lang" data-do="lang" lang="${otherLang()[0]}" aria-label="${esc(otherLang()[1])}">${cls === 'round' ? { ar: 'ع', en: 'EN' }[otherLang()[0]] : `${icon('globe')}${esc(otherLang()[1])}`}</button>`;
 export const topbar = (title, { back, actions = '' } = {}) => `<header class="top">${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : ''}<h1>${title}</h1><div class="actions">${actions}${langButton()}</div></header>`;
+// The bar at the foot. The tab you are on has a solid icon, your own picture stands for your account, and the courses carry the number of colleagues who are asking you in.
+const TABS = {
+  ta: [['home', 'schedule', 'home'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
+  student: [['home', 'schedule', 'home'], ['qr', 'my_qr_short', 'qr'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
+};
+export const tabbar = (tab, asking = S.me.invites?.length) => `<nav class="tabs"><b class="tabs-mark" dir="ltr">${esc(NAME)}</b>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}>${ic === 'user' ? face(S.me) : icon(ic, page === tab || ic === 'qr')}${page === 'courses' && asking ? `<b class="badge">${asking}</b>` : ''}<span>${h(label)}</span></a>`).join('')}</nav>`;
 // A box for signing in, which a password manager may fill.
 export const field = (name, label, attrs = '') => `<label class="field"><input name="${name}" placeholder=" " ${attrs}><span>${esc(label)}</span></label>`;
 // Any other box. A phone's password manager takes every <input> for a possible user name and offers a saved password over it, but leaves a text area alone.
@@ -130,6 +135,7 @@ export const foot = () => `<div class="foot">${holdHint()}${credit()}</div>`;
 // A picture in a thin ring, for a page with nothing in it.
 export const ring = name => `<i class="ring">${icon(name)}</i>`;
 export const empty = (iconName, text, extra = '') => `<div class="empty">${ring(iconName)}<p>${esc(text)}</p>${extra}</div>`;
+export const searchBox = () => `<div class="search">${icon('search')}<textarea data-on="find" placeholder="${esc(t('search'))}" aria-label="${h('search')}" ${QUIET}></textarea></div>`;
 // A row starts with a picture (`lead`) or with an icon by its name (`ic`).
 export const row = ({ lead = '', ic, title, sub = '', end = '', tag = 'button', attrs = '', i = 0 }) => `<${tag} class="row-item" style="--i:${i}" ${attrs}>${ic ? `<i class="glyph">${icon(ic)}</i>` : lead}<span class="grow"><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span>${end}</${tag}>`;
 
@@ -280,7 +286,8 @@ export async function scanner(box, onToken) {
   S.timers.push(loop);
   return true;
 }
-export const qrSvg = text => { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); };
+export const qrCode = text => { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q; };
+export const qrSvg = text => qrCode(text).createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 
 export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast(t('copied')); }

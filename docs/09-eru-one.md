@@ -6,11 +6,12 @@ Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build ste
 | Part | Files |
 |---|---|
 | Rules and permissions, shared by server and preview | `public/core.js` |
-| Server: accounts, the admin, sessions, limits, sheets, password mail, reminders | `server.js`, `api/index.js` |
+| Server: accounts, the admin, sessions, limits, reminders | `server.js`, `api/index.js` |
+| The clock: one delayed message that wakes the site for the next reminder | `api/clock.js`, `api/_site.js`, `vercel.json` |
 | Screens | `public/app.js`, `public/views/` |
-| The course sheet (Excel, Google, on screen) and the PDF of marks | `public/workbook.js`, `public/xlsx.js`, `public/sheets.js`, `public/pdf.js` |
-| Opening and looks | `public/intro.js`, `public/scene.js`, `public/theme.js`, `public/brand.js` |
-| Google side: sheets, mail, the five-minute clock | `google/bridge.gs` |
+| The course's Excel file and the PDF of marks | `public/workbook.js`, `public/xlsx.js`, `public/pdf.js`, `public/files.js` |
+| The three looks | `public/style.css`, `public/looks.css`, `public/theme.js`, `public/views/looks.js` |
+| The opening | `public/intro.js`, `public/scene.js`, `public/brand.js` |
 | Single-file preview with trial data | `preview/`, `build-demo.mjs` |
 
 Decision D-19: keep this stack; it is tested, small and fast on phones.
@@ -23,5 +24,4 @@ Written university approval, real database tables instead of one JSON row, backu
 security review.
 
 ## Needed from outside
-- `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SHEETS_URL` and `SHEETS_KEY` in Vercel.
-- The Apps Script, deployed once from a Google account kept for the site.
+- `DATABASE_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in Vercel. Nothing else.

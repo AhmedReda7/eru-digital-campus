@@ -49,22 +49,24 @@ export function auth(page, arg) {
       ${field('name', t('full_name'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
       ${line(number, t(arg === 'ta' ? 'staff_id' : 'student_id'), `required maxlength="20" ${arg === 'student' ? 'inputmode="numeric"' : ''} dir="ltr"`, draft.number)}
       ${line('whatsapp', t('whatsapp_user'), 'maxlength="40" dir="ltr"', draft.whatsapp)}<p class="hint">${h(`whatsapp_why_${arg}`)}</p>
-      ${email(draft.email)}${arg === 'ta' ? `<p class="hint">${h('ta_google')}</p>` : ''}${password(t('password_new'), 'new-password')}
+      ${email(draft.email)}${password(t('password_new'), 'new-password')}
       <button class="primary wide">${h('create_account')}</button></form>`, { back: '#/new' });
   }
   const role = (name, i) => `<a class="role" href="#/new/${name}" style="--i:${i}"><span class="pile" aria-hidden="true">${FIGURES.map(f => `<img src="${portrait(name, f)}" alt="">`).join('')}</span><strong>${h(name)}</strong>${icon('next')}</a>`;
   if (page === 'new') return shell(`${title()}<h2 class="who">${h('who_are_you')}</h2>${role('ta', 0)}${role('student', 1)}`, { back: '#/' });
 
+  // Nothing is mailed. The request shows on the admin's page, and the admin sends a code, which may take a while: so this page can be opened again later.
   if (page === 'forgot') {
-    if (S.status && !S.status.mail) return shell(`${ring('lock')}<h1>${h('forgot_title')}</h1><p class="muted center">${h('forgot_off')}</p>`, { back: '#/' });
-    if (arg === 'code' && S.resetEmail) {
-      on.reset = f => send(f, async () => { await S.api.reset({ email: S.resetEmail, code: f.code.value, password: f.password.value }); S.resetEmail = S.previewCode = null; await enter(); });
-      return shell(`<h1>${h('enter_code')}</h1><p class="muted center">${h('code_sent', { email: S.resetEmail })}</p>
-        ${S.previewCode ? `<p class="note">${h('preview_code', { code: S.previewCode })}</p>` : ''}
-        <form data-do="reset">${field('code', t('code'), 'required maxlength="6" inputmode="numeric" autocomplete="one-time-code" dir="ltr" class="codebox"')}${password(t('password_new'), 'new-password')}<button class="primary wide">${h('change_password')}</button></form>`, { back: '#/forgot' });
+    if (arg === 'code') {
+      const asked = S.resetEmail;
+      on.reset = f => send(f, async () => { await S.api.reset({ email: f.email.value, code: f.code.value, password: f.password.value }); S.resetEmail = S.previewCode = null; await enter(); });
+      return shell(`${ring(asked ? 'send' : 'lock')}<h1>${h(asked ? 'asked_title' : 'enter_code')}</h1><p class="muted center">${h(asked ? 'asked_text' : 'enter_code_text')}</p>
+        ${S.previewCode ? `<p class="note center">${h('preview_code', { code: S.previewCode })}</p>` : ''}
+        <form data-do="reset">${email(asked || '')}${field('code', t('code'), 'required maxlength="6" inputmode="numeric" autocomplete="one-time-code" dir="ltr" class="codebox"')}${password(t('password_new'), 'new-password')}<button class="primary wide">${h('change_password')}</button></form>`, { back: '#/forgot' });
     }
     on.forgot = f => send(f, async () => { const r = await S.api.forgot({ email: f.email.value }); S.resetEmail = f.email.value.trim(); S.previewCode = r?.code; go('#/forgot/code'); });
-    return shell(`${ring('lock')}<h1>${h('forgot_title')}</h1><p class="muted center">${h('forgot_text')}</p><form data-do="forgot">${email()}<button class="primary wide">${h('send_code')}</button></form>`, { back: '#/' });
+    return shell(`${ring('lock')}<h1>${h('forgot_title')}</h1><p class="muted center">${h('forgot_text')}</p><form data-do="forgot">${email()}<button class="primary wide">${h('ask_code')}</button></form>
+      <a class="link center" href="#/forgot/code">${h('have_code')}</a>`, { back: '#/' });
   }
 
   on.login = f => send(f, async () => { await S.api.login({ email: f.email.value, password: f.password.value }); await enter(); });

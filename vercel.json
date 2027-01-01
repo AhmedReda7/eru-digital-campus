@@ -1,7 +1,21 @@
 {
  "framework": null,
  "outputDirectory": "public",
- "regions": ["fra1"],
+ "regions": [
+  "fra1"
+ ],
+ "functions": {
+  "api/clock.js": {
+   "experimentalTriggers": [
+    {
+     "type": "queue/v2beta",
+     "topic": "clock",
+     "retryAfterSeconds": 60,
+     "maxDeliveries": 5
+    }
+   ]
+  }
+ },
  "rewrites": [
   {
    "source": "/api/:p*",
@@ -11,7 +25,12 @@
  "headers": [
   {
    "source": "/sw.js",
-   "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "no-cache"
+    }
+   ]
   },
   {
    "source": "/(.*)",

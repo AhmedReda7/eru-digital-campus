@@ -1,10 +1,11 @@
 // Account: reminders, language, WhatsApp, the university's own sites, the look, signing out and deleting the account.
 import { sample } from '../net.js';
-import { S, on, t, h, esc, icon, bdi, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, face, look, setLook, figurePicker, field, line, celebrate, toast, $$, oops } from '../ui.js';
+import { S, on, t, h, esc, icon, bdi, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, face, mode, redress, figurePicker, field, line, celebrate, toast, $, $$, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed } from '../util.js';
 import { LANGS } from '../i18n.js';
 import { welcome, remember } from '../intro.js';
+import { looksSection, paintPhones } from './looks.js';
 
 // Signs out on this device, after a question unless `ask` is false.
 export async function signOut(ask = true) {
@@ -48,7 +49,7 @@ const LINKS = [
   { ic: 'robot', title: 'bot_faculty', hint: 'bot_faculty_hint', href: 'https://t.me/AI_ERU_BOT', only: 'student' },
 ];
 
-const LOOKS = [['light', 'sun', 'light'], ['dark', 'moon', 'dark'], ['', 'device', 'system']];
+const MODES = [['light', 'sun', 'light'], ['dark', 'moon', 'dark'], ['', 'device', 'system']];
 export async function account() {
   const me = S.me;
   const bell = ringing();
@@ -62,12 +63,11 @@ export async function account() {
     S.me.figure = input.value;
     welcome(S.me, { again: true });
   };
-  on.look = b => {
-    const r = b.getBoundingClientRect();
-    setLook(b.dataset.v, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, () => {
-      for (const x of $$('.looks button')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
-    });
-  };
+  on.mode = b => redress('mode', b.dataset.v, b, () => {
+    for (const x of $$('.modes button')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
+    paintPhones($('.looks'));
+  });
+  on.after = () => paintPhones($('.looks'));
   // The quotations and the opening can each be turned off for good.
   const flip = async key => { if (!await call('setPrefs', { [key]: !me[key] })) return; S.me = await call('me') || S.me; remember(S.me); S.render(); };
   on.quotes = () => flip('quotes');
@@ -90,10 +90,11 @@ export async function account() {
     </div>
     <h3 class="section">${h('uni_links')}</h3>
     <div class="list">${LINKS.filter(x => !x.only || x.only === me.role).map((x, i) => row({ ic: x.ic, title: h(x.title), sub: x.hint ? h(x.hint) : `<bdi dir="ltr">${x.sub}</bdi>`, end: icon('out'), tag: 'a', attrs: `href="${x.href}" target="_blank" rel="noopener"`, i })).join('')}</div>
+    ${looksSection()}
+    <h3 class="section">${h('look')}</h3>
+    <div class="modes">${MODES.map(([v, ic, key]) => `<button data-do="mode" data-tip="look_${v || 'system'}" data-v="${v}" class="${mode() === v ? 'on' : ''}" aria-pressed="${mode() === v}">${icon(ic)}<span>${h(key)}</span></button>`).join('')}</div>
     <h3 class="section">${h('your_figure')}</h3>
     ${figurePicker(me.role, me.figure, 'data-on="figure"')}
-    <h3 class="section">${h('look')}</h3>
-    <div class="looks">${LOOKS.map(([v, ic, key]) => `<button data-do="look" data-tip="look_${v || 'system'}" data-v="${v}" class="${look() === v ? 'on' : ''}" aria-pressed="${look() === v}">${icon(ic)}<span>${h(key)}</span></button>`).join('')}</div>
     <button class="wide soft" data-do="logout">${icon('exit')}${h('logout')}</button>
     <button class="wide soft red" data-do="erase">${icon('trash')}${h('erase')}</button>
     ${S.api.preview ? `<p class="fine">${h('preview_note')}</p><button class="link" data-do="try_net">${h('try_net')}</button><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}

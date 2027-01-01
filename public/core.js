@@ -1,6 +1,6 @@
 // Domain rules and permissions. The same file runs on the server and in the single-device preview.
 import { LANGS, knownLang } from './i18n.js';
-import { gradeBook, byId, itemGroup, recordOf, standing, totals, round, STYLES, BORDERS } from './workbook.js';
+import { byId, itemGroup, recordOf, standing, totals, round } from './workbook.js';
 export { totals };
 
 export class AppError extends Error { constructor(code) { super(code); this.code = code; } }
@@ -47,6 +47,9 @@ export const DAY_TYPES = { ta: ['off', 'research'], student: ['off'] };
 const DEFAULT_PERIODS = [['09:00', '10:30'], ['10:30', '12:00'], ['12:00', '12:30'], ['12:30', '15:00']];
 const MAX_STUDENTS = 600;
 const MAX_INVITES = 20; // colleagues asked into one course who have not answered yet
+export const MAX_PLACES = 6; // where one period of an assistant may be held at once; a student is in one place
+const CODE_LIFE = 864e5, CODE_TRIES = 5; // a code for a new password works for a day
+export const ASKED_LIFE = 7 * 864e5; // a request for one is forgotten after a week
 export const KEPT_DAYS = 7, KEPT = KEPT_DAYS * 864e5; // a removed course can still be brought back this long
 const LOG_LIMIT = 4000; // the newest lines of each history are kept
 export const FACULTY = 'Faculty of Artificial Intelligence';
@@ -54,15 +57,27 @@ export const FACULTY = 'Faculty of Artificial Intelligence';
 export const FIGURES = ['man', 'scarf', 'hair'];
 const DETAILS = ['courseCode', 'department', 'faculty']; // the course card of the sheet
 
-export const emptyState = secret => ({ v: 3, secret, seq: 0, users: [], courses: [], bin: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
-// Brings a state kept by an earlier version up to date: a WhatsApp name belongs to a person now, not to a course, and nobody waits to be confirmed.
+export const emptyState = secret => ({ v: 4, secret, seq: 0, users: [], courses: [], bin: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
+// Brings a state kept by an earlier version up to date.
 export function upgrade(s) {
-  if (s.v >= 3) return s;
-  s.v = 3; s.bin = [];
-  for (const c of s.courses) {
-    for (const [id, name] of Object.entries(c.contacts || {})) { const u = person(s, id); if (u) u.whatsapp ||= name; }
-    for (const key of ['confirmed', 'requests', 'contacts', 'section', 'term']) delete c[key];
-    Object.assign(c, { gifts: {}, invites: [] }); touch(c);
+  // A WhatsApp name belongs to a person now, not to a course, and nobody waits to be confirmed.
+  if (!(s.v >= 3)) {
+    s.bin = [];
+    for (const c of s.courses) {
+      for (const [id, name] of Object.entries(c.contacts || {})) { const u = person(s, id); if (u) u.whatsapp ||= name; }
+      for (const key of ['confirmed', 'requests', 'contacts', 'section', 'term']) delete c[key];
+      Object.assign(c, { gifts: {}, invites: [] });
+    }
+  }
+  // No Google sheet is kept in step any more, a period may be held in several places, and codes for a new password come from the admin.
+  if (!(s.v >= 4)) {
+    for (const c of [...s.courses, ...s.bin.map(x => x.course)]) for (const key of ['rev', 'syncedRev', 'sheet']) delete c[key];
+    for (const slot of s.users.flatMap(u => Object.values(u.schedule))) {
+      if (CLASSES.includes(slot.kind)) slot.places = slot.building || slot.lab ? [{ building: slot.building || '', lab: slot.lab || '' }] : [];
+      delete slot.building; delete slot.lab;
+    }
+    s.resets = {}; delete s.wake;
+    s.v = 4;
   }
   return s;
 }
@@ -126,7 +141,7 @@ export const approved = u => !u.state || u.state === 'new';
 // The number on the person's card: a student's own, or an assistant's.
 const numberOf = u => u.role === 'ta' ? u.staffId : u.studentId;
 const holderOf = (s, role, number) => s.users.find(u => u.role === role && numberOf(u) === number && approved(u));
-const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
+export const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
 export function signUp(s, { role, name, email, studentId, staffId, whatsapp, pass, lang, figure }, now = Date.now()) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
   email = cleanEmail(email); name = english(name, 80); whatsapp = cleanWhatsapp(whatsapp);
@@ -146,14 +161,31 @@ export function adminAccount(s) {
 }
 // Takes an account away, with its sessions. A student's marks stay on the lists they are on, under their ID; a course goes only with its last assistant.
 export function dropAccount(s, id) {
+  delete s.resets[person(s, id)?.email];
   for (const c of s.courses) {
-    if (c.tas.includes(id)) { c.tas = c.tas.filter(x => x !== id); touch(c); }
+    c.tas = c.tas.filter(x => x !== id);
     c.invites = c.invites.filter(x => x.user !== id && x.by !== id);
   }
   s.courses = s.courses.filter(c => c.tas.length);
   s.bin = s.bin.filter(x => x.by !== id);
   s.users = s.users.filter(u => u.id !== id);
   for (const [k, v] of Object.entries(s.logins)) if (v.user === id) delete s.logins[k];
+}
+// A forgotten password. Nothing is mailed from here: its owner asks, the admin makes a code and hands it to them, and it works once.
+// The caller answers the same whether or not the address has an account.
+export function askReset(s, email, now = Date.now()) {
+  const u = s.users.find(x => x.email === cleanEmail(email) && x.state !== 'refused');
+  if (u) s.resets[u.email] ||= { at: now }; // one that is waiting, or its code, is left as it is
+}
+export const resetStale = (r, now) => now - r.at > ASKED_LIFE;
+const codeSign = (s, email, code) => sign(s, `reset.${email}.${digits(code).trim()}`);
+// Whether this is the code the admin gave. Each wrong one is counted.
+export function codeFits(s, email, code, now = Date.now()) {
+  const r = s.resets[email];
+  if (!r?.hash || r.until < now || r.tries >= CODE_TRIES) return false;
+  if (codeSign(s, email, code) === r.hash) return true;
+  r.tries += 1;
+  return false;
 }
 // One name is written in many ways: Mohamed and Mohammed, Youssef and Yousef, two names or the whole four.
 const soundOf = name => String(name).normalize('NFD').toLowerCase().replace(/\([^)]*\)/g, ' ').split(/[^a-z]+/).filter(Boolean)
@@ -173,7 +205,6 @@ const need = (u, role) => { if (u.role !== role) fail('forbidden'); };
 // An assistant reaches only the courses they made or were invited to.
 const mine = (s, u, id) => { const c = courseOf(s, id); if (u.role !== 'ta' || !c.tas.includes(u.id)) fail('forbidden'); return c; };
 const enrolled = (c, studentId) => c.students.find(x => x.id === studentId) || fail('not_in_course');
-const touch = c => { c.rev += 1; };
 const staffOf = (s, c) => c.tas.map(id => person(s, id)?.name).filter(Boolean);
 const itemIn = (c, id) => c.items.find(i => i.id === id) || fail('not_found');
 const details = (given, old) => Object.fromEntries(DETAILS.map(k => [k, english(given[k] ?? old[k], k === 'faculty' || k === 'department' ? 80 : 30, true)]));
@@ -253,6 +284,20 @@ const actions = {
     }
     return { left };
   },
+  // A code for someone who forgot their password. It is shown once, to the admin, who sends it to the owner of the account.
+  giveCode(s, u, { user }, now) {
+    need(u, 'admin');
+    const x = person(s, user), asked = x && s.resets[x.email] || fail('not_found');
+    const code = String(globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
+    Object.assign(asked, { hash: codeSign(s, x.email, code), until: now + CODE_LIFE, tries: 0 });
+    s.audit.push({ at: now, by: u.id, what: 'reset_code', user: x.id });
+    return { code };
+  },
+  dropReset(s, u, { user }) {
+    need(u, 'admin');
+    delete s.resets[person(s, user)?.email];
+    return { ok: true };
+  },
   // The owner of a new account has read that it was approved.
   begin(s, u) { delete u.state; return { ok: true }; },
 
@@ -286,13 +331,15 @@ const actions = {
     return { ok: true };
   },
   // An empty kind clears the box.
-  saveSlot(s, u, { day, period, kind, course, building, lab }) {
+  saveSlot(s, u, { day, period, kind, course, places = [] }) {
     if (!DAYS.includes(day) || !u.periods.some(p => p.id === period)) fail('bad_input');
     const key = `${day}:${period}`;
     if (!kind) delete u.schedule[key];
     else {
       if (!KINDS[u.role].includes(kind)) fail('bad_input');
-      u.schedule[key] = CLASSES.includes(kind) ? { kind, course: english(course, 80), building: text(building, 40, true), lab: text(lab, 40, true) } : { kind };
+      if (!Array.isArray(places) || places.length > (u.role === 'ta' ? MAX_PLACES : 1)) fail('bad_input');
+      const at = places.map(p => ({ building: text(p?.building, 40, true), lab: text(p?.lab, 40, true) })).filter(p => p.building || p.lab);
+      u.schedule[key] = CLASSES.includes(kind) ? { kind, course: english(course, 80), places: at } : { kind };
     }
     return { ok: true };
   },
@@ -307,7 +354,7 @@ const actions = {
 
   createCourse(s, u, given) {
     need(u, 'ta');
-    const c = { id: nid(s, 'c'), name: english(given.name, 80), ...details(given, { faculty: FACULTY }), tas: [u.id], invites: [], students: [], items: [], att: {}, scores: {}, gifts: {}, log: { grades: [], attendance: [] }, groupLink: cleanGroup(given.groupLink), sheet: null, rev: 1, syncedRev: 0 };
+    const c = { id: nid(s, 'c'), name: english(given.name, 80), ...details(given, { faculty: FACULTY }), tas: [u.id], invites: [], students: [], items: [], att: {}, scores: {}, gifts: {}, log: { grades: [], attendance: [] }, groupLink: cleanGroup(given.groupLink) };
     if (given.whatsapp !== undefined) u.whatsapp = cleanWhatsapp(given.whatsapp); // one name for all of an assistant's courses
     s.courses.push(c);
     return { id: c.id };
@@ -317,7 +364,7 @@ const actions = {
     const wanted = digits(code).trim().toUpperCase();
     const c = s.courses.find(x => joinCode(s, x) === wanted) || fail('bad_code');
     c.invites = c.invites.filter(x => x.user !== u.id);
-    if (!c.tas.includes(u.id)) { c.tas.push(u.id); touch(c); }
+    if (!c.tas.includes(u.id)) c.tas.push(u.id);
     return { id: c.id };
   },
   // The other way in: an assistant asks a colleague by their staff ID. Nothing opens until the colleague says yes.
@@ -340,14 +387,13 @@ const actions = {
     need(u, 'ta');
     const c = s.courses.find(x => x.id === course && x.invites.some(i => i.user === u.id)) || fail('not_found');
     c.invites = c.invites.filter(x => x.user !== u.id);
-    if (accept) { c.tas.push(u.id); touch(c); }
+    if (accept) c.tas.push(u.id);
     return { id: c.id };
   },
   saveCourse(s, u, given) {
     const c = mine(s, u, given.course);
     const next = { name: english(given.name, 80), ...details(given, c) }, groupLink = cleanGroup(given.groupLink ?? c.groupLink);
     if (given.whatsapp !== undefined) u.whatsapp = cleanWhatsapp(given.whatsapp);
-    if (Object.entries(next).some(([k, v]) => v !== (c[k] ?? ''))) touch(c);
     Object.assign(c, next, { groupLink });
     return { ok: true };
   },
@@ -364,7 +410,7 @@ const actions = {
   restoreCourse(s, u, { course }, now) {
     const kept = binOf(s, u, now).find(x => x.course.id === course) || fail('not_found'), c = kept.course;
     s.bin = s.bin.filter(x => x !== kept);
-    c.tas = c.tas.filter(id => person(s, id)); touch(c);
+    c.tas = c.tas.filter(id => person(s, id));
     s.courses.push(c);
     return { id: c.id };
   },
@@ -372,7 +418,7 @@ const actions = {
     const c = mine(s, u, course);
     if (c.tas.length < 2) fail('last_ta');
     c.tas = c.tas.filter(id => id !== u.id);
-    c.invites = c.invites.filter(x => x.by !== u.id); touch(c);
+    c.invites = c.invites.filter(x => x.by !== u.id);
     return { ok: true };
   },
   addStudents(s, u, { course, text: raw }) {
@@ -384,7 +430,6 @@ const actions = {
       if (!old) { if (c.students.length >= MAX_STUDENTS) fail('too_many_students'); c.students.push(p); added++; }
       else if (old.name !== p.name) { old.name = p.name; changed++; }
     }
-    if (added || changed) touch(c);
     return { added, changed, bad: bad.slice(0, 20), foreign: foreign.slice(0, 20) };
   },
   removeStudent(s, u, { course, student }) {
@@ -395,7 +440,6 @@ const actions = {
     for (const scores of Object.values(c.scores)) delete scores[student];
     if (c.log) for (const kind of ['grades', 'attendance']) c.log[kind] = c.log[kind].filter(line => line[1] !== student);
     s.audit.push({ at: Date.now(), by: u.id, what: 'remove_student', course: c.id, student });
-    touch(c);
     return { ok: true };
   },
   saveItem(s, u, { course, item, name, max }, now) {
@@ -410,7 +454,6 @@ const actions = {
       if (c.items.length >= 40) fail('bad_input');
       c.items.push({ id: nid(s, 'i'), name: label, max: top });
     }
-    touch(c);
     return { ok: true };
   },
   removeItem(s, u, { course, item }, now) {
@@ -422,7 +465,6 @@ const actions = {
     // The minuses that were taken from it go with it.
     for (const box of Object.values(c.att).flatMap(Object.values)) if (box.from?.[item]) { box.minus -= box.from[item]; delete box.from[item]; }
     s.audit.push({ at: now, by: u.id, what: 'remove_item', course: c.id, item });
-    touch(c);
     return { ok: true };
   },
 
@@ -434,7 +476,6 @@ const actions = {
       box.present = !!present;
       note(c, 'attendance', [now, student, w, 0, bonusLeft(c, student), present ? 'Attendance' : 'Attendance cancelled']);
     }
-    touch(c);
     return told(c, student);
   },
   // A minus is taken from the bonus, the attendance or any grade item except the midterm. A negative amount takes it back.
@@ -463,14 +504,12 @@ const actions = {
       if (moved && item) note(c, 'grades', [now, student, item.name, had, net(c, student, from), `Minus${undone}`]);
       else if (moved) note(c, 'attendance', [now, student, w, from === 'bonus' ? -moved : 0, bonusLeft(c, student), from === 'bonus' ? `Minus${undone}` : `Minus ${Math.abs(moved)} from attendance${undone}`]);
     }
-    touch(c);
     return { ...told(c, student), back };
   },
   score(s, u, { course, item, student, score }, now) {
     const c = mine(s, u, course);
     enrolled(c, student);
     const back = setMark(c, student, item, readMark(c, item, score), now);
-    touch(c);
     return { ...told(c, student), back };
   },
   // Several marks of one student at once, from the students page. An empty box takes a mark away. One wrong mark, and none is saved.
@@ -480,7 +519,6 @@ const actions = {
     if (!given.length) fail('bad_input');
     const marks = given.map(([item, v]) => [itemIn(c, item).id, String(v ?? '').trim() ? readMark(c, item, v) : null]);
     const back = marks.reduce((sum, [item, v]) => sum + setMark(c, student, item, v, now), 0);
-    touch(c);
     return { ...told(c, student), back };
   },
   // Bonus goes on a mark for as long as the mark stays within what the item is out of. What is not put anywhere stays bonus. A negative amount takes it back.
@@ -495,7 +533,6 @@ const actions = {
     putGift(c, student, item, had + n);
     note(c, 'grades', [now, student, name, before, net(c, student, item), n > 0 ? 'Bonus added' : 'Bonus taken back']);
     note(c, 'attendance', [now, student, '', -n, bonusLeft(c, student), `Bonus ${n > 0 ? 'put on' : 'back from'} ${name}`]);
-    touch(c);
     return told(c, student);
   },
 
@@ -531,6 +568,14 @@ const queries = {
       return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: holderOf(s, x.role, numberOf(x)) ? 'used' : times[`${x.role} ${numberOf(x)}`] > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
     });
   },
+  // Who forgot their password, oldest first. `given`: a code was made that still works.
+  resets(s, u, _, now) {
+    need(u, 'admin');
+    return s.users.filter(x => s.resets[x.email] && !resetStale(s.resets[x.email], now)).map(x => {
+      const r = s.resets[x.email];
+      return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, whatsapp: x.whatsapp || '', at: r.at, given: r.until > now && r.tries < CODE_TRIES };
+    }).sort((a, b) => a.at - b.at);
+  },
   // The weeks of the assistants who teach a student.
   taSchedules(s, u, _, now) {
     need(u, 'student');
@@ -559,7 +604,7 @@ const queries = {
     if (u.role === 'ta') {
       const c = mine(s, u, course);
       return {
-        id: c.id, name: c.name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, whatsapp: u.whatsapp || '', sheet: c.sheet, synced: c.syncedRev === c.rev, owner: c.tas[0] === u.id,
+        id: c.id, name: c.name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, whatsapp: u.whatsapp || '', owner: c.tas[0] === u.id,
         tas: c.tas.map(id => ({ id, name: person(s, id)?.name || '', email: person(s, id)?.email || '', me: id === u.id })),
         invites: c.invites.map(x => ({ user: x.user, name: person(s, x.user)?.name || '' })),
         students: [...c.students].sort(byId).map(p => { const a = accountOf(s, p.id); return { id: p.id, name: p.name, member: !!a, whatsapp: a?.whatsapp || '', ...structuredClone(recordOf(c, p.id)) }; }),
@@ -587,7 +632,7 @@ const queries = {
 };
 
 // All that an account may do while it is not approved, and all that the admin may do.
-const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide'];
+const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide', 'resets', 'giveCode', 'dropReset'];
 export function run(state, userId, name, args = {}, now = Date.now()) {
   const u = state.users.find(x => x.id === userId) || fail('auth');
   if (u.role === 'admin' && !ADMIN.includes(name)) fail('forbidden');
@@ -596,14 +641,6 @@ export function run(state, userId, name, args = {}, now = Date.now()) {
   return fn(state, u, args && typeof args === 'object' ? args : {}, now);
 }
 export const isAction = name => Object.hasOwn(actions, name);
-
-/* ---------- the shared sheet of a course ---------- */
-// The same workbook the .xlsx file holds, as the Google script takes it.
-export function sheetData(s, c) {
-  const safe = v => typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : v; // text is never read as a formula
-  const tabs = gradeBook(c, { staff: staffOf(s, c), weeks: OPEN_WEEKS }).map(({ repeat, head, skip, titles, ...tab }) => ({ ...tab, rows: tab.rows.map(row => row.map(x => x && { ...x, v: safe(x.v) })) }));
-  return { course: c.id, rev: c.rev, title: `${c.name} - ${NAME}`, editors: c.tas.map(id => person(s, id)?.email).filter(Boolean), styles: STYLES, borders: BORDERS, tabs };
-}
 
 /* ---------- reminders for the timetable ---------- */
 export function wallClock(now, zone = 'Africa/Cairo') {
@@ -630,8 +667,9 @@ export function dueReminders(s, now) {
   for (const r of due) s.sent[r.key] = now;
   return due.map(({ key, ...r }) => ({ ...r, left: Math.max(0, r.left) }));
 }
-// When the next of today's reminders has to go out, or null when none is left today.
-export function nextReminder(s, now) {
+// When to look next: at the next of today's reminders, or just after midnight when none is left today. Null while nobody wants any.
+export function nextWake(s, now) {
+  if (!s.users.some(u => u.notify && u.push?.length)) return null;
   const waits = [...toRing(s, now)].map(r => Math.max(0, r.left - LEAD));
-  return waits.length ? now - now % 60_000 + Math.min(...waits) * 60_000 : null;
+  return now - now % 60_000 + (waits.length ? Math.min(...waits) : 24 * 60 + 1 - wallClock(now).minutes) * 60_000;
 }

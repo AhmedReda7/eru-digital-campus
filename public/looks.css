@@ -1,0 +1,233 @@
+/* The other two looks. Each sets the names of style.css again, in light and in dark, and then changes some shapes. Cairo, the third, is style.css by itself.
+   Colours are solid: where a gradient stands here, its parts meet at a hard edge, as on a flag. */
+
+/* ========== Moscow: the white, blue and red of the Russian flag, with rings around what matters, coloured tiles and cards ========== */
+[data-look=moscow] {
+  --bg: #fff; --fill: #eff3fa; --fill-2: #d9e2f1; --ink: #0c1730; --muted: #55617b; --line: #e1e8f3; --edge: #bcc8de;
+  --white: #cdd7e8; --blue: #0a3fa8; --flag-red: #d52b1e; --tint: #e3ebf9; --on-tint: #0a3fa8;
+  --accent: #0a3fa8; --on-accent: #fff; --pick: #0a3fa8; --on-pick: #fff; --hot: #d52b1e; --on-hot: #fff; --hot-ink: #c8241a;
+  --bad: #d52b1e; --red: #c8241a; --ok: #0a7a43; --green: #0a7a43; --amber: #935000; --warn: #fdf0cf;
+  --up: #fff; --up-fill: #eff3fa; --up-fill-2: #d9e2f1;
+  color-scheme: light;
+  --flag: linear-gradient(90deg, var(--white) 0 33.34%, var(--blue) 0 66.67%, var(--flag-red) 0);
+  --rings: conic-gradient(from 6deg, var(--white) 0 108deg, #0000 0 120deg, var(--blue) 0 228deg, #0000 0 240deg, var(--flag-red) 0 348deg, #0000 0);
+}
+.dark[data-look=moscow] {
+  --bg: #0a1120; --fill: #161f33; --fill-2: #28344f; --ink: #eef3fc; --muted: #98a5c0; --line: #1b253b; --edge: #3c4a6b;
+  --white: #eef3fc; --blue: #4a82f0; --flag-red: #e5392b; --tint: #1b2a4a; --on-tint: #8fb2ff;
+  --accent: #2a62d3; --pick: #2a62d3; --hot: #dc3426; --hot-ink: #ff7467; --bad: #dc3426; --red: #ff7467; --ok: #0f8048; --green: #3fce80; --amber: #ffb340; --warn: #3a2d10;
+  --up: #121a2c; --up-fill: #1e2940; --up-fill-2: #303d5b;
+  color-scheme: dark;
+}
+[data-look=moscow] :is(.primary, .soft, .line, .submit, .adjust, .btn, .wa, .wide.yes, .no-net) { border-radius: 16px; }
+[data-look=moscow] .camera { background: var(--accent); color: var(--on-accent); }
+[data-look=moscow] .round:not(.back, .lang) { background: var(--fill); }
+[data-look=moscow] .top { margin-bottom: 10px; }
+[data-look=moscow] .top::after, [data-look=moscow] .campus-name::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: var(--flag); }
+[data-look=moscow] .campus-name { position: relative; padding-bottom: 18px; }
+[data-look=moscow] .campus-name::after { width: 84px; height: 4px; margin-inline: auto; border-radius: 4px; }
+/* the three-coloured ring, around whatever is now, chosen or yours */
+[data-look=moscow] :is(.day.today b, .hero .avatar.xl, .ta.on .avatar, .tabs a.on .avatar) { position: relative; overflow: visible; box-shadow: none; }
+[data-look=moscow] :is(.day.today b, .hero .avatar.xl, .ta.on .avatar, .tabs a.on .avatar)::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: var(--rings); -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - 3.5px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, #0000 calc(100% - 3.5px), #000 calc(100% - 3px)); }
+[data-look=moscow] .tabs a.on .avatar::before { inset: -4px; -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, #0000 calc(100% - 2.5px), #000 calc(100% - 2px)); }
+[data-look=moscow] .avatar img { border-radius: 50%; }
+[data-look=moscow] .faces input:checked + img { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--white), 0 0 0 7px var(--blue), 0 0 0 9px var(--flag-red); }
+/* the days are circles, with a dot under them for each entry */
+[data-look=moscow] .days { border: 0; margin-inline: -4px; padding-block: 12px 4px; }
+[data-look=moscow] .day { gap: 9px; padding: 0; color: var(--ink); font-size: 13.5px; }
+[data-look=moscow] .day b { display: grid; place-items: center; width: min(46px, 100% - 8px); aspect-ratio: 1; border-radius: 50%; background: var(--fill); transition: background .2s, color .2s; }
+[data-look=moscow] .day.on b { background: var(--accent); color: var(--on-accent); }
+[data-look=moscow] .day.on::after { display: none; }
+[data-look=moscow] .day small i { width: 5px; height: 5px; background: var(--blue); opacity: 1; }
+[data-look=moscow] .day small .ic { color: var(--muted); }
+/* the term: twelve boxes on a card */
+[data-look=moscow] .term { margin-block: 4px 2px; padding: 12px 14px 14px; border-radius: 18px; background: var(--fill); }
+[data-look=moscow] .bars { gap: 5px; margin-top: 11px; padding-inline: 2px; }
+[data-look=moscow] .bars i { height: 17px; border-radius: 6px; }
+[data-look=moscow] .bars .done { background: var(--blue); }
+[data-look=moscow] .bars .mid { flex: 1; background: none; border: 1.5px dashed var(--amber); }
+[data-look=moscow] .bars .now { overflow: visible; background: var(--up); box-shadow: 0 0 0 2px var(--fill), 0 0 0 4px var(--flag-red); }
+[data-look=moscow] .bars .now::after { border-radius: 6px; }
+/* a choice between a few things: one raised on a tray */
+[data-look=moscow] :is(.types, .pages, .tabline) { display: flex; gap: 4px; padding: 4px; border: 0; border-radius: 16px; background: var(--fill); }
+[data-look=moscow] .types { flex-wrap: nowrap; }
+[data-look=moscow] :is(.types .chip-btn, .pages button, .tabline button) { flex: 1 1 auto; justify-content: center; min-height: 42px; padding-inline: 6px; border-radius: 12px; background: none; color: var(--muted); font-size: 15px; font-weight: 600; }
+[data-look=moscow] :is(.types, .pages, .tabline) .on { background: var(--bg); color: var(--ink); box-shadow: 0 1px 5px #0c173026; }
+[data-look=moscow] .tabline .on::after { display: none; }
+[data-look=moscow] .tabline .on .ic { color: var(--blue); }
+[data-look=moscow] .pages { margin-bottom: 10px; }
+/* a period: its hours at the side, and a card with a tile in the colour of its kind */
+[data-look=moscow] .slot { display: grid; grid-template-columns: 66px auto 1fr; gap: 12px; min-height: 84px; margin-bottom: 8px; padding: 0 14px 0 0; }
+[dir=rtl][data-look=moscow] .slot { padding: 0 0 0 14px; }
+[data-look=moscow] .slot::before { content: ''; grid-area: 1 / 2 / 2 / 4; align-self: stretch; margin-inline: 0 -14px; border-radius: 20px; background: var(--fill); }
+[data-look=moscow] .slot > * { grid-row: 1; }
+[data-look=moscow] .slot time { grid-column: 1; justify-items: start; }
+[data-look=moscow] .slot .at { grid-column: 2; position: relative; margin-inline-start: 13px; }
+[data-look=moscow] .slot .grow { grid-column: 3; position: relative; padding-block: 10px; }
+[data-look=moscow] .slot.free::before { background: none; border: 1.5px dashed var(--edge); }
+[data-look=moscow] .lead, [data-look=moscow] .live .lead { width: 48px; height: 48px; margin: 0; border-radius: 15px; background: var(--tile, var(--blue)); color: #fff; }
+[data-look=moscow] .lead .avatar { display: none; }
+[data-look=moscow] .lead > i, [data-look=moscow] .live .lead > i { position: static; display: grid; width: auto; height: auto; border: 0; background: none; color: inherit; }
+[data-look=moscow] .lead .ic { width: 25px; height: 25px; }
+[data-look=moscow] .lead.none { background: var(--fill); color: var(--muted); box-shadow: none; }
+[data-look=moscow] .slot[data-kind=lecture] { --tile: var(--flag-red); } [data-look=moscow] .slot[data-kind=office] { --tile: #47536e; } [data-look=moscow] .slot[data-kind=quality] { --tile: #0a7a43; }
+[data-look=moscow] .live .lead { box-shadow: 0 0 0 2.5px var(--fill), 0 0 0 5px var(--hot); }
+[data-look=moscow] .live .at::before { inset: -4px; border-radius: 19px; }
+[data-look=moscow] .live em { bottom: -11px; }
+[data-look=moscow] .live .grow { padding-inline-start: 6px; }
+[data-look=moscow] .slots ~ .row-item .glyph { width: 46px; }
+/* pictures of things stand on a pale tile */
+[data-look=moscow] .glyph { width: 46px; height: 46px; border-radius: 15px; background: var(--tint); color: var(--on-tint); }
+[data-look=moscow] .glyph .ic { width: 24px; height: 24px; }
+[data-look=moscow] .row-item:has(> .glyph) { min-height: 66px; }
+[data-look=moscow] .sheet-card > .ic:first-child { box-sizing: content-box; width: 25px; height: 25px; padding: 11px; border-radius: 15px; background: var(--tint); }
+[data-look=moscow] .ring { background: var(--tint); color: var(--on-tint); box-shadow: none; }
+[data-look=moscow] .kind i { background: var(--tint); color: var(--on-tint); }
+[data-look=moscow] .kind.on i { background: var(--pick); color: var(--on-pick); }
+/* a course: attendance on blue, grades on red */
+[data-look=moscow] .hero .avatar.xl { width: 88px; height: 88px; margin-block: 10px 14px; }
+[data-look=moscow] .action { background: var(--accent); color: #fff; box-shadow: none; }
+[data-look=moscow] .action + .action { background: var(--bad); }
+[data-look=moscow] .action .ic { color: inherit; }
+[data-look=moscow] :is(.step, .code-chip, .who-card, .applicant, .box:not(.on)) { background: var(--fill); box-shadow: none; border: 0; }
+[data-look=moscow] .who-card :is(.soft, .adjust:not(.go-next), .chip:not(.solid), .wa) { background: var(--bg); box-shadow: none; }
+[data-look=moscow] .sheet-body > .who-card { background: none; }
+[data-look=moscow] .sheet-body > .who-card :is(.soft, .adjust) { background: var(--fill); }
+[data-look=moscow] .applicant :is(.soft, .chip, .code-chip) { background: var(--bg); }
+[data-look=moscow] .week-bar { border-radius: 20px; background: var(--tint); color: var(--on-tint); }
+[data-look=moscow] .idbox textarea, [data-look=moscow] .scorebox textarea { border-width: 2px; }
+[data-look=moscow] .idbox textarea:focus, [data-look=moscow] .scorebox textarea:focus, [data-look=moscow] .field :is(input, textarea):focus { border-color: var(--blue); box-shadow: none; }
+[data-look=moscow] .grade::before, [data-look=moscow] .grade::after { height: 6px; border-radius: 6px; }
+[data-look=moscow] .grade { padding-bottom: 18px; }
+/* the code stands on the flag: white, blue, red */
+[data-look=moscow] .qr-card { gap: 0; padding: 0; overflow: hidden; background: #fff; box-shadow: 0 0 0 1.5px var(--line); }
+[data-look=moscow] .qr-frame { width: 100%; max-width: none; margin: 0; padding: 30px 46px; border-radius: 0; aspect-ratio: auto; }
+[data-look=moscow] .qr-card h2 { width: 100%; padding: 18px 20px; background: #0a3fa8; }
+[data-look=moscow] .qr-card p { width: 100%; padding: 14px 20px; background: #d52b1e; font-weight: 700; }
+/* a line or a story: a white card with the flag for its edge */
+[data-look=moscow] .quote { border: 2.5px solid #0000; background: linear-gradient(var(--bg), var(--bg)) padding-box, var(--flag) border-box; color: var(--ink); }
+[data-look=moscow] .q-acts button { background: var(--fill); }
+[data-look=moscow] .q-kind { color: var(--blue); }
+[data-look=moscow] .q-ask { background: var(--accent); color: var(--on-accent); }
+/* the bar at the foot */
+[data-look=moscow] .tabs a.on > span:last-child { color: var(--blue); }
+[data-look=moscow] .fab { border-radius: 50%; }
+[data-look=moscow] :is(.burst-mark, .stamp) .b0 { background: #0a3fa8; } [data-look=moscow] :is(.burst-mark, .stamp) .b1 { background: #cdd7e8; }
+@media (max-width: 959px) {
+  [data-look=moscow] .tabs a:not(.tab-qr).on > .ic { box-sizing: content-box; width: 26px; height: 24px; padding: 3px 17px; margin-block: -2px; border-radius: 99px; background: var(--tint); color: var(--on-tint); }
+}
+
+/* ========== Badr: the town the campus is in, and the word for a full moon. Green, a yellow moon, and every day a moon as full as its timetable ========== */
+[data-look=badr] {
+  --bg: #f1f5f2; --fill: #fff; --fill-2: #d3dfd8; --ink: #10241d; --muted: #55695f; --line: #dde7e1; --edge: #aebfb5;
+  --night: #0f3b2f; --moon: #ffc933; --shade: #d3dfd8;
+  --accent: #0f5c49; --on-accent: #fff; --pick: #0f5c49; --on-pick: #fff; --hot: #ffc933; --on-hot: #10241d; --hot-ink: #8a5a00;
+  --bad: #c62f27; --red: #b92a22; --ok: #0a7a43; --green: #0a7a43; --amber: #8a5a00; --warn: #fff0c2;
+  --up: #fff; --up-fill: #eef3f0; --up-fill-2: #d9e3dd;
+  --tabs: calc(84px + env(safe-area-inset-bottom)); color-scheme: light;
+}
+.dark[data-look=badr] {
+  --bg: #0a1411; --fill: #16241f; --fill-2: #2a3d35; --ink: #eef5f1; --muted: #97aca2; --line: #1b2b25; --edge: #40564d;
+  --night: #16342b; --moon: #ffd24a; --shade: #283a33;
+  --accent: #ffd24a; --on-accent: #10241d; --pick: #ffd24a; --on-pick: #10241d; --hot: #ffd24a; --hot-ink: #ffd24a;
+  --bad: #cf3a31; --red: #ff8077; --ok: #0f8048; --green: #41cf86; --amber: #ffb84d; --warn: #3a3011;
+  --up: #111e19; --up-fill: #1d2e27; --up-fill-2: #33483f;
+  color-scheme: dark;
+}
+[data-look=badr] .top { min-height: 64px; }
+[data-look=badr] .top h1 { font-size: 27px; font-weight: 800; }
+[data-look=badr] .top .back + h1 { font-size: 21px; }
+[data-look=badr] .round:not(.back, .lang) { background: var(--fill); }
+[data-look=badr] :is(.sheet, .hold-card) { --shade: var(--up-fill-2); }
+/* people and courses are rounded squares: the round things here are moons */
+[data-look=badr] .avatar { border-radius: 32%; }
+[data-look=badr] :is(.tabs .avatar, .faces img, .pile img) { border-radius: 50%; }
+/* a day is a moon: its lit part grows with what it holds, up to a full one */
+[data-look=badr] .days { justify-content: space-between; border: 0; padding-block: 8px 2px; }
+[data-look=badr] .day { align-content: start; gap: 7px; padding: 8px 0 7px; border-radius: 18px; color: var(--ink); font-size: 13.5px; }
+[data-look=badr] .day small { order: -1; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--shade); box-shadow: inset calc(var(--n) * -10px) 0 var(--moon); transition: box-shadow .5s var(--out); }
+[data-look=badr] .day small i { display: none; }
+[data-look=badr] .day small .ic { width: 21px; height: 21px; color: var(--muted); }
+[data-look=badr] .day.on { background: var(--fill); font-weight: 700; }
+[data-look=badr] .day.on::after { display: none; }
+[data-look=badr] .day.today b { padding-inline: 8px; border-radius: 99px; background: var(--hot); color: var(--on-hot); }
+/* the term: twelve small moons, and the running week's is filling up */
+[data-look=badr] .bars { justify-content: space-between; gap: 6px; margin-top: 11px; }
+[data-look=badr] .bars i { flex: none; width: calc((100% - 66px) / 12); max-width: 26px; height: auto; aspect-ratio: 1; border-radius: 50%; background: var(--shade); }
+[data-look=badr] .bars .done { background: var(--moon); }
+[data-look=badr] .bars .mid { background: none; border: 1.5px dashed var(--muted); }
+[data-look=badr] .bars .now { overflow: visible; container-type: inline-size; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
+[data-look=badr] .bars .now::after { inset: 0; width: 100%; border-radius: 50%; background: none; box-shadow: inset calc(var(--part) * -1cqw) 0 var(--moon); }
+[data-look=badr] .screen .bars .now::after { animation: none; }
+/* a period is a block in the colour of its course */
+[data-look=badr] .slots li + li { margin-top: 8px; }
+[data-look=badr] .slot { min-height: 80px; padding: 12px 14px; border-radius: 22px; background: var(--c); color: #fff; }
+[data-look=badr] .slot :is(small, time span) { color: inherit; }
+[data-look=badr] .slot.free { min-height: 62px; background: none; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
+[data-look=badr] .lead, [data-look=badr] .live .lead { width: 50px; height: 50px; margin: 0; border-radius: 16px; box-shadow: none; }
+[data-look=badr] .lead .avatar, [data-look=badr] .live .lead .avatar { width: 50px; height: 50px; background: #00000030; font-size: 18px; }
+[data-look=badr] .lead > i { border-color: var(--c); background: #fff; color: #10241d; }
+[data-look=badr] .lead.alone { background: #00000030; }
+[data-look=badr] .lead.none { width: 38px; height: 38px; margin-inline: 6px; border-radius: 50%; background: var(--fill); color: var(--muted); }
+[data-look=badr] .live .at::before { display: none; }
+[data-look=badr] .live em { bottom: -9px; border-color: var(--c); }
+[data-look=badr] .live .free em { border-color: var(--bg); }
+[data-look=badr] .live .slot:not(.free) time b { color: var(--moon) !important; }
+[data-look=badr] .live .slot:not(.free) { box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 5px var(--hot); }
+[data-look=badr] .live + li, [data-look=badr] .live:not(:first-child) { margin-top: 14px !important; }
+[data-look=badr] .slots { padding-top: 10px; }
+[data-look=badr] .slots ~ .row-item { padding-inline: 20px 8px; }
+[data-look=badr] .slots ~ .row-item .glyph { width: 40px; margin-inline-end: 4px; background: var(--fill); }
+/* lists lie on cards */
+[data-look=badr] .screen .list:not(:empty) { margin-block: 10px; padding: 4px 14px; border-radius: 24px; background: var(--fill); }
+[data-look=badr] .screen .list .row-item { border-radius: 0; }
+[data-look=badr] .screen .list .row-item + .row-item { border-top: 1px solid var(--line); }
+[data-look=badr] .glyph { width: 40px; height: 40px; border-radius: 50%; background: var(--bg); color: var(--accent); }
+[data-look=badr] .glyph .ic { width: 22px; height: 22px; }
+[data-look=badr] .group { border: 0; border-radius: 24px; background: var(--fill); }
+[data-look=badr] :is(.who-card, .applicant, .step, .code-chip, .box:not(.on)) { background: var(--fill); box-shadow: none; border: 0; border-radius: 24px; }
+[data-look=badr] .who-card :is(.soft, .adjust:not(.go-next), .chip:not(.solid), .wa) { background: var(--bg); box-shadow: none; }
+[data-look=badr] .sheet-body > .who-card { background: none; }
+[data-look=badr] .sheet-body > .who-card :is(.soft, .adjust) { background: var(--fill); }
+[data-look=badr] .applicant :is(.soft, .chip, .code-chip) { background: var(--bg); }
+[data-look=badr] .names { padding: 2px 12px; border-radius: 24px; background: var(--fill); }
+[data-look=badr] .names li:last-child { border: 0; }
+[data-look=badr] :is(.field input, .field textarea, .idbox textarea, .scorebox textarea) { background: var(--fill); }
+[data-look=badr] :is(.sheet, .who-card) :is(.field input, .field textarea, .scorebox textarea, .mark-line textarea) { background: var(--bg); }
+/* choosing between a few things */
+[data-look=badr] :is(.pages, .tabline) { display: flex; gap: 0; padding: 4px; border: 0; border-radius: 99px; background: var(--fill); }
+[data-look=badr] :is(.pages button, .tabline button) { flex: 1; justify-content: center; min-height: 42px; border-radius: 99px; color: var(--muted); font-size: 15px; font-weight: 600; }
+[data-look=badr] :is(.pages, .tabline) .on { background: var(--pick); color: var(--on-pick); }
+[data-look=badr] .tabline .on::after { display: none; }
+[data-look=badr] .pages { margin-bottom: 10px; }
+/* a course: attendance on green, grades on the moon's yellow */
+[data-look=badr] .action { border-radius: 24px; background: var(--night); color: #fff; box-shadow: none; }
+[data-look=badr] .action .ic { color: #ffd24a; }
+[data-look=badr] .action + .action, [data-look=badr] .action + .action .ic { color: #10241d; }
+[data-look=badr] .action + .action { background: var(--moon); }
+/* the week stands in a moon */
+[data-look=badr] .week-bar { min-height: 84px; border-radius: 24px; background: var(--night); color: #fff; }
+[data-look=badr] .week-bar b { display: grid; place-items: center; min-width: 64px; height: 64px; border-radius: 50%; background: var(--moon); color: #10241d; font-size: 38px; }
+/* the quotation: a night with its moon */
+[data-look=badr] .quote { overflow: hidden; border-radius: 28px; background: var(--night); }
+[data-look=badr] .quote::before { content: ''; position: absolute; top: -28px; inset-inline-end: -28px; width: 84px; height: 84px; border-radius: 50%; background: var(--moon); }
+[data-look=badr] .q-close { color: #10241d; }
+[data-look=badr] .q-kind { color: #ffd24a; }
+[data-look=badr] .q-ask { background: #ffd24a; color: #10241d; }
+/* the code, held up at night */
+[data-look=badr] .qr-card { border-radius: 32px; background: var(--night); }
+[data-look=badr] .qr-card p { padding: 3px 16px; margin-top: 8px; border-radius: 99px; background: #ffd24a; color: #10241d; font-weight: 700; }
+[data-look=badr] .ring { background: var(--moon); color: #10241d; box-shadow: none; }
+[data-look=badr] .grade::before, [data-look=badr] .grade::after { height: 5px; border-radius: 5px; }
+[data-look=badr] .fab { border-radius: 50%; }
+[data-look=badr] :is(.burst-mark, .stamp) .b0 { background: #0f5c49; } [data-look=badr] :is(.burst-mark, .stamp) .b2 { background: #ffe9a8; }
+/* the page you are on is a filled pill, and on a phone the bar floats */
+[data-look=badr] .tabs a { border-radius: 99px; }
+[data-look=badr] .tabs a.on { background: var(--pick); color: var(--on-pick); }
+[data-look=badr] .tabs a.on > span:last-child { color: inherit; }
+[data-look=badr] .tabs a.on .avatar { box-shadow: 0 0 0 2px var(--on-pick); }
+@media (max-width: 959px) {
+  [data-look=badr] .tabs { inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); height: 66px; max-width: 460px; margin-inline: auto; padding: 6px; border: 0; border-radius: 99px; background: var(--up); box-shadow: 0 0 0 1px var(--line), 0 6px 22px #0a141129; }
+  [data-look=badr] .tabs .tab-qr .ic { width: 27px; height: 27px; margin: 0; padding: 0; background: none; color: inherit; }
+  [data-look=badr] .tabs .badge { border-color: var(--up); }
+}

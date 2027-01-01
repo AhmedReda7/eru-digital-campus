@@ -1,5 +1,16 @@
 # سجل التغييرات
 
+## 1.16.0 — Three looks, three ways to record, and no Google Sheet
+- The site has three looks, each light and dark, chosen on the account page and kept on the device. Moscow wears the colours of the Russian flag, with rings around the days. Cairo is the calm black and white of before, and stays the first one. Badr is green and yellow, and every day is a moon as full as its timetable. Each is shown as a small live picture, then large in light and in dark, before it is chosen.
+- The Google Sheet and everything about scripts are gone. The Excel file is the sheet.
+- Attendance has a third way: everyone by name and ID, with a tick beside each. The trial scan is gone. A red button on the QR tab goes to the ID box for a student without internet.
+- After a scan the full name and ID show with a reminder to check that it is the student, before attendance, a minus or a bonus is recorded.
+- In all three ways, one button opens all of the student's grades, each with its own edit button, and their weeks as circles: attended, missed, and a tap to change one. The students page opens the same.
+- A student can save the QR code as a picture, with their name and ID, for when there is no internet.
+- An assistant's section can be held in up to six places. A student's own timetable keeps one.
+- The PDF of marks is redrawn in the university's colours, with the faculty, department, course code, assistants and number of students at its top. Where the code or the department is missing, one button leads to them. Two hints on its page are gone.
+- Reminders no longer need a script: the site sets its own alarm on Vercel. A forgotten password goes to the admin, who makes a code and sends it on WhatsApp.
+
 ## 1.15.0 — One ID for everything, bonus where it is wanted, and a PDF of marks
 - The student ID is the only link. An assistant adds a name and an ID, early or late, and the student is on the sheet in order of ID. Whoever has an account with that ID sees the course and their grades by themselves. Asking for a place with a code and confirming students are gone. So is the students' course code.
 - Grades: the student stays when the assistant goes to another item, and the box empties only for the next one on the same item. The attendance page says why recording by ID is faster and surer than scanning.
