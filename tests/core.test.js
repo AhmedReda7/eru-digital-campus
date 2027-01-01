@@ -721,6 +721,7 @@ test('the site speaks Arabic to a man as to a man and to a woman as to a woman, 
     for (const to of [him, her, {}]) assert.ok(!/[[\]{]|(^| )يا ?[،.؟]| {2}/.test(speak('ar', v, { n: 1, name: 'DS', what: 'x', id: 1, list: 1, names: 'x', all: 1, code: 1, link: 'x', course: 'x', students: 1, items: 1, sum: 1, max: 1, most: 1, score: 1, time: 'x', line: 'x' }, to)), key);
     const left = words(speak('ar', v, {}, her)).filter(w => commands.has(w) && !(others[key] || []).includes(w));
     assert.deepEqual(left, [], `${key}: ${v}`);
+    assert.doesNotMatch(v, /طلبت(ك|ه)/, `${key}: the owner's word is طلابك`);
     assert.equal(speak('ar', v, {}, { ...him, name: '' }), speak('ar', v), key);   // whoever is not known is spoken to as before
   }
   for (const v of [...Object.values(STRINGS.en), ...Object.values(TIPS.en)]) assert.ok(!/[[\]]/.test(v), v);

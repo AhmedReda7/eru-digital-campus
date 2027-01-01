@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 1.18.1 — «طلابك»
+- "Your students" is «طلابك» everywhere on the Arabic side. The word before it, «طلبتك», also reads as "your order".
+- The line under a sheet's title no longer leaves one word alone on its second line.
+
 ## 1.18.0 — Five ways to reach an assistant, and days off that look like days off
 - An assistant can be reached by WhatsApp, Telegram, Microsoft Teams, Discord or email: as many as they like, or none. They are given when signing up, on the account page or with a course, and the students of their courses see a button for each. Discord has no link to a person, so its button shows the three steps and copies the username. The admin can send a password code by any of them.
 - Days off and research days are hatched in the row of days and on their own page, for the assistant and for the students who read their timetable, in all three looks.

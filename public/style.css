@@ -524,7 +524,7 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 18px calc(20px + env(safe-area-inset-bottom)); }
 .sheet-body h2 { font-size: 19px; text-align: center; margin-bottom: 4px; }
 .sheet-body .who-head h2 { text-align: start; }
-.sheet-body > .muted { text-align: center; }
+.sheet-body > .muted { text-align: center; text-wrap: balance; }
 .sheet-wrap.out { pointer-events: none; }
 .sheet-wrap.out .scrim { animation: fade .22s reverse both; }
 .sheet-wrap.out .sheet { animation: sheet-down .22s ease-in both; }

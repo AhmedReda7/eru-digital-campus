@@ -89,3 +89,4 @@
 - D-85 (2027-01-01): "Eng." before an assistant's name wherever a student reads it (owner's request). A title someone wrote in their own name is kept as it is. Lists, sheets and the PDF keep the plain name.
 - D-86 (2027-01-01): Male and Female are in English in both languages (owner's request; changes the Arabic words of D-73). The sentence under them keeps his words about the masculine and the feminine.
 - D-87 (2027-01-01): the question about the bonus is the last thing on a student's card, as he asked, with the items themselves as its answers instead of a button that led to them (Claude's choice, told to the owner).
+- D-88 (2027-01-01): "your students" is «طلابك» in Arabic, never «طلبتك» (owner's request). The group itself stays «الطلبة», the word he uses for it.
