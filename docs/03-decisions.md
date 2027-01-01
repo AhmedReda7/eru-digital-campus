@@ -122,3 +122,4 @@
 - D-118 (2027-01-01): an approved assistant can change their own ID, students cannot (owner's request). No new approval is asked; the old ID goes to the audit log (Claude's choice, told to the owner).
 - D-119 (2027-01-01): the admin can delete an assistant's account for good (owner's request), only once it is stopped (Claude's choice, told to the owner). Courses with no other assistant go with it, and the question names them.
 - D-120 (2027-01-01): no figure in a headscarf anywhere (owner's request). One figure for a man and one for a woman, following the gender, so the question is gone (changes D-36, D-38, D-56).
+- D-121 (2027-01-01): one tap is «ضغطة», not «دوسة», everywhere on the site (owner's request). The verb «دوس» stays. Changes the wording kept earlier («دوسة تقفلها»).

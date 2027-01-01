@@ -909,11 +909,11 @@ const TO_A_MAN = 'ابحث ابعت ابعته ابعتله اتأكد احذف 
 test('the site speaks Arabic to a man as to a man and to a woman as to a woman, by name', () => {
   const him = { name: 'أحمد', woman: false }, her = { name: 'مريم', woman: true }, commands = new Set(TO_A_MAN.split(' '));
   const all = [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar).map(([k, v]) => [`tip ${k}`, v])], words = v => v.split(/[^\u0600-\u06ff]+/).flatMap(w => [w, w.replace(/^[وف]/, '')]);
-  // Said about someone else, or by the reader: the same for both. What a tap does («دوسة تقفلها») is said of the tap.
+  // Said about someone else, or by the reader: the same for both. What a tap does («ضغطة تقفلها») is said of the tap.
   const others = { erase_password: [], or_code: ['انضم'], reset_message: ['نسيت'], 'tip steps': ['محتاج'] };
   for (const [key, v] of all) {
     for (const to of [him, her, {}]) assert.ok(!/[[\]{]|(^| )يا ?[،.؟]| {2}/.test(speak('ar', v, { n: 1, name: 'DS', what: 'x', id: 1, list: 1, names: 'x', all: 1, code: 1, link: 'x', course: 'x', students: 1, items: 1, sum: 1, max: 1, most: 1, score: 1, time: 'x', line: 'x' }, to)), key);
-    const left = words(speak('ar', v, {}, her).replace(/دوسة(?: واحدة| تانية)? \S+/g, '')).filter(w => commands.has(w) && !(others[key] || []).includes(w));
+    const left = words(speak('ar', v, {}, her).replace(/ضغطة(?: واحدة| تانية)? \S+/g, '')).filter(w => commands.has(w) && !(others[key] || []).includes(w));
     assert.deepEqual(left, [], `${key}: ${v}`);
     assert.equal(speak('ar', v, {}, { ...him, name: '' }), speak('ar', v), key);   // whoever is not known is spoken to as before
   }
@@ -933,7 +933,7 @@ test('the Arabic is the Arabic that people in Egypt write', () => {
   // Five he asked to have back as they were (D-96). They are his, whatever the list above says.
   const his = { who_are_you: 'إنت[ى] مين؟', call_me: 'الموقع بيناديك', reach: 'طلابك يكلموك[ى] على إيه؟', not_marked: 'لسه ما اترصدتش' };
   for (const [key, v] of Object.entries(his)) assert.equal(STRINGS.ar[key], v);
-  assert.equal(TIPS.ar.bell_on, 'الإشعارات شغالة. دوسة تقفلها.');
+  assert.equal(TIPS.ar.bell_on, 'الإشعارات شغالة. ضغطة تقفلها.');
 });
 
 test('each language calls a person by the name they gave in it', () => {

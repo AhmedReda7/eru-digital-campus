@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.5.2 — ضغطة
+- The explanations say «ضغطة» where they said «دوسة», as the owner asked.
+
 ## 2.5.1 — One figure for a woman
 - The figures in a headscarf are gone from the opening, the sign-up and the account page, as the owner asked. A woman has one figure, so nobody is asked to pick any more, and what was picked before is no longer kept.
 
