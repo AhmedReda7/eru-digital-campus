@@ -63,7 +63,6 @@ const PARTS = {
   '.hero': el => { const name = plain(el.querySelector('h2') || document.querySelector('.top h1')); return { title: name, text: plain(el.querySelector('p')), copy: [[t('copy_name'), name]] }; },
   '.tally': el => ({ title: [...el.querySelectorAll('b, span')].map(plain).join(' '), note: tip('tally') }),
   '.qr-card': () => ({ title: t('my_qr'), note: tip('qr'), copy: [[t('copy_id'), S.me.studentId]] }),
-  '.faces label': el => ({ title: el.querySelector('input').getAttribute('aria-label'), note: tip('figure') }),
   '.cam': () => ({ title: t('by_qr'), note: tip('cam') }),
   '.push-banner': el => ({ title: label(el), note: tip('banner') }),
   '.grip': () => ({ title: t('close'), note: tip('grip') }),

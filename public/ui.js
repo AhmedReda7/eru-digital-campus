@@ -2,7 +2,7 @@
 import { translate, speak, spokenTo, knownLang, LANGS } from './i18n.js';
 import { esc, initials } from './util.js';
 import { icon } from './icons.js';
-import { FIGURES_OF, NAME } from './core.js';
+import { FIGURE_OF, NAME } from './core.js';
 import { TIPS } from './tips.js';
 import { portrait } from './scene.js';
 import { READER } from './assets.js';
@@ -34,10 +34,8 @@ export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellch
 export const QUIET = 'data-line rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"';
 // You: your own picture, or else your figure in the opening. Whoever has neither yet gets their letters.
 export const face = (me, cls = '') => { const src = !me.photo && portrait(me.role, me.figure); return src ? `<span class="avatar ${cls}"><img src="${src}" alt=""></span>` : avatar(me.name, cls, me.photo); };
-// A man or a woman, and for a woman which of two figures. Native radios, so forms and screen readers know them.
-const person = (role, f) => `<img src="${portrait(role, f)}" alt="">`;
-export const genderPicker = (role, picked, attrs) => `<div class="genders" role="radiogroup" aria-label="${h('gender')}">${Object.entries(FIGURES_OF).map(([g, figures]) => `<label data-tip="gender"><input type="radio" name="gender" value="${g}" ${g === picked ? 'checked' : ''} ${attrs}><span class="pile" aria-hidden="true">${figures.map(f => person(role, f)).join('')}</span><b>${h('gender_' + g)}</b></label>`).join('')}</div>`;
-export const figurePicker = (role, picked, attrs) => `<div class="faces" role="radiogroup" aria-label="${h('your_figure')}">${FIGURES_OF.female.map(f => `<label><input type="radio" name="figure" value="${f}" aria-label="${h('figure_' + f)}" ${f === picked ? 'checked' : ''} ${attrs}>${person(role, f)}</label>`).join('')}</div>`;
+// A man or a woman. Native radios, so forms and screen readers know them.
+export const genderPicker = (role, picked, attrs) => `<div class="genders" role="radiogroup" aria-label="${h('gender')}">${Object.entries(FIGURE_OF).map(([g, figure]) => `<label data-tip="gender"><input type="radio" name="gender" value="${g}" ${g === picked ? 'checked' : ''} ${attrs}><span class="pile" aria-hidden="true"><img src="${portrait(role, figure)}" alt=""></span><b>${h('gender_' + g)}</b></label>`).join('')}</div>`;
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB' }[S.lang]);
 export const dayName = d => t('days').split(',')[d]; // 0 is Sunday
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -199,13 +197,13 @@ function complain(box, words) {
   clear(box);
   const el = document.createElement('p');
   el.className = 'wrong'; el.id = `wrong-${box.name}`; el.textContent = words; el.setAttribute('role', 'alert');
-  (box.closest('.secret, .field, .scorebox, .mark-line, .faces, .genders, .chooses') || box).after(el);
+  (box.closest('.secret, .field, .scorebox, .mark-line, .genders, .chooses') || box).after(el);
   box.setAttribute('aria-invalid', 'true'); box.setAttribute('aria-describedby', el.id);
 }
 const goOn = box => { box.focus({ preventScroll: true }); (note(box) || box).scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' }); };
 const shake = el => { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); };
 
-const SAYS = { gender: 'need_gender', figure: 'need_figure', list: 'need_list', day: 'need_day', hours: 'need_hours' };   // the rest are asked for by the name on the box
+const SAYS = { gender: 'need_gender', list: 'need_list', day: 'need_day', hours: 'need_hours' };   // the rest are asked for by the name on the box
 const LETTERS = { en: /^[^\u0600-\u06ff\u0400-\u04ff]+$/, ar: /^[\u0600-\u06ff\s]+$/ };
 function missing(box) {
   const typed = box.type === 'radio' ? box.form.elements[box.name].value : box.value.trim();

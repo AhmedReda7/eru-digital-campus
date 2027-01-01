@@ -57,9 +57,9 @@ const REFUSED = 30 * 864e5; // an account that was refused is forgotten after th
 const MAX_TIMES = 150; // sections that are written with one course
 const MAX_LINES = 1000; // lines and stories one person may keep
 export const FACULTY = 'Faculty of Artificial Intelligence';
-// How a person appears in the opening: a man has one figure, a woman picks one of two. Only its owner is told.
-export const FIGURES = ['man', 'scarf', 'hair'];
-export const FIGURES_OF = { male: ['man'], female: ['scarf', 'hair'] };
+// How a person appears in the opening: one figure for a man and one for a woman. Only its owner is told.
+export const FIGURE_OF = { male: 'man', female: 'hair' };
+export const FIGURES = Object.values(FIGURE_OF);
 export const LOOKS = ['moscow', 'cairo', 'badr']; // how the site can be dressed (see theme.js)
 const DETAILS = ['courseCode', 'department', 'faculty']; // the course card of the sheet
 const MAX_OUT = 100; // assistants who were taken out of one course
@@ -185,27 +185,23 @@ const holderOf = (s, role, number) => s.users.find(u => u.role === role && numbe
 // An ID belongs to one account of its kind.
 const unheld = (s, role, number, but) => { if (s.users.some(u => u.id !== but && u.role === role && numberOf(u) === number && settled(u))) fail(role === 'ta' ? 'staff_id_taken' : 'id_taken'); };
 export const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
-export function signUp(s, { role, gender, first, name, email, studentId, staffId, pass, lang, figure, ...given }, now = Date.now()) {
+export function signUp(s, { role, gender, first, name, email, studentId, staffId, pass, lang, ...given }, now = Date.now()) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
-  figure = figureOf(gender, figure); first = arabicName(first); name = accountName(role, name);
+  known(gender); first = arabicName(first); name = accountName(role, name);
   email = cleanEmail(email);
   const contacts = reach(given);
   const number = cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
   if (before && before.state !== 'refused') fail('email_taken');
   unheld(s, role, number);
   if (before) dropAccount(s, before.id);
-  const u = { id: nid(s, 'u'), role, gender, first, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, ...contacts, pass, state: 'pending', at: now, lang: knownLang(lang), figure, notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
+  const u = { id: nid(s, 'u'), role, gender, first, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, ...contacts, pass, state: 'pending', at: now, lang: knownLang(lang), notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   s.users.push(u);
   return u.id;
 }
-// The figure of a man needs no asking. A woman's is empty until she picks one.
-function figureOf(gender, figure) {
-  const all = Object.hasOwn(FIGURES_OF, gender) ? FIGURES_OF[gender] : fail('gender');
-  return all.includes(figure) ? figure : all.length === 1 ? all[0] : '';
-}
+const known = gender => Object.hasOwn(FIGURE_OF, gender) ? gender : fail('gender');
 // The one account nobody signs up for: it belongs to whoever knows the admin's password. It has no email here, so nothing can be reset or taken through it.
 export function adminAccount(s) {
-  if (!person(s, 'admin')) s.users.push({ id: 'admin', role: 'admin', name: 'Admin', email: '', lang: knownLang(), figure: '', notify: false, periods: [], schedule: {}, push: [] });
+  if (!person(s, 'admin')) s.users.push({ id: 'admin', role: 'admin', name: 'Admin', email: '', lang: knownLang(), notify: false, periods: [], schedule: {}, push: [] });
   return 'admin';
 }
 // Takes an account away, with its sessions. A student's marks stay on the lists they are on, under their ID; a course goes only with its last assistant.
@@ -460,7 +456,7 @@ const actions = {
     u.firstWeek = weekIndex(now) - week + 1;
     return { ok: true };
   },
-  setPrefs(s, u, { notify, lang, gender, first, name, staffId, figure, look, quotes, intro, ...given }, now) {
+  setPrefs(s, u, { notify, lang, gender, first, name, staffId, look, quotes, intro, ...given }, now) {
     // The admin approves a name with its ID, so it changes only after that, and what it was is written down.
     if (name !== undefined) {
       if (!approved(u) || u.role === 'admin') fail('forbidden');
@@ -475,9 +471,9 @@ const actions = {
       if (next !== u.staffId) { s.audit.push({ at: now, by: u.id, what: 'new_id', was: u.staffId }); u.staffId = next; }
     }
     Object.assign(u, reach(given));
-    // How they are spoken to. The figure goes with it, so changing one can change the other.
+    // How they are spoken to.
     if (first !== undefined) u.first = arabicName(first);
-    if (gender !== undefined || figure !== undefined) { const g = gender ?? u.gender; u.figure = figureOf(g, figure ?? u.figure); u.gender = g; }
+    if (gender !== undefined) u.gender = known(gender);
     if (LOOKS.includes(look)) u.look = look;
     // The quotations and the opening are on until someone turns them off.
     for (const [key, v] of Object.entries({ quotes, intro })) if (typeof v === 'boolean') { u.hide ||= {}; if (v) delete u.hide[key]; else u.hide[key] = true; }
@@ -781,7 +777,7 @@ const coversOf = (s, u) => Object.fromEntries(s.courses.filter(c => c.photo && (
 
 const queries = {
   me(s, u, _, now) {
-    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: u.figure || '', photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro, kept: u.kept || [],
+    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: FIGURE_OF[u.gender] || '', photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro, kept: u.kept || [],
       term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined,
       ...(u.role === 'ta' ? {
         invites: s.courses.flatMap(c => c.invites.filter(x => x.user === u.id).map(x => ({ id: c.id, name: c.name, from: person(s, x.by)?.name || '' }))),
@@ -930,6 +926,7 @@ export function tidy(s, now) {
   for (const [key, r] of Object.entries(s.resets)) if (resetStale(r, now)) delete s.resets[key];
   s.bin = s.bin.filter(x => now - x.at < KEPT);
   for (const u of s.users.filter(x => x.state === 'refused' && now - x.at >= REFUSED)) dropAccount(s, u.id);
+  for (const u of s.users) if ('figure' in u) delete u.figure;   // a choice that is no longer there
 }
 // When to look next: at the next of today's reminders, or just after midnight when none is left today. Null while nobody wants any.
 export function nextWake(s, now) {

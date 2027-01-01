@@ -85,7 +85,7 @@ button:not(:disabled):active, .btn:active, .action:active, .role:active, a.row-i
 /* What a box is waiting for, written under it until the typing goes on. */
 .wrong { color: var(--red); font-size: 13.5px; font-weight: 600; line-height: 1.5; margin: 6px 6px 2px; text-wrap: balance; animation: rise .22s var(--out); }
 :is(input, textarea)[aria-invalid] { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
-:is(.scorebox, .faces, .genders) + .wrong { text-align: center; }
+:is(.scorebox, .genders) + .wrong { text-align: center; }
 .mark-line + .wrong { margin-top: -4px; text-align: end; }
 .secret { position: relative; margin-top: 10px; }
 .secret .field { margin-top: 0; }
@@ -121,7 +121,7 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .who { font-size: 20px; text-align: center; }
 .auth-body > .line { margin-top: 26px; }
 .auth-body > .ring { align-self: center; margin-bottom: 14px; }
-/* The three figures of a role, one behind the other. */
+/* The two figures of a role, one behind the other. */
 .role { display: flex; align-items: center; gap: 12px; padding: 18px; margin-top: 12px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--edge); font-size: 19px; transition: transform .18s var(--spring); }
 .role strong { flex: 1; }
 .role .ic { width: 20px; height: 20px; color: var(--muted); }
@@ -797,12 +797,6 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .genders label:has(:checked) img { animation: pop .45s var(--spring); }
 .genders label:has(:focus-visible) { box-shadow: inset 0 0 0 2.5px var(--accent); }
 .faces-title { text-align: center; font-weight: 600; margin: 8px 0 14px; }
-.faces { display: flex; justify-content: center; gap: 22px; margin: 16px 0 22px; }
-.faces label { position: relative; }
-.faces input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.faces img { display: block; width: 80px; height: 80px; border-radius: 50%; transition: transform .3s var(--spring), box-shadow .2s; }
-.faces input:checked + img { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--pick); transform: scale(1.06); }
-.faces input:focus-visible + img { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
 
 /* ---------- waiting to be let in: a card being checked, then the answer stamped on it ---------- */
 .screen.bare { display: flex; flex-direction: column; overflow-x: clip; padding-bottom: calc(env(safe-area-inset-bottom) + 18px); }  /* clip: what flies off the sides must not widen the page */
@@ -926,7 +920,6 @@ details.more[open] summary .ic { transform: rotate(180deg); }
   .kind i { width: 56px; height: 56px; } .kind { font-size: 12.5px; }
   .ways { gap: 6px; } .ways .kind { font-size: 11px; letter-spacing: -.01em; } .ways .kind .ic { width: 23px; height: 23px; }
   .weeks { grid-template-columns: repeat(4, 1fr); }
-  .faces { gap: 16px; } .faces img { width: 72px; height: 72px; }
   .auth h1.campus-name { font-size: 30px; }
   .submit { padding-inline: 12px; font-size: 15.5px; } .two :is(.adjust, .wide) { padding-inline: 8px; font-size: 15px; } .two .primary .ic { display: none; }
   .pile img { width: 40px; height: 40px; }

@@ -86,7 +86,7 @@ function face(g, { look, blink, joy }, lashes) {
   } else line(g, `M${dx - 9} 25 Q${dx} 32.5 ${dx + 9} 25`, INK, 3);
 }
 
-// ---------- the student, one of three ----------
+// ---------- the student, one of two ----------
 // Curls along the top and sides of the head, as [x, y, radius].
 const CURLS = [[-36, -17, 9], [37, -18, 9], [-34, -32, 12], [35, -33, 12], [-23, -45, 14], [24, -45, 14], [-7, -52, 15], [10, -52, 15], [-18, -33, 10], [-2, -37, 11], [15, -35, 10], [28, -28, 8]];
 // A young man with curly hair, a mustard hoodie and a backpack on both shoulders.
@@ -132,30 +132,14 @@ function hair(g, mood) {
   g.save(); g.translate(29, -31); g.rotate(.7); rounded(g, -8.5, -2.8, 17, 5.6, 2.8, '#ffbb2e'); oval(g, -4, 0, 1.4, 1.4, '#fff'); g.restore();   // a hair clip
 }
 
-// A young woman in a rose headscarf and a mustard jumper.
-function scarf(g, mood) {
-  shape(g, 'M-80 240 C-80 152 -68 100 -34 84 C-14 76 14 76 34 84 C68 100 80 152 80 240 Z', '#f7b232');
-  shape(g, 'M40 90 C66 106 80 152 80 240 L54 240 C56 176 52 122 40 90 Z', 'rgba(120,50,0,.12)');
-  line(g, 'M50 100 C62 134 62 176 58 240', STRAP, 12);
-  line(g, 'M50 100 C62 134 62 176 58 240', 'rgba(255,255,255,.16)', 3);
-  shape(g, 'M0 -64 C37 -64 59 -36 59 0 C59 26 55 46 64 66 C71 82 73 94 66 101 C46 110 24 113 0 115 C-28 113 -52 108 -69 97 C-71 84 -65 72 -61 58 C-56 40 -59 24 -59 0 C-59 -36 -37 -64 0 -64 Z', '#e0567f');
-  oval(g, 0, 4, 37, 43, '#efb991');
-  face(g, mood, true);
-  shape(g, 'M-37.5 0 C-40 -52 40 -52 37.5 0 C32 -26 17 -36 0 -36 C-17 -36 -32 -26 -37.5 0 Z', '#a82f56');   // the band under the scarf
-  line(g, 'M-50 34 C-45 72 -18 93 28 95', 'rgba(105,0,45,.3)', 3.2);
-  line(g, 'M47 40 C49 62 43 78 31 89', 'rgba(105,0,45,.22)', 3);
-  line(g, 'M-42 -36 C-31 -52 -12 -58 8 -56', 'rgba(255,255,255,.38)', 5);
-}
-
 // The hand and sleeve that hold the phone are drawn apart, so each carries its own colours.
 export const STUDENTS = {
   man: { draw: man, skin: '#eab08a', sleeve: '#efa521' },
   hair: { draw: hair, skin: '#eaaf88', sleeve: '#28916c' },
-  scarf: { draw: scarf, skin: '#efb991', sleeve: '#efa521' },
 };
 
-// ---------- the assistant, one of three ----------
-// All three wear a dark jacket over a white shirt, glasses, and the staff card on its red lanyard.
+// ---------- the assistant, one of two ----------
+// Both wear a dark jacket over a white shirt, glasses, and the staff card on its red lanyard.
 const JACKET = '#4a4a50', TUTOR_SLEEVE = '#414147';
 function jacket(g, body, neck) {
   shape(g, body, JACKET);
@@ -211,25 +195,10 @@ function hairTutor(g, mood) {
   glasses(g, mood.look, 38);
 }
 
-// A woman in a sage headscarf, with the lanyard over it.
-function scarfTutor(g, mood) {
-  jacket(g, 'M-80 240 C-80 148 -68 94 -34 76 C-16 66 16 66 34 76 C68 94 80 148 80 240 Z', '#c2845d');
-  shape(g, 'M0 -64 C37 -64 59 -36 59 0 C59 28 53 50 49 66 C43 86 22 99 0 101 C-22 99 -43 86 -49 66 C-53 50 -59 28 -59 0 C-59 -36 -37 -64 0 -64 Z', '#7fa88d');
-  staffCard(g, 'M-44 74 C-32 104 -11 128 0 142 C11 128 32 104 44 74');
-  oval(g, 0, 4, 37, 43, '#d8996f');
-  face(g, mood, true);
-  shape(g, 'M-37.5 0 C-40 -52 40 -52 37.5 0 C32 -26 17 -36 0 -36 C-17 -36 -32 -26 -37.5 0 Z', '#47705a');
-  line(g, 'M-49 30 C-44 66 -18 87 24 89', 'rgba(15,50,30,.32)', 3.2);
-  line(g, 'M47 38 C48 58 42 72 31 81', 'rgba(15,50,30,.24)', 3);
-  line(g, 'M-42 -36 C-31 -52 -12 -58 8 -56', 'rgba(255,255,255,.4)', 5);
-  glasses(g, mood.look, 37);
-}
-
-const BACKS = { man: '#dfe8dc', hair: '#f1e2c6', scarf: '#f3dcd8' };
+const BACKS = { man: '#dfe8dc', hair: '#f1e2c6' };
 export const TUTORS = {
   man: { draw: manTutor, skin: '#dc9c71' },
   hair: { draw: hairTutor, skin: '#e0a47b' },
-  scarf: { draw: scarfTutor, skin: '#d8996f' },
 };
 
 // ---------- phones ----------

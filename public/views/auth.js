@@ -1,5 +1,5 @@
 // Sign in, ask for an account, and get back in after forgetting the password.
-import { S, on, t, h, esc, icon, ring, call, go, oops, restart, field, secret, peek, line, langButton, genderPicker, figurePicker, renderKeeping, wear, foot, $, ENGLISH_INPUT } from '../ui.js';
+import { S, on, t, h, esc, icon, ring, call, go, oops, restart, field, secret, peek, line, langButton, genderPicker, renderKeeping, wear, foot, $, ENGLISH_INPUT } from '../ui.js';
 import { NAME, FIGURES } from '../core.js';
 import { nameLetters } from '../brand.js';
 import { welcome, remember, lastCast } from '../intro.js';
@@ -57,7 +57,7 @@ export function auth(page, arg) {
     const ta = arg === 'ta', number = ta ? 'staffId' : 'studentId', draft = S.draft?.role === arg ? S.draft : {};   // whoever was refused finds what they wrote
     const { gender, ways } = S.guest ||= { gender: draft.gender, ways: Object.keys(draft.contacts || {}) };
     on.signup = f => send(f, async () => {
-      const typed = Object.fromEntries(['gender', 'figure', 'first', 'name', number, 'email', 'password'].map(k => [k, f.elements[k]?.value]));
+      const typed = Object.fromEntries(['gender', 'first', 'name', number, 'email', 'password'].map(k => [k, f.elements[k]?.value]));
       await S.api.signup({ ...typed, ...waysIn(f), role: arg, lang: S.lang });
       S.draft = null;
       await enter();
@@ -68,7 +68,6 @@ export function auth(page, arg) {
     const filled = v => v ? `value="${esc(v)}"` : '';
     return shell(`<h1>${h(ta ? 'new_ta' : 'new_student')}</h1>
       <form data-do="signup"><p class="faces-title">${h('gender')}</p>${genderPicker(arg, gender, 'required data-on="gender"')}<p class="hint center">${h('gender_why')}</p>
-      ${gender === 'female' ? `<div class="pop-in"><p class="faces-title">${h('your_figure')}</p>${figurePicker(arg, draft.figure, 'required')}</div>` : ''}
       ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', draft.first)}<p class="hint">${h('first_why')}</p>
       ${field('name', t(ta ? 'two_names' : 'long_name'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
       ${line(number, t(ta ? 'staff_id' : 'student_id'), `required maxlength="20" ${ta ? '' : 'inputmode="numeric"'} dir="ltr"`, draft.number)}<p class="hint">${h(ta ? 'as_on_card_ta' : 'as_on_card')}</p>

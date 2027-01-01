@@ -1,10 +1,10 @@
 // Account: reminders, language, how to be reached, the university's own sites, the look, signing out and deleting the account.
 import { sample } from '../net.js';
-import { S, on, t, h, esc, icon, bdi, nameHead, ENGLISH_INPUT, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, figurePicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
+import { S, on, t, h, esc, icon, bdi, nameHead, ENGLISH_INPUT, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed } from '../util.js';
 import { LANGS, spokenTo } from '../i18n.js';
-import { welcome, remember } from '../intro.js';
+import { remember } from '../intro.js';
 import { freshLine } from '../quote.js';
 import { downloadExcel } from '../files.js';
 import { asks, contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
@@ -58,15 +58,13 @@ function idSheet() {
 
 // What the site calls someone, and whether it speaks to a man or to a woman. Settles once the sheet is closed.
 export const callSheet = () => new Promise(done => {
-  const { role, gender, first, figure } = S.me;
-  const figures = g => g === 'female' ? `<p class="faces-title">${h('your_figure')}</p>${figurePicker(role, figure, 'required')}` : '';
+  const { role, gender, first } = S.me;
   const s = sheet(`<h2>${h('call_ask')}</h2><p class="muted">${h('call_text')}</p>
-    <form data-do="save" data-tip="save_call">${genderPicker(role, gender, 'required')}<div data-figures>${figures(gender)}</div>
+    <form data-do="save" data-tip="save_call">${genderPicker(role, gender, 'required')}
     ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', first)}<p class="hint">${h('first_why')}</p>
     <button class="primary wide">${h('save')}</button></form>`, {
-    input: el => { if (el.name === 'gender') s.$('[data-figures]').innerHTML = figures(el.value); },
     save: async f => {
-      if (!await call('setPrefs', Object.fromEntries(['gender', 'figure', 'first'].map(k => [k, f.elements[k]?.value])), f)) return;
+      if (!await call('setPrefs', Object.fromEntries(['gender', 'first'].map(k => [k, f.elements[k]?.value])), f)) return;
       S.me = await call('me') || S.me; remember(S.me);
       s.close(); celebrate(`${t('hello')} ${spokenTo(S.me, S.lang).name}`); S.render();
     },
@@ -126,11 +124,6 @@ export async function account() {
   if (ta) on.my_id = idSheet;
   on.erase = eraseSheet;
   on.photo = () => photoSheet({ title: 'photo_me', text: `photo_me_${me.role}`, now: face(me, 'xl'), has: !!me.photo, done: () => S.render() });
-  on.figure = async input => {
-    if (!await call('setPrefs', { figure: input.value })) return;
-    S.me.figure = input.value;
-    welcome(S.me, { again: true });
-  };
   on.mode = b => setMode(b, $('.looks'));
   on.after = () => paintPhones($('.looks'));
   // The quotations and the opening can each be turned off for good.
@@ -163,7 +156,6 @@ export async function account() {
     ${looksSection()}
     <h3 class="section">${h('look')}</h3>
     ${modes()}
-    ${me.gender === 'female' ? `<h3 class="section">${h('your_figure')}</h3>${figurePicker(me.role, me.figure, 'data-on="figure"')}` : ''}
     <button class="wide soft" data-do="logout">${icon('exit')}${h('logout')}</button>
     <button class="wide soft red" data-do="erase">${icon('trash')}${h('erase')}</button></div></div>
     ${S.api.preview ? `<p class="fine">${h('preview_note')}</p><button class="link" data-do="try_net">${h('try_net')}</button><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}`;

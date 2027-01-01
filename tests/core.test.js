@@ -887,15 +887,12 @@ test('everyone says how they are spoken to, and only they are told', () => {
   for (const [more, why] of [[{ gender: '' }, 'gender'], [{ gender: 'x' }, 'gender'], [{ gender: 'constructor' }, 'gender'], [{ first: '' }, 'empty'], [{ first: 'Ahmed' }, 'arabic'], [{ first: 'أ' }, 'arabic'], [{ first: 'أحمد <b>' }, 'arabic'], [{ first: 'أحمد7' }, 'arabic']]) assert.throws(() => ask('student', 'X Y', 'z@eru.test', '900009', more), code(why), JSON.stringify(more));
   // The first name alone is kept, whole when it is made of two words, and without the marks of vowels.
   for (const [typed, kept] of [['أحمد', 'أحمد'], ['أحمد محمد علي', 'أحمد'], ['عبد الرحمن محمد', 'عبد الرحمن'], ['عبدالرحمن', 'عبدالرحمن'], ['نور الدين محمود', 'نور الدين'], ['أم كلثوم', 'أم كلثوم'], ['أَحْمَد', 'أحمد'], ['أمل محمد', 'أمل']]) { at(stu, 'setPrefs', { first: typed }); assert.equal(at(stu, 'me').first, kept); }
-  // A man has one figure. A woman has the one she picked, or none yet.
+  // One figure for a man and one for a woman, whatever an older page sends.
   assert.deepEqual(me(ta), ['male', 'أحمد', 'man']);
   const sara = person('student', 'Sara Mahmoud', 'sara@eru.test', '900002', { gender: 'female', first: 'سارة', figure: 'scarf' });
-  assert.deepEqual(me(sara), ['female', 'سارة', 'scarf']);
-  at(sara, 'setPrefs', { figure: 'hair' }); assert.equal(at(sara, 'me').figure, 'hair');
-  for (const figure of ['robot', 'man']) { at(sara, 'setPrefs', { figure }); assert.equal(at(sara, 'me').figure, ''); }
-  at(sara, 'setPrefs', { gender: 'female', figure: 'hair', first: 'سارة' });
-  at(ta, 'setPrefs', { gender: 'female' }); assert.deepEqual(me(ta), ['female', 'أحمد', '']);
-  at(ta, 'setPrefs', { gender: 'male' }); assert.deepEqual(me(ta), ['male', 'أحمد', 'man']);
+  assert.deepEqual(me(sara), ['female', 'سارة', 'hair']);
+  at(ta, 'setPrefs', { gender: 'female' }); assert.deepEqual(me(ta), ['female', 'أحمد', 'hair']);
+  at(ta, 'setPrefs', { gender: 'male', figure: 'hair' }); assert.deepEqual(me(ta), ['male', 'أحمد', 'man']);
   assert.throws(() => at(ta, 'setPrefs', { gender: 'x' }), code('gender'));
   const seen = JSON.stringify([view(), at(sara, 'courses'), at(sara, 'course', { course }), at(sara, 'taSchedules'), at(ta, 'courses'), at(ta, 'scan', { course, token: qrToken(s, '900002') }), at(admin, 'accounts')]);
   for (const word of ['figure', 'gender', 'سارة', 'أحمد']) assert.equal(seen.includes(word), false, word);

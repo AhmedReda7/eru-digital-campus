@@ -1,7 +1,7 @@
 // The opening: a student shows their code, the assistant scans it, and the code's own squares
 // fly off to write the university's name where the sign-in page keeps it.
-// The assistant and the student are each one of three. A signed-in person sees their own figure with the other at random.
-// Once per visit, and after signing in or picking a figure; a tap skips it; not shown when the phone asks for less motion.
+// The assistant and the student are each a man or a woman. A signed-in person sees their own figure with the other at random.
+// Once per visit, and after signing in; a tap skips it; not shown when the phone asks for less motion.
 import { STAGE, SCENE_END, FLOOR, CODE, clamp, span, lerp, inOut, curve, drawScene, drawFloor, codeAt, card } from './scene.js';
 import { NAME, FIGURES } from './core.js';
 import { h as say } from './ui.js';
@@ -24,7 +24,7 @@ export function remember(me) {
 
 // Your own figure stays; whoever the device does not know is picked at random, never the same two as last time.
 function casting(me) {
-  const own = role => me?.role === role && me.figure ? [me.figure] : FIGURES, tutors = own('ta'), students = own('student');
+  const own = role => me?.role === role && FIGURES.includes(me.figure) ? [me.figure] : FIGURES, tutors = own('ta'), students = own('student');
   const last = read('localStorage', LAST, {});
   const pairs = tutors.flatMap(tutor => students.map(student => ({ tutor, student }))).filter(p => p.tutor !== last.tutor || p.student !== last.student);
   const cast = pairs[Math.random() * pairs.length | 0];
@@ -41,10 +41,10 @@ export function intro() {
   if (who?.intro !== false && !seen().length) play(who);
 }
 
-// After signing in or picking a figure: the opening with it, unless this visit has already had that one.
-export function welcome(me, { again = false } = {}) {
+// After signing in: the opening with your own figure, unless this visit has already had that one.
+export function welcome(me) {
   remember(me);
-  if (me?.figure && me.intro !== false && (again || !seen().includes(tag(me)))) play(me);
+  if (me?.figure && me.intro !== false && !seen().includes(tag(me))) play(me);
 }
 
 // Asked for by hand, so it plays even if it is turned off.

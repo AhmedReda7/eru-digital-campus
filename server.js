@@ -172,7 +172,7 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
       if (s.admin.email === email) { if (tooMany()) return reply(429, { error: 'too_many' }); for (const k of tries) hit(s, k); }
       if (ownersToo()) return reply(400, { error: 'admin_password' }, { dirty: true });
       try {
-        const id = signUp(s, { role: body.role, gender: body.gender, first: body.first, name: body.name, email: body.email, studentId: body.studentId, staffId: body.staffId, lang: body.lang, figure: body.figure, ...Object.fromEntries(CONTACTS.map(k => [k, body[k]])), pass: null }, now());
+        const id = signUp(s, { role: body.role, gender: body.gender, first: body.first, name: body.name, email: body.email, studentId: body.studentId, staffId: body.staffId, lang: body.lang, ...Object.fromEntries(CONTACTS.map(k => [k, body[k]])), pass: null }, now());
         s.users.find(u => u.id === id).pass = fresh();   // only for one that is accepted
         return signIn(s, id, secure);
       } catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }

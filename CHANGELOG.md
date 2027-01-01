@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.5.1 — One figure for a woman
+- The figures in a headscarf are gone from the opening, the sign-up and the account page, as the owner asked. A woman has one figure, so nobody is asked to pick any more, and what was picked before is no longer kept.
+
 ## 2.5.0 — Delete a stopped assistant
 - A stopped account has a button that deletes it for good, after a question that names the courses that would go with it. An account that still works has to be stopped first.
 

@@ -31,7 +31,6 @@
 [data-look=moscow] :is(.day.today b, .hero .avatar.xl, .ta.on .avatar, .tabs a.on .avatar)::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: var(--rings); -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - 3.5px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, #0000 calc(100% - 3.5px), #000 calc(100% - 3px)); }
 [data-look=moscow] .tabs a.on .avatar::before { inset: -4px; -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, #0000 calc(100% - 2.5px), #000 calc(100% - 2px)); }
 [data-look=moscow] .avatar img { border-radius: 50%; }
-[data-look=moscow] .faces input:checked + img { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--white), 0 0 0 7px var(--blue), 0 0 0 9px var(--flag-red); }
 /* the days are circles, with a dot under them for each entry */
 [data-look=moscow] .days { border: 0; margin-inline: -4px; padding-block: 12px 4px; }
 [data-look=moscow] .day { gap: 9px; padding: 0; color: var(--ink); font-size: 13.5px; }
@@ -157,7 +156,7 @@
 [data-look=badr] :is(.sheet, .hold-card) { --shade: var(--up-fill-2); }
 /* people and courses are rounded squares: the round things here are moons */
 [data-look=badr] .avatar { border-radius: 32%; }
-[data-look=badr] :is(.tabs .avatar, .faces img, .pile img) { border-radius: 50%; }
+[data-look=badr] :is(.tabs .avatar, .pile img) { border-radius: 50%; }
 /* a day is a moon: its lit part grows with what it holds, up to a full one */
 [data-look=badr] .days { justify-content: space-between; border: 0; padding-block: 8px 2px; }
 [data-look=badr] .day { align-content: start; gap: 7px; padding: 8px 0 7px; border-radius: 18px; color: var(--ink); font-size: 13.5px; }

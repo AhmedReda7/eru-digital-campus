@@ -38,7 +38,7 @@ for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${
   const { base, post, rpc } = await start(t, { store: await make() });
   assert.deepEqual((await post('status')).body, { closed: false });
   const taPw = password(), stPw = password();
-  const ta = { role: 'ta', gender: 'female', figure: 'scarf', first: 'منى', name: 'Mona Samy', staffId: '700001', email: 'ta@eru.test', password: taPw };
+  const ta = { role: 'ta', gender: 'female', first: 'منى', name: 'Mona Samy', staffId: '700001', email: 'ta@eru.test', password: taPw };
   for (const [more, why] of [[{ gender: undefined }, 'gender'], [{ first: 'Mona' }, 'arabic']]) assert.equal((await post('signup', { ...ta, ...more })).body.error, why);
   assert.equal((await post('signup', { ...ta, staffId: '' })).body.error, 'bad_id');
   assert.equal((await post('signup', { ...ta, name: 'Mona' })).body.error, 'two_names');
@@ -71,7 +71,7 @@ for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${
   assert.equal((await rpc(stu.cookie, 'attend', { course, week: 1, student: '900001' })).status, 403);
   assert.equal((await rpc(stu.cookie, 'constructor')).status, 400);
   assert.equal((await rpc('', 'me')).status, 401);
-  assert.equal((await rpc(made.cookie, 'me')).body.result.figure, 'scarf');
+  assert.equal((await rpc(made.cookie, 'me')).body.result.figure, 'hair');
   assert.equal((await post('rpc', { name: 'me' }, made.cookie, 'text/plain')).status, 405);
 
   assert.equal((await post('login', { email: ' TA@eru.test ', password: taPw })).status, 200);
