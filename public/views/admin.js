@@ -1,6 +1,6 @@
 // The admin's only page: students who ask for an account in one box, assistants in the other, and a yes or a no for each.
 // Above them, while there are any, stand the people who forgot their password and wait for a code.
-import { S, on, tell, t, h, esc, icon, bdi, avatar, topbar, call, confirmSheet, copyText, toast, empty, still, locale, restart, $, $$ } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, nameHead, avatar, topbar, call, confirmSheet, copyText, toast, empty, still, locale, restart, $, $$ } from '../ui.js';
 import { spokenTo } from '../i18n.js';
 import { wayTo, discordSheet } from '../contact.js';
 import { signOut } from './account.js';
@@ -18,7 +18,7 @@ function hint(a) {
   return a.listed ? `<span class="chip ${a.same ? 'green' : 'amber'}">${a.same ? `${icon('check')}${h('on_list')}` : h('listed_as', { name: a.listed })}</span>` : '';
 }
 const card = (a, i = 0) => `<article class="applicant" data-tip="ask_card" data-id="${a.id}" style="--i:${Math.min(i, 8)}">
-    <div class="who-head">${avatar(a.name)}<div class="grow"><h2>${bdi(a.name)}</h2><p class="id"><bdi dir="ltr">${esc(a.number)}</bdi></p><div class="says-hint">${hint(a)}</div></div></div>
+    <div class="who-head">${avatar(a.name)}<div class="grow">${nameHead(a.name)}<p class="id"><bdi dir="ltr">${esc(a.number)}</bdi></p><div class="says-hint">${hint(a)}</div></div></div>
     <div class="two"><button class="wide soft red" data-do="refuse">${h('refuse')}</button><button class="wide yes" data-do="approve" ${a.clash === 'used' ? 'disabled' : ''}>${icon('check')}${h('approve')}</button></div>
     <div class="seal" aria-hidden="true"><svg viewBox="0 0 52 52"><path class="tick" d="M12 27l10 10 19-22"/><path class="cross" d="M14 14l24 24M38 14L14 38"/></svg></div></article>`;
 const nobody = () => empty('checks', t('none_asking'));
@@ -30,7 +30,7 @@ const codes = new Map();   // codes made on this page: each is shown here only, 
 function resetCard(r) {
   const code = codes.get(r.id), ways = [...Object.entries(r.contacts), ...(r.contacts.mail === r.email ? [] : [['mail', r.email, 'way_own_mail']])], message = t('reset_message', { code, link: S.api.preview ? '' : `${location.origin}/#/forgot/code` }, spokenTo(r, S.lang)).trim();   // it is read by the owner of the account
   return `<article class="applicant" data-tip="reset_card" data-id="${r.id}">
-    <div class="who-head">${avatar(r.name)}<div class="grow"><h2>${bdi(r.name)}</h2><p class="id"><bdi dir="ltr">${esc(r.number)}</bdi></p><div class="says-hint"><span class="chip">${h(r.role)}</span></div></div></div>
+    <div class="who-head">${avatar(r.name)}<div class="grow">${nameHead(r.name)}<p class="id"><bdi dir="ltr">${esc(r.number)}</bdi></p><div class="says-hint"><span class="chip">${h(r.role)}</span></div></div></div>
     ${code ? `<button class="code-chip" data-do="copy_code" dir="ltr">${code}${icon('copy')}</button><p class="hint center">${h('reset_to_owner')}</p>
       ${ways.map(([k, to, as], i) => wayTo(k, to, r.name, { say: message, big: 'send_code_on', as, first: !i })).join('')}
       <button class="wide soft" data-do="code_done">${h('done')}</button>`

@@ -1,5 +1,5 @@
 // What a student sees: their own code, and their own grades, with a cheer for the good ones.
-import { S, on, tell, tip, t, h, esc, icon, bdi, named, isolate, listed, call, topbar, empty, courseTile, colorOf, qrCode, qrSvg, celebrate, store } from '../ui.js';
+import { S, on, tell, tip, t, h, esc, icon, bdi, nameHead, named, isolate, listed, call, topbar, empty, courseTile, colorOf, qrCode, qrSvg, celebrate, store } from '../ui.js';
 import { WEEKS, MIDTERM, NAME } from '../core.js';
 import { onApple, eng, praise } from '../util.js';
 import { reachable, discordSheet } from '../contact.js';
@@ -40,7 +40,7 @@ export async function qr() {
   return `${topbar(h('my_qr'))}
     <div class="split even"><div>
     <div class="qr-card ${colorOf(S.me.name)}"><div class="qr-frame" role="img" aria-label="${h('my_qr')}">${qrSvg(S.me.qr)}</div>
-      <h2>${bdi(S.me.name)}</h2><p dir="ltr">${esc(S.me.studentId)}</p></div></div><div>
+      ${nameHead(S.me.name)}<p dir="ltr">${esc(S.me.studentId)}</p></div></div><div>
     <p class="hint center">${h('qr_hint')}</p>
     <p class="note warn center">${h('qr_warn')}</p>
     <button class="wide primary" data-do="save_qr">${icon('download')}${h('save_qr')}</button>

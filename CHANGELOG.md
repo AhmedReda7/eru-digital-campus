@@ -1,5 +1,10 @@
 # سجل التغييرات
 
+## 2.2.0 — Names
+- Everyone can change their name in English from the account page, once the account is approved.
+- An assistant goes by two names, when signing up and when changing it. A name of several words (Abdel Rahman, El Sayed, Nour El Din) counts as one. Names written before this stay until they are changed.
+- Students write their whole name as on the card. Long names are a little smaller, and take two lines in lists instead of being cut.
+
 ## 2.1.2 — Two ways to reach the maker
 - Assistants see both of the maker's WhatsApp usernames at the foot of every page. Students, and visitors who are not signed in, see the first.
 - A long press on them says what to write about: a suggestion for the site, or getting in touch.

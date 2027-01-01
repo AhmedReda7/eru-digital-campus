@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as core from '../public/core.js';
-import { STRINGS, LANGS, knownLang, reminder, translate, speak, spokenTo, inviteNote, testNote } from '../public/i18n.js';
+import { STRINGS, LANGS, knownLang, reminder, translate, speak, spokenTo, inviteNote, testNote, namesIn } from '../public/i18n.js';
 import { TIPS } from '../public/tips.js';
 import { codeIn, eng, praise, framing, initials } from '../public/util.js';
 import { gradeBook, standing, recordOf } from '../public/workbook.js';
@@ -129,6 +129,9 @@ test('accounts: a full name, one per email and one per ID, for students and assi
   assert.throws(() => ask('admin', 'X Y', 'z@eru.test'), code('bad_input'));
   assert.throws(() => ask('student', 'X Y', 'bad'), code('bad_email'));
   for (const [role, number] of [['student', undefined], ['student', 'abc'], ['ta', ''], ['ta', 'no digits']]) assert.throws(() => ask(role, 'X Y', 'z@eru.test', number ?? null), code('bad_id'), `${role} ${number}`);
+  // An assistant goes by two names, and a name of more words than one is still one name.
+  for (const name of ['Karim Wael Ali', 'Karim Wael Ali Hassan', 'Abdel Rahman Samy Ali']) assert.throws(() => ask('ta', name, 'z@eru.test', '700077'), code('two_names'), name);
+  assert.deepEqual(['Karim', 'Karim Wael', 'Abdel Rahman', 'Abdel Rahman Samy', 'Ali Abd El Aziz', 'Ahmed El Sayed', 'Nour El Din Hassan', 'Seif Eldeen Samy', 'Mohamed Abou Elela', 'Mariam Adel Samy Ali Omar'].map(namesIn), [1, 2, 1, 2, 2, 2, 2, 2, 2, 5]);
   for (const name of ['Mariam', ' Mariam ', '']) assert.throws(() => ask('student', name, 'z@eru.test', '900009'), e => ['full_name', 'empty'].includes(e.code), name);
   assert.equal(s.users.length, 4); // the admin and three people
   assert.deepEqual([at(ta, 'me').staffId, at(ta, 'me').studentId, at(stu, 'me').staffId, at(stu, 'me').studentId], ['700001', undefined, undefined, '900001']);
@@ -417,6 +420,19 @@ test('removing a student or an account', () => {
   assert.deepEqual(view().students.map(p => p.id), ['900002']);
   assert.equal(s.courses[0].scores[item]['900001'], undefined);
   assert.equal(s.courses[0].att['900001'], undefined);
+});
+
+test('a name can be changed once the account is approved, and by the same rule as when it was made', () => {
+  const { s, at, ask, admin, ta, stu, course, view } = setup();
+  at(ta, 'setPrefs', { name: '  Ahmed   Reda ' });
+  assert.deepEqual([at(ta, 'me').name, at(stu, 'course', { course }).tas[0].name], ['Ahmed Reda', 'Ahmed Reda']);
+  for (const [name, why] of [['Ahmed Reda Samy', 'two_names'], ['Ahmed', 'full_name'], ['', 'empty'], ['أحمد رضا', 'english']]) assert.throws(() => at(ta, 'setPrefs', { name }), code(why), why);
+  at(stu, 'setPrefs', { name: 'Mariam Adel Samy Ali Omar' });
+  assert.deepEqual([at(stu, 'me').name, view().students[0].name], ['Mariam Adel Samy Ali Omar', 'Mariam Adel']);   // the list is the assistants' own
+  assert.throws(() => at(stu, 'setPrefs', { name: 'Mariam' }), code('full_name'));
+  const waiting = ask('student', 'Nour Samy', 'n@eru.test', '900050');
+  for (const who of [waiting, admin]) assert.throws(() => at(who, 'setPrefs', { name: 'Someone Else' }), code('forbidden'));
+  assert.deepEqual(s.audit.filter(x => x.what === 'rename').map(x => [x.by, x.was]), [[ta, 'Ahmed Samy'], [stu, 'Mariam Adel']]);
 });
 
 test('names are written in English, whatever the language of the screen', () => {

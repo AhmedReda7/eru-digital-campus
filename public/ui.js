@@ -155,6 +155,8 @@ export const roomy = matchMedia('(min-width: 720px)');
 export const ring = name => `<i class="ring">${icon(name)}</i>`;
 export const empty = (iconName, text, extra = '') => `<div class="empty">${ring(iconName)}<p>${esc(text)}</p>${extra}</div>`;
 export const searchBox = () => `<div class="search">${icon('search')}<textarea data-on="find" placeholder="${esc(t('search'))}" aria-label="${h('search')}" ${QUIET}></textarea></div>`;
+// A name of four or five words is written a little smaller, so that it keeps to its place.
+export const nameHead = name => `<h2 ${name.length > 18 ? 'class="long"' : ''}>${bdi(name)}</h2>`;
 // A row starts with a picture (`lead`) or with an icon by its name (`ic`).
 export const row = ({ lead = '', ic, title, sub = '', end = '', tag = 'button', attrs = '', i = 0 }) => `<${tag} class="row-item" style="--i:${i}" ${attrs}>${ic ? `<i class="glyph">${icon(ic)}</i>` : lead}<span class="grow"><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span>${end}</${tag}>`;
 
@@ -209,7 +211,7 @@ function complete(form) {
   return !wrong.length;
 }
 // What the server would not take, and the box that is about.
-const ABOUT = { bad_email: 'email', email_taken: 'email', weak: 'password', twin_password: 'password', admin_password: 'password', wrong_password: 'password', login: 'password', full_name: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_course_code: 'courseCode', code_used: 'courseCode', bad_group: 'groupLink', bad_telegram: 'telegram', bad_teams: 'teams', bad_discord: 'discord', bad_mail: 'mail', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
+const ABOUT = { bad_email: 'email', email_taken: 'email', weak: 'password', twin_password: 'password', admin_password: 'password', wrong_password: 'password', login: 'password', full_name: 'name', two_names: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_course_code: 'courseCode', code_used: 'courseCode', bad_group: 'groupLink', bad_telegram: 'telegram', bad_teams: 'teams', bad_discord: 'discord', bad_mail: 'mail', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
 function blame(form, code) {
   const name = ABOUT[code]?.split(' ').find(n => form.elements[n]);
   if (!name) return false;

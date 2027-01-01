@@ -1,5 +1,5 @@
 // Domain rules and permissions. The same file runs on the server and in the single-device preview.
-import { LANGS, knownLang } from './i18n.js';
+import { LANGS, knownLang, namesIn } from './i18n.js';
 import { byId, itemGroup, recordOf, standing, totals, round } from './workbook.js';
 export { totals };
 
@@ -87,6 +87,13 @@ function arabicName(v) {
   const name = text(plain(v).replace(/[\u0640\u064b-\u0652\u0670]/g, ''), 60);
   if (!/^[\u0621-\u063a\u0641-\u064a\u0671-\u06d3 ]{2,}$/.test(name)) fail('arabic');
   return name.match(COMPOUND)[0].slice(0, 20);
+}
+// The name of an account, in English: two names for an assistant, and the whole name on the card for a student, which is two or more.
+function accountName(role, v) {
+  const name = english(v, 80), n = namesIn(name);
+  if (n < 2) fail('full_name');
+  if (role === 'ta' && n > 2) fail('two_names');
+  return name;
 }
 export const cleanId = v => { const id = digits(v).trim(); if (!/^(?=.*\d)[A-Za-z0-9-]{3,20}$/.test(id)) fail('bad_id'); return id; };
 export function cleanEmail(v) {
@@ -176,8 +183,7 @@ const holderOf = (s, role, number) => s.users.find(u => u.role === role && numbe
 export const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
 export function signUp(s, { role, gender, first, name, email, studentId, staffId, pass, lang, figure, ...given }, now = Date.now()) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
-  figure = figureOf(gender, figure); first = arabicName(first); name = english(name, 80);
-  if (!name.includes(' ')) fail('full_name');
+  figure = figureOf(gender, figure); first = arabicName(first); name = accountName(role, name);
   email = cleanEmail(email);
   const contacts = reach(given);
   const number = cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
@@ -427,7 +433,13 @@ const actions = {
     u.firstWeek = weekIndex(now) - week + 1;
     return { ok: true };
   },
-  setPrefs(s, u, { notify, lang, gender, first, figure, look, quotes, intro, ...given }) {
+  setPrefs(s, u, { notify, lang, gender, first, name, figure, look, quotes, intro, ...given }, now) {
+    // The admin approves a name with its ID, so it changes only after that, and what it was is written down.
+    if (name !== undefined) {
+      if (!approved(u) || u.role === 'admin') fail('forbidden');
+      const next = accountName(u.role, name);
+      if (next !== u.name) { s.audit.push({ at: now, by: u.id, what: 'rename', was: u.name }); u.name = next; }
+    }
     Object.assign(u, reach(given));
     // How they are spoken to. The figure goes with it, so changing one can change the other.
     if (first !== undefined) u.first = arabicName(first);

@@ -1,6 +1,6 @@
 // Account: reminders, language, how to be reached, the university's own sites, the look, signing out and deleting the account.
 import { sample } from '../net.js';
-import { S, on, t, h, esc, icon, bdi, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, figurePicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
+import { S, on, t, h, esc, icon, bdi, nameHead, ENGLISH_INPUT, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, figurePicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed } from '../util.js';
 import { LANGS, spokenTo } from '../i18n.js';
@@ -27,6 +27,20 @@ function reachSheet() {
     way: toggleWay,
     save: async f => { if (await call('setPrefs', waysIn(f), f)) { s.close(); celebrate(); S.render(); } },
   });
+}
+
+// Their name as it is written in English.
+function nameSheet() {
+  const { role, name } = S.me, ta = role === 'ta';
+  const s = sheet(`<h2>${h('my_name')}</h2><form data-do="save" data-tip="save_name">
+    ${line('name', t(ta ? 'two_names' : 'long_name'), `id="fullName" required maxlength="80" ${ENGLISH_INPUT}`, name)}<p class="hint">${h(`my_name_${role}`)}</p>
+    <button class="primary wide">${h('save')}</button></form>`, {
+    save: async f => {
+      if (!await call('setPrefs', { name: f.elements.name.value }, f)) return;
+      s.close(); celebrate(); S.render();
+    },
+  });
+  s.$('textarea').focus();
 }
 
 // What the site calls someone, and whether it speaks to a man or to a woman. Settles once the sheet is closed.
@@ -95,6 +109,7 @@ export async function account() {
   on.steps = () => installSteps();
   on.reach = reachSheet;
   on.call_me = callSheet;
+  on.my_name = nameSheet;
   on.erase = eraseSheet;
   on.photo = () => photoSheet({ title: 'photo_me', text: `photo_me_${me.role}`, now: face(me, 'xl'), has: !!me.photo, done: () => S.render() });
   on.figure = async input => {
@@ -115,9 +130,10 @@ export async function account() {
   const steps = onApple() && !installed() && !S.api.preview;
   return `${topbar(h('account'))}
     <div class="split"><div>
-    <section class="hero">${photoButton(face(me, 'xl'))}<h2>${bdi(me.name)}</h2><p><bdi dir="ltr">${esc(me.email)}</bdi></p><p class="id"><bdi dir="ltr">${esc(me.studentId || me.staffId)}</bdi></p></section>
+    <section class="hero">${photoButton(face(me, 'xl'))}${nameHead(me.name)}<p><bdi dir="ltr">${esc(me.email)}</bdi></p><p class="id"><bdi dir="ltr">${esc(me.studentId || me.staffId)}</bdi></p></section>
     <div class="list">
       ${row({ ic: 'user', title: h('call_me'), sub: h('call_as', { name }), end: icon('next'), attrs: 'data-do="call_me"', i: 0 })}
+      ${row({ ic: 'edit', title: h('my_name'), sub: bdi(me.name), end: icon('next'), attrs: 'data-do="my_name"', i: 0 })}
       ${row({ ic: 'bell', title: h('notifications'), sub: h('notify_hint'), end: lever(bell), attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}
       ${bell ? row({ ic: 'send', title: h('try_note'), sub: h('try_hint'), end: icon('next'), attrs: 'data-do="try"', i: 1 }) : ''}
       ${steps ? row({ ic: 'device', title: h('ios_title'), sub: h('ios_row'), end: icon('next'), attrs: 'data-do="steps"', i: 1 }) : ''}

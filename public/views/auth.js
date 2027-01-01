@@ -70,8 +70,8 @@ export function auth(page, arg) {
       <form data-do="signup"><p class="faces-title">${h('gender')}</p>${genderPicker(arg, gender, 'required data-on="gender"')}<p class="hint center">${h('gender_why')}</p>
       ${gender === 'female' ? `<div class="pop-in"><p class="faces-title">${h('your_figure')}</p>${figurePicker(arg, draft.figure, 'required')}</div>` : ''}
       ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', draft.first)}<p class="hint">${h('first_why')}</p>
-      ${field('name', t('full_name'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
-      ${line(number, t(ta ? 'staff_id' : 'student_id'), `required maxlength="20" ${ta ? '' : 'inputmode="numeric"'} dir="ltr"`, draft.number)}<p class="hint">${h('as_on_card')}</p>
+      ${field('name', t(ta ? 'two_names' : 'long_name'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
+      ${line(number, t(ta ? 'staff_id' : 'student_id'), `required maxlength="20" ${ta ? '' : 'inputmode="numeric"'} dir="ltr"`, draft.number)}<p class="hint">${h(ta ? 'as_on_card_ta' : 'as_on_card')}</p>
       ${email(draft.email)}${secret(t('password_new'), 'new-password')}
       <p class="faces-title reach-title">${h(asks(arg).title)}</p><p class="hint center">${h(asks(arg).hint)}</p>${contactPicker(arg, draft.contacts, ways)}
       <button class="primary wide">${h('create_account')}</button></form>`, { back: '#/new' });

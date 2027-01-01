@@ -1,5 +1,5 @@
 // One student in full, for the assistants of a course: every mark with a button to change it, and the weeks they came and missed.
-import { S, on, t, h, esc, icon, bdi, listed, sheet, confirmSheet, call, avatar, toast, QUIET } from '../ui.js';
+import { S, on, t, h, esc, icon, bdi, nameHead, listed, sheet, confirmSheet, call, avatar, toast, QUIET } from '../ui.js';
 import { WEEKS, MIDTERM } from '../core.js';
 import { standing } from '../workbook.js';
 import { waysOf, discordSheet } from '../contact.js';
@@ -41,7 +41,7 @@ export function detailsSheet(c, p, { changed = () => {}, manage } = {}) {
   const absences = () => { const list = missedBy(c, p); return list.length ? h('missed_weeks', { list: listed(list) }) : h('missed_none'); };
 
   const parts = { facts, marks, bonus: () => bonusAsk(c, p), absences, weeks };
-  const s = sheet(`<div class="split three"><div><section class="hero small">${avatar(p.name, 'xl', p.photo)}<h2>${bdi(p.name)}</h2><p dir="ltr">${esc(p.id)}</p></section>
+  const s = sheet(`<div class="split three"><div><section class="hero small">${avatar(p.name, 'xl', p.photo)}${nameHead(p.name)}<p dir="ltr">${esc(p.id)}</p></section>
     <div class="chips center" data-part="facts">${facts()}</div>
     ${manage ? `<p class="hint center">${h(p.member ? 'is_member' : 'not_member')}</p>` : ''}
     ${Object.keys(p.contacts).length ? `<div class="reach"><h3>${h('reach_them')}</h3>${waysOf(p.contacts, p.name)}</div>` : ''}</div>

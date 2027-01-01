@@ -1,5 +1,5 @@
 // Recording: attendance (by ID, by scanning or from the names) and scores (by ID).
-import { S, on, tell, t, h, esc, icon, bdi, named, isolate, call, pick, sheet, confirmSheet, celebrate, toast, topbar, empty, ring, avatar, searchBox, renderTab, renderKeeping, scanner, fetchReader, stopCamera, still, QUIET, $, $$ } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, nameHead, named, isolate, call, pick, sheet, confirmSheet, celebrate, toast, topbar, empty, ring, avatar, searchBox, renderTab, renderKeeping, scanner, fetchReader, stopCamera, still, QUIET, $, $$ } from '../ui.js';
 import { WEEKS, MIDTERM, OPEN_WEEKS, digits } from '../core.js';
 import { itemGroup, standing } from '../workbook.js';
 import { bonusAsk, bonusSheet } from './bonus.js';
@@ -26,7 +26,7 @@ const line = (text, bad) => text ? `<p class="${bad ? 'alert' : 'hint'} center">
 const searching = () => `<p class="searching">${icon('search')}<span>${h('searching')}</span><b aria-hidden="true">${'<i>.</i>'.repeat(5)}</b></p>`;
 // No match yet: still typing, or a whole ID that nobody on the list has.
 const notFound = (c, value) => !value.trim() ? '' : missing(c, value) ? line(t('not_in_list'), true) : searching();
-const head = (name, id, photo) => `<div class="who-head">${avatar(name, '', photo)}<div class="grow"><h2>${bdi(name)}</h2><p class="id"><bdi dir="ltr">${esc(id)}</bdi></p></div></div>`;
+const head = (name, id, photo) => `<div class="who-head">${avatar(name, '', photo)}<div class="grow">${nameHead(name)}<p class="id"><bdi dir="ltr">${esc(id)}</bdi></p></div></div>`;
 // A mark that is in, said so large that nobody has to look for it. `after` is what follows from it.
 const markedNote = (words, after, cls = '') => `<div class="marked ${cls}" data-tip="marked"><i>${icon('check', true)}</i><p><strong>${esc(words)}</strong><span>${after}</span></p></div>`;
 const outOf = (score, max) => max ? t('score_of', { score, max }) : `${score}`;
