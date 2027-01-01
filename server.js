@@ -341,7 +341,7 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
       // JSON-only POSTs plus SameSite=Strict cookies block cross-site requests.
       if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) return send(405, { error: 'bad_input' });
       let body = req.body;
-      if (body === undefined) { let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 200_000) return send(413, { error: 'bad_input' }); } body = JSON.parse(raw || '{}'); }
+      if (body === undefined) { let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 600_000) return send(413, { error: 'bad_input' }); } body = JSON.parse(raw || '{}'); }
       body = body && typeof body === 'object' ? body : {};
       const hosted = !!process.env.VERCEL;
       const ip = hosted ? String(req.headers['x-forwarded-for']).split(',')[0] : req.socket.remoteAddress;

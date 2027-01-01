@@ -1,7 +1,6 @@
 // The week's timetable, which is the home screen: on a phone days as tabs and periods as a list, and the whole week at once where there is room for it.
-import { S, $, on, tell, tip, t, h, esc, icon, bdi, hail, call, go, sheet, pick, pickTime, celebrate, topbar, line, empty, ring, avatar, courseTile, colorOf, row, tabbar, renderTab, dayName, toast, still, roomy, ENGLISH_INPUT } from '../ui.js';
+import { S, $, on, tell, tip, t, h, esc, icon, bdi, hail, myself, call, go, sheet, pick, pickTime, celebrate, topbar, line, empty, ring, avatar, courseTile, colorOf, row, tabbar, renderTab, dayName, toast, still, roomy, ENGLISH_INPUT } from '../ui.js';
 import { DAYS, DAY_TYPES, KINDS, CLASSES, WEEKS, MIDTERM, MAX_PLACES, defaultPeriods, minutesOf, held, inMidterms, allOff, hardWeek, kindOf } from '../core.js';
-import { spokenTo } from '../i18n.js';
 import { setNotify, ringing } from '../notify.js';
 import { clock, placesOf, saveWeek } from '../timetable.js';
 import { showQuote, quoteDue } from '../quote.js';
@@ -103,7 +102,7 @@ function board(who, own, now = new Date()) {
 roomy.addEventListener?.('change', () => { if ($('.days, .week')) S.render(); });
 
 // Their own name is the largest word on the page.
-const hello = () => `<small>${esc(hail())}</small><span>${esc(spokenTo(S.me, S.lang).name)}</span>`;
+const hello = () => `<small>${esc(hail())}</small><span>${esc(myself())}</span>`;
 // The greeting with the bell, and what both timetable screens answer to.
 export function greeting() {
   const rings = ringing();

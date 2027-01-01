@@ -1,8 +1,8 @@
 // State and the building blocks every screen uses: toasts, bottom sheets, pickers, avatars, the camera.
-import { translate, speak, spokenTo, knownLang, LANGS } from './i18n.js';
-import { esc, initials, untitled } from './util.js';
+import { translate, speak, spokenTo, called, knownLang, LANGS } from './i18n.js';
+import { esc, initials, untitled, codeIn } from './util.js';
 import { icon } from './icons.js';
-import { FIGURE_OF, NAME, figureOf, kindOf } from './core.js';
+import { FIGURE_OF, NAME, codeForm, figureOf, kindOf } from './core.js';
 import { TIPS } from './tips.js';
 import { portrait } from './scene.js';
 import { READER } from './assets.js';
@@ -20,12 +20,15 @@ export const $$ = s => [...app.querySelectorAll(s)];
 
 export const isolate = v => `\u2068${v}\u2069`;   // a name or a sum keeps its own direction inside a sentence of the other language
 // Every sentence is spoken to whoever is signed in, by name and as a man or a woman; `to` is for one that someone else will read.
-const reader = () => spokenTo(S.me || S.guest, S.lang);
+const DR = 'eru-dr';   // on the device: a doctor was the last to sign in here, and is spoken to as one on the sign-in page too
+const reader = () => spokenTo(S.me || S.guest || (store.get(DR) && { doctor: true }), S.lang);
 export const t = (key, vars, to = reader()) => translate(S.lang, key, vars && 'name' in vars ? { ...vars, name: isolate(vars.name) } : vars, to);
 export const h = (key, vars) => esc(t(key, vars));
 export const tip = key => TIPS[S.lang][key] && speak(S.lang, TIPS[S.lang][key], {}, reader());
 // The word of welcome in front of their name. Everyone here is an engineer, and a doctor is called one.
 export const hail = () => t(S.me.doctor ? 'hello_dr' : 'hello');
+// What the site calls them: by their name, and a doctor by their title too.
+export const myself = () => called(S.lang, spokenTo(S.me, S.lang));
 export const bdi = v => `<bdi>${esc(v)}</bdi>`;
 // A name alone on its line. One that is too long is cut at its own end, so an English name on an Arabic page keeps its first letters.
 export const named = v => `<bdi class="named">${esc(v)}</bdi>`;
@@ -45,7 +48,7 @@ export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 export const look = () => document.documentElement.dataset.look;
 export const mode = () => { const v = store.get('mode'); return v === 'light' || v === 'dark' ? v : ''; };
 // The look goes with the account: whoever signs in on another device finds the site as they left it.
-export const wear = me => { if (me.look && me.look !== look()) { store.set('look', me.look); window.dress(); } };
+export const wear = me => { store.set(DR, me.doctor ? '1' : ''); if (me.look && me.look !== look()) { store.set('look', me.look); window.dress(); } };
 // The new choice opens in a circle from the button that was pressed, which keeps its place on the screen although everything around it changes size.
 // `after` runs together with the change, so the old picture still shows the old choice.
 export function redress(key, value, from, after) {
@@ -169,6 +172,8 @@ export const empty = (iconName, text, extra = '') => `<div class="empty">${ring(
 export const searchBox = () => `<div class="search">${icon('search')}<textarea data-on="find" placeholder="${esc(t('search'))}" aria-label="${h('search')}" ${QUIET}></textarea></div>`;
 // A name of four or five words is written a little smaller, so that it keeps to its place.
 export const nameHead = name => `<h2 ${name.length > 18 ? 'class="long"' : ''}>${bdi(name)}</h2>`;
+// A card that opens something: its icon, what it is, and a line about it.
+export const card = (what, name, title, hint) => `<button class="sheet-card ${what}" data-do="${what}">${icon(name)}<span class="grow"><strong>${h(title)}</strong>${hint ? `<small>${h(hint)}</small>` : ''}</span>${icon('next')}</button>`;
 // A row starts with a picture (`lead`) or with an icon by its name (`ic`).
 export const row = ({ lead = '', ic, title, sub = '', end = '', tag = 'button', attrs = '', i = 0 }) => `<${tag} class="row-item" style="--i:${i}" ${attrs}>${ic ? `<i class="glyph">${icon(ic)}</i>` : lead}<span class="grow"><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span>${end}</${tag}>`;
 
@@ -183,6 +188,24 @@ function onEnter(e) {
 }
 addEventListener('keydown', onEnter, true); addEventListener('beforeinput', onEnter, true);
 addEventListener('input', e => { if (single(e.target) && /[\r\n\t]/.test(e.target.value)) e.target.value = e.target.value.replace(/^[\r\n\t]+|[\r\n\t]+$/g, '').replace(/[\r\n\t]+/g, ' '); }, true);
+
+/* ---------- the code of a course ---------- */
+// It may be typed in any way. Small letters turn into capitals and spaces go, and as soon as something was put right, the code as it is written stands under the box.
+// Whoever pastes the link, or the whole message around it, gets the code out of it.
+function putRight(box, typing) {
+  const linked = codeIn(box.value), typed = linked || box.value, code = codeForm(typed), whole = /\d/.test(code) && code.length > 2;
+  if (!code) delete box.dataset.mended; else if (!linked && code !== typed) box.dataset.mended = '1';
+  // A phone's keyboard that is still at a word would write it twice if the box changed under it, so that waits for the end of the word.
+  if (!typing && code !== box.value) { const at = linked ? code.length : codeForm(box.value.slice(0, box.selectionStart)).length; box.value = code; box.setSelectionRange(at, at); }
+  let el = box.closest('.field').parentElement.querySelector('.right');
+  if (!box.dataset.mended || !whole) return el?.remove();
+  if (!el) { el = Object.assign(document.createElement('p'), { className: 'right' }); el.setAttribute('role', 'status'); box.closest('.field').after(el); }
+  el.innerHTML = `${icon('check')}<span>${h('code_right')} <b dir="ltr">${esc(code)}</b><small>${h('code_why')}</small></span>`;
+}
+const coded = el => el.matches?.('textarea[name=courseCode]');
+addEventListener('input', e => { if (coded(e.target)) putRight(e.target, e.isComposing); }, true);
+for (const over of ['compositionend', 'focusout']) addEventListener(over, e => { if (coded(e.target) && e.target.value) putRight(e.target); }, true);
+addEventListener('submit', e => { for (const box of e.target.elements) if (coded(box) && box.value) putRight(box); }, true);
 
 /* ---------- what is missing or wrong in a box ---------- */
 // It is written under the box itself, in the words of the site: the browser's own bubbles never show.

@@ -17,6 +17,7 @@ import { firstSteps } from './views/first.js';
 import { intro, remember } from './intro.js';
 import { keepJoin, enterCourse } from './join.js';
 import { watch } from './net.js';
+import { appLink, getApp, watchApp } from './getapp.js';
 import './hold.js';
 
 // depth decides which way a screen slides in.
@@ -29,7 +30,7 @@ const PAGES = {
 };
 // The one page of someone who is not let in yet, and the one page of the admin.
 const ONLY = { review: { view: review, depth: 0 }, admin: { view: approvals, depth: 0 } };
-const frame = (html, tab, motion) => `${tab ? tabbar(tab) : ''}<main class="screen ${tab ? '' : 'bare'} ${motion ? 'in-' + motion : 'still'}">${html}${foot()}</main>`;
+const frame = (html, tab, motion) => `${tab ? tabbar(tab) : ''}<main class="screen ${tab ? '' : 'bare'} ${motion ? 'in-' + motion : 'still'}">${appLink()}${html}${foot()}</main>`;
 
 // In place of a page that could not be read.
 const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; return `<header class="bare-top">${langButton('pill')}</header><section class="lost">${ring(k === 'lost' ? 'wifi_off' : 'wifi')}<h1>${h(k)}</h1><p>${h(k + '_text')}</p><button class="primary wide" data-do="reopen">${h('retry')}</button></section>`; };
@@ -40,7 +41,7 @@ S.render = async function render() {
   const mine = ++turn;
   S.timers.forEach(clearInterval); S.timers = []; stopCamera();
   for (const list of [on, tell]) for (const key of Object.keys(list)) delete list[key];
-  on.lang = switchLang;
+  on.lang = switchLang; on.get_app = getApp;
   document.documentElement.lang = S.lang;
   document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
   document.title = NAME;
@@ -114,6 +115,7 @@ export async function boot(backend) {
   const { call: ask } = backend, old = fn => fn && (async (...given) => { try { return await fn(...given); } finally { S.meAt = 0; } });
   backend.call = async (name, args) => { const answer = await (isAction(name) ? old(ask) : ask)(name, args); if (name === 'me') S.meAt = Date.now(); return answer; };
   for (const key of ['login', 'signup', 'claim', 'reset', 'picture', 'turn']) backend[key] = old(backend[key]);
+  watchApp();
   intro();
   watch(again);
   await start();

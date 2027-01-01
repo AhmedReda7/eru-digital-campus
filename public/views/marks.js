@@ -4,6 +4,7 @@ import { digits, toNumber } from '../core.js';
 import { standing, lecturesOf } from '../workbook.js';
 import { detailsSheet } from './details.js';
 import { editItem, itemFacts } from './courses.js';
+import { fromFile } from './upload.js';
 
 let only = '', slid = { left: 0, top: 0 };   // the course of which only those who lack a mark are shown, and how far the table was pushed
 // Where there is more than fits, the last column in sight is cut in half, so that nobody has to guess that the table can be pushed.
@@ -18,10 +19,11 @@ export async function marks(id) {
   const c = await call('course', { course: id }); if (!c) return '';
   const title = topbar(h('review_grades'), { back: `#/course/${id}` }), items = c.items;
   if (!c.students.length) return `${title}${empty('people', t('no_students'), `<a class="btn primary" href="#/students/${id}">${h('step_students')}</a>`)}`;
-  if (!items.length) return `${title}${empty('chart', t('no_items'), `<a class="btn primary" href="#/items/${id}">${h('step_items')}</a>`)}`;
+  on.marks_file = () => fromFile(c, 'marks');
+  if (!items.length) return `${title}${empty('chart', t('no_items'), `<a class="btn primary" href="#/items/${id}">${h('step_items')}</a><button class="soft" data-do="marks_file">${icon('upload')}${h('marks_file')}</button>`)}`;
 
   // Somebody lacks a mark when it was given to others: an exam that has not been held yet is missing for nobody.
-  const lacks = p => items.some(i => p.scores[i.id] === undefined && c.students.some(x => x.scores[i.id] !== undefined));
+  const lacking = () => { const given = items.filter(i => c.students.some(p => p.scores[i.id] !== undefined)); return c.students.filter(p => given.some(i => p.scores[i.id] === undefined)); };
   const mark = (p, i, now = standing(p)) => {
     const n = now.mark(i.id), plus = p.gifts[i.id] || 0, minus = now.off.items[i.id] || 0;
     return `<button class="mark ${n === null ? 'none' : ''}" data-do="mark_cell" aria-label="${esc(i.name)}: ${esc(p.name)}"><b dir="ltr">${n ?? '—'}</b>${plus || minus ? `<small dir="ltr">${plus ? `<em class="up">+${plus}</em>` : ''}${minus ? `<em class="down">−${minus}</em>` : ''}</small>` : ''}</button>`;
@@ -42,10 +44,10 @@ export async function marks(id) {
     tr.querySelectorAll('.count').forEach((td, k) => { td.textContent = counts(p, now)[k]; });
     tally();
   };
-  const tally = () => { const n = c.students.filter(lacks).length; $('.lacking b').textContent = n; $('.sift').hidden = !n && only !== id; };
+  const tally = () => { const n = lacking().length; $('.lacking b').textContent = n; $('.sift').hidden = !n && only !== id; };
   const sift = () => {
-    const q = digits($('.search textarea')?.value || '').trim().toLowerCase();
-    for (const tr of $$('.book tbody tr')) tr.hidden = (!!q && !tr.dataset.hay.includes(q)) || (only === id && !lacks(studentOf(tr)));
+    const q = digits($('.search textarea')?.value || '').trim().toLowerCase(), some = only === id && new Set(lacking().map(p => p.id));
+    for (const tr of $$('.book tbody tr')) tr.hidden = (!!q && !tr.dataset.hay.includes(q)) || (some && !some.has(tr.dataset.id));
     Object.assign($('.nobody'), { hidden: $$('.book tbody tr').some(tr => !tr.hidden), textContent: t(q ? 'not_in_list' : 'lacking_none') });
   };
 
@@ -108,9 +110,9 @@ export async function marks(id) {
   return `${title}
     <p class="ta-courses">${bdi(c.name)}</p>
     ${c.students.length > 8 ? searchBox() : ''}
-    <div class="chips sift">${filter('show_all', 'everyone', c.students.length, only !== id)}${filter('show_lacking', 'lacking', c.students.filter(lacks).length, only === id)}</div>
+    <div class="chips sift">${filter('show_all', 'everyone', c.students.length, only !== id)}${filter('show_lacking', 'lacking', lacking().length, only === id)}</div>
     <p class="hint center">${h('review_hint')}</p>
     <div class="book" tabindex="-1"><table><thead><tr><th scope="col">${h('students')}</th><th scope="col" class="all" data-tip="sum_total">${h('total')}</th>${items.map(head).join('')}${doctor ? `<th scope="col">${h('lectures')}</th>` : ''}<th scope="col">${h('sections')}</th><th scope="col">${h('bonus')}</th></tr></thead>
       <tbody>${c.students.map(line).join('')}</tbody></table><p class="nobody muted center" hidden></p></div>
-    <div class="two under-book"><button class="soft" data-do="new_item">${icon('plus')}${h('add_item')}</button><a class="btn soft" href="#/grade/${id}">${icon('card')}${h('grade_by_id')}</a></div>`;
+    <div class="two under-book"><button class="soft" data-do="marks_file">${icon('upload')}${h('marks_file')}</button><button class="soft" data-do="new_item">${icon('plus')}${h('add_item')}</button><a class="btn soft" href="#/grade/${id}">${icon('card')}${h('grade_by_id')}</a></div>`;
 }

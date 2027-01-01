@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as core from '../public/core.js';
-import { STRINGS, LANGS, knownLang, reminder, translate, speak, spokenTo, inviteNote, testNote, namesIn } from '../public/i18n.js';
+import { STRINGS, LANGS, knownLang, reminder, translate, speak, spokenTo, called, inviteNote, testNote, namesIn } from '../public/i18n.js';
 import { TIPS } from '../public/tips.js';
 import { codeIn, eng, praise, framing, initials } from '../public/util.js';
 import { gradeBook, standing, recordOf, lecturesOf } from '../public/workbook.js';
@@ -151,8 +151,8 @@ test('a new account waits for the admin, and can do nothing until then', () => {
   assert.equal(view().students[1].member, false); // the assistants do not hear of it yet, and cannot let it in
 
   assert.deepEqual(at(admin, 'accounts').map(({ at: when, ...rest }) => [rest, when]), [
-    [{ id: student, role: 'student', doctor: false, name: 'Youssef Khaled', number: '900002', email: 'y@eru.test', clash: '', listed: 'Youssef Ibrahim', same: false }, T],
-    [{ id: tutor, role: 'ta', doctor: false, name: 'Salma Tarek', number: '700009', email: 'salma@eru.test', clash: '' }, T]]);
+    [{ id: student, role: 'student', doctor: false, title: '', name: 'Youssef Khaled', number: '900002', email: 'y@eru.test', clash: '', listed: 'Youssef Ibrahim', same: false }, T],
+    [{ id: tutor, role: 'ta', doctor: false, title: '', name: 'Salma Tarek', number: '700009', email: 'salma@eru.test', clash: '' }, T]]);
   assert.deepEqual(at(admin, 'decide', { ids: [student, tutor], approve: true }), { left: [] });
   assert.deepEqual([at(student, 'me').state, at(tutor, 'me').state], ['new', 'new']); // approved, and not told yet
   assert.equal(at(student, 'me').qr, qrToken(s, '900002'));
@@ -231,6 +231,21 @@ test('a doctor is here as an assistant is, called a doctor, and not asked for an
   s.gate = true;
   const two = ['a', 'b'].map(x => ask('dr', 'Mona Adel', `${x}@eru.test`));
   assert.deepEqual([at(admin, 'accounts').map(x => [x.doctor, x.number, x.clash]), at(admin, 'decide', { ids: two, approve: true }).left], [[[true, '', ''], [true, '', '']], []]);
+});
+
+test('the admin says what a doctor is called, and everyone in the course reads it', () => {
+  const { s, at, admin, ta, course, person, view } = setup(), dr = person('dr', 'Samy Fathy', 'samy@eru.test', undefined, { first: 'أستاذ دكتور سامى' });
+  assert.deepEqual([at(dr, 'me').title, at(dr, 'me').first, at(ta, 'me').title], ['', 'سامى', '']);
+  at(dr, 'joinCourse', { code: 'CS201' });
+  for (const who of [dr, ta]) assert.throws(() => at(who, 'setTitle', { user: dr, title: 'dean' }), code('forbidden'));
+  assert.throws(() => at(admin, 'setTitle', { user: ta, title: 'prof' }), code('not_found'));   // an assistant has none
+  assert.throws(() => at(admin, 'setTitle', { user: dr, title: 'king' }), code('bad_input'));
+  at(admin, 'setTitle', { user: dr, title: 'vice' });
+  assert.deepEqual([at(dr, 'me').title, view().tas[1].name, at(admin, 'staff').find(x => x.id === dr).title], ['vice', 'Prof. Dr. Samy Fathy', 'vice']);
+  at(admin, 'setTitle', { user: dr, title: '' });
+  assert.deepEqual([at(dr, 'me').title, view().tas[1].name], ['', 'Dr. Samy Fathy']);
+  assert.deepEqual(s.audit.slice(-2).map(x => [x.by, x.what, x.user]), Array(2).fill(['admin', 'title', dr]));
+  assert.deepEqual(['Prof. Dr. Samy Fathy', 'Dr. Samy Fathy', 'Samy Fathy'].map(x => initials(x)), ['SF', 'SF', 'SF']);
 });
 
 test('who came to the lectures is the doctor\'s list, and who came to the sections the assistants\'', () => {
@@ -634,6 +649,43 @@ test('names are written in English, whatever the language of the screen', () => 
   assert.equal(s.users.find(u => u.id === ta).schedule['4:p2'].places[0].building, 'مبنى ب');
 });
 
+test('a course\'s code is put right, however it is typed', () => {
+  const { at, ta } = setup();
+  for (const typed of ['cs 307', ' CS307 ', 'cS\u00a03 07', 'cs٣٠٧', 'CS\u200f307']) { assert.equal(core.codeForm(typed), 'CS307', typed); assert.equal(core.cleanCode(typed), core.codeForm(typed)); }
+  assert.equal(core.codeForm('cs-307/b'), 'CS-307/B');
+  assert.equal(at(ta, 'findCourse', { code: 'c s 2 0 1' }).found.code, 'CS201');
+});
+
+test('the marks of a whole file go in together: all of them, or none', () => {
+  const { s, at, ta, other, stu, course, view, item, person } = setup(), scores = () => view().students.map(p => p.scores), columns = [{ item }, { name: 'Midterm', max: '20' }];
+  at(ta, 'addStudents', { course, text: '900003 Omar Hany' });
+  assert.deepEqual(at(ta, 'saveMarks', { course, columns, rows: [['900001', 7.5, 18], ['900002', null, 12], ['900003', '9', null]] }), { saved: 4, back: 0 });
+  const mid = view().items[1];
+  assert.deepEqual([mid.name, mid.max, scores()], ['Midterm', 20, [{ [item]: 7.5, [mid.id]: 18 }, { [mid.id]: 12 }, { [item]: 9 }]]);   // where the file had nothing, nothing is recorded, and what was there stays
+  const before = JSON.stringify(s), rows = [['900001', 5]];
+  for (const [given, why] of [[{ columns: [{ item }], rows: [['900001', 3], ['900002', 11]] }, 'bad_score'], [{ columns: [{ item }], rows: [['900001', 3], ['990000', 4]] }, 'not_in_course'], [{ columns: [{ item }], rows: [['900001', 'x']] }, 'bad_score'], [{ columns: [{ item }], rows: [['900001', 1, 2]] }, 'bad_input'],
+    [{ columns: [{ item }, { item }], rows: [['900001', 1, 2]] }, 'bad_input'], [{ columns: [{ name: 'midterm' }], rows }, 'item_exists'], [{ columns: [{ name: '' }], rows }, 'empty'], [{ columns: [{ name: 'شيت' }], rows }, 'english'], [{ columns: [{ item: 'i99' }], rows }, 'not_found'],
+    [{ columns: [], rows }, 'bad_input'], [{ columns: [{ item }], rows: [] }, 'bad_input'], [{ columns: [{ item }], rows: 'x' }, 'bad_input'], [{ columns: [{ item }], rows: [null] }, 'not_in_course'], [{ rows }, 'bad_input']]) { const copy = structuredClone(s); assert.throws(() => run(copy, ta, 'saveMarks', { course, ...given }, T), code(why), JSON.stringify(given)); }
+  assert.equal(JSON.stringify(s), before);
+  for (const who of [other, stu]) assert.throws(() => at(who, 'saveMarks', { course, columns: [{ item }], rows }), e => ['forbidden', 'not_found'].includes(e.code));
+  // A bonus that no longer fits under its mark goes back, and a doctor's hand is seen in the history as anywhere else.
+  at(ta, 'adjust', { course, week: 1, student: '900001', kind: 'bonus' }); at(ta, 'give', { course, student: '900001', item, amount: 1 });
+  const dr = person('dr', 'Samy Fathy', 'samy@eru.test'); at(dr, 'joinCourse', { code: 'CS201' });
+  assert.deepEqual(at(dr, 'saveMarks', { course, columns: [{ item }], rows: [['900001', 10], ['900003', 9]] }), { saved: 2, back: 1 });
+  assert.match(JSON.stringify(s.courses[0].log.grades.at(-1)), /by Dr\. Samy Fathy/);
+});
+
+test('a whole year of the faculty fits in one course', () => {
+  const { at, ta, course, view } = setup(), list = Array.from({ length: 1498 }, (_, i) => `${910000 + i}\tTrial Student Number ${i % 9 + 1}`), t0 = performance.now();
+  assert.equal(at(ta, 'addStudents', { course, text: list.join('\n') }).added, 1498);
+  assert.equal(view().students.length, 1500);
+  assert.throws(() => at(ta, 'addStudents', { course, text: '990001 One Too Many' }), code('too_many_students'));
+  assert.equal(at(ta, 'addStudents', { course, text: '910000 Trial Another Name' }).changed, 1);   // a name can still be corrected
+  at(ta, 'saveMarks', { course, columns: [{ name: 'Final', max: 60 }], rows: view().students.map(p => [p.id, 41.5]) });
+  assert.equal(view().students.every(p => Object.values(p.scores).includes(41.5)), true);
+  assert.ok(performance.now() - t0 < 4000);
+});
+
 test('a course carries what the sheet writes above the marks', () => {
   const { at, ta, course, view } = setup();
   assert.deepEqual(['courseCode', 'department', 'faculty'].map(k => view()[k]), ['CS201', '', 'Faculty of Artificial Intelligence']);
@@ -987,7 +1039,7 @@ test('a forgotten password: the owner asks, the admin makes a code, and it works
   at(ta, 'setPrefs', { whatsapp: 'eru.ta' });
   core.askReset(s, ' TA@eru.test', T); core.askReset(s, 'm@eru.test', T + 1000);
   const [first, second] = at(admin, 'resets');
-  assert.deepEqual(first, { id: ta, role: 'ta', doctor: false, name: 'Ahmed Samy', number: '700001', email, contacts: { whatsapp: 'eru.ta' }, first: 'أحمد', gender: 'male', at: T, given: false });
+  assert.deepEqual(first, { id: ta, role: 'ta', doctor: false, title: '', name: 'Ahmed Samy', number: '700001', email, contacts: { whatsapp: 'eru.ta' }, first: 'أحمد', gender: 'male', at: T, given: false });
   assert.deepEqual([second.id, second.contacts], [stu, {}]);
   for (const who of [ta, stu]) for (const name of ['resets', 'giveCode', 'dropReset']) assert.throws(() => at(who, name, { user: stu }), code('forbidden'));
 
@@ -1055,6 +1107,35 @@ test('the site speaks Arabic to a man as to a man and to a woman as to a woman, 
   assert.equal(say('ar', 'drop_ask', him, { name: 'X [a|b] {me,}' }), 'متأكد إنك عايز تحذف X [a|b] {me,} يا أحمد؟');   // what people type is never read as ours
 });
 
+// A doctor is «حضرتك» in every sentence that speaks to them, and «دكتور» in front of the name. What is between < and > is what everyone else reads, and then what a doctor does.
+// Who the other sentences are for: nobody of these is a doctor.
+const NOT_FOR_A_DOCTOR = {
+  students: 'as_on_card reach_s reach_s_hint discord_mine_s tas_none free_hint no_courses_student present qr_hint save_qr_hint cheer_1 cheer_3 cheer_4 cheer_9 cheer_10 full_in full_mark doing_great reach_mine_s reach_add_s photo_me_student erase_student e_id_taken new_student',
+  assistants: 'hello call_as new_ta my_name_ta my_id my_id_ta staff_id as_on_card_ta time_mine time_apart time_clash time_drop time_drop_mine e_time_busy alone_ask together_hint alone_sure code_must e_staff_id_taken',
+  admin: 'stop_ask delete_ask gate_on gate_ask gate_yes all_students_ask all_assistants_ask refuse_ask left_to_check back_to_account reset_to_owner send_code_on owner_text owner_twin owner_go owner_dead_text',
+  anyone: 'who_are_you new_dr title_dr title_prof title_vice title_dean',   // before it is known who is there, and words that name somebody
+  tips: 'claim back_to_account box_student box_ta approve give_code code_done gate_on title page_mine page_theirs ta time_add section_edit pick_who pick_hours pick_other field_ta_name alone together reach_student my_id save_id cheer go_courses_student go_qr page_tas page_qr qr save_qr attended bonus_sum minus_sum field_studentId field_staffId',
+};
+test('a doctor is spoken to as one, in every sentence they read', () => {
+  const sir = { name: 'سامى', doctor: true }, madam = { ...sir, name: 'ليلى', woman: true }, him = { name: 'سامى' }, vars = { n: 3, name: 'DS', what: 'x', id: 1, list: 1, names: 'x', all: 1, code: 1, link: 'x', course: 'x', students: 1, items: 1, sum: 1, max: 1, most: 1, score: 1, time: 'x', line: 'x', way: 'x' };
+  const { tips, ...rest } = NOT_FOR_A_DOCTOR, skip = new Set([...Object.values(rest).join(' ').split(' '), ...tips.split(' ').map(k => `tip ${k}`)]), all = [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar).map(([k, v]) => [`tip ${k}`, v])];
+  // A word that means "you" ends in ك, unless it is one of these; and a mark for a woman stands only where somebody is spoken to.
+  const NOUNS = /^(?:و|ب|ف|ل)?(?:ال)?(?:لينك|هناك)$/, speaks = v => /\[/.test(v) || v.replace(/<[^<>]*>/g, ' ').split(/[^\u0621-\u0652]+/).some(w => /..ك$/.test(w) && !NOUNS.test(w) && !/حضرتك$/.test(w));
+  for (const [key, v] of all) {
+    for (const to of [sir, madam, him, {}]) assert.doesNotMatch(speak('ar', v, vars, to), /[<>|]/, key);
+    if (skip.has(key)) { assert.ok(speaks(v), `${key} speaks to nobody: it needs no exception`); continue; }
+    if (speaks(v)) assert.ok(/<[^<>|]*\|[^<>]*>/.test(v) || /حضرتك/.test(speak('ar', v, vars, sir)), `${key} speaks to a doctor as to anyone: ${v}`);
+  }
+  for (const v of [...Object.values(STRINGS.en), ...Object.values(TIPS.en)]) assert.doesNotMatch(speak('en', v, vars, sir), /[<>|]/, v);
+  assert.deepEqual([sir, madam, him].map(to => translate('ar', 'away_off_mine', {}, to)), ['يا بختك يا دكتور سامى', 'يا بختك يا دكتورة ليلى', 'يا بختك']);
+  assert.deepEqual([sir, madam].map(to => translate('ar', 'away_research_mine', {}, to)), ['شكلك حضرتك بتحضّر بحث ولا حاجة، ربنا يعينك 🥲', 'شكلك حضرتك بتحضّرى بحث ولا حاجة، ربنا يعينك 🥲']);
+  assert.equal(translate('ar', 'drop_ask', { name: 'A <b|c> D' }, sir), 'حضرتك متأكد إنك عايز تحذف A <b|c> D يا دكتور سامى؟');   // what people type is never read as ours
+  // And whoever is a professor, or holds an office of the faculty, is called by that.
+  const names = lang => [{ doctor: true }, { doctor: true, title: 'prof' }, { doctor: true, title: 'vice' }, { doctor: true, title: 'dean' }, { doctor: true, title: 'vice', woman: true }, {}].map(x => called(lang, { name: lang === 'ar' ? 'سامى' : 'Samy', ...x }));
+  assert.deepEqual(names('ar'), ['دكتور سامى', 'أستاذ دكتور سامى', 'سيادة وكيل الكلية', 'سيادة عميد الكلية', 'سيادة وكيلة الكلية', 'سامى']);
+  assert.deepEqual(names('en'), ['Dr. Samy', 'Prof. Samy', 'Prof. Samy', 'Prof. Samy', 'Prof. Samy', 'Samy']);
+});
+
 // The words Egyptians write, as the owner does himself (docs/10-arabic.md). On the left, what was here before and read as written by a stranger.
 const NOT_OURS = [[/(^|[^ا-ي])ما (?!اترصدت?ش)[\u0621-\u0652]+ش([^ا-ي]|$)/, 'مظهرش: one word'], [/علشان/, 'عشان'], [/كدة/, 'كده'], [/(^|[^ا-ي])وبعدها([^ا-ي]|$)/, 'وبعد كده'], [/(?<!لسه ما ا)ترصد/, 'اتسجّل'],
   [/أوضة/, 'روم'], [/ميعاد|موعد/, 'معاد'], [/طلبت(ك|ه)/, 'طلابك'], [/مش صحيح/, 'مش صح'], [/(واخد|تعدّى|أعلى من) النهائية/, 'الدرجة النهائية'], [/متبقى/, 'فاضل'], [/رصيد/, 'البونص'], [/للقراءة/, 'تتفرج عليها بس']];
@@ -1062,8 +1143,8 @@ test('the Arabic is the Arabic that people in Egypt write', () => {
   for (const [key, v] of [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar)]) for (const [old, ours] of NOT_OURS) assert.doesNotMatch(v, old, `${key}: ${ours}`);
   assert.equal(STRINGS.ar.days.split(',').length, 7); assert.equal(STRINGS.en.days.split(',').length, 7);
   // Five he asked to have back as they were (D-96). They are his, whatever the list above says.
-  const his = { who_are_you: 'إنت[ى] مين؟', call_me: 'الموقع بيناديك', reach: 'طلابك يكلموك[ى] على إيه؟', not_marked: 'لسه ما اترصدتش' };
-  for (const [key, v] of Object.entries(his)) assert.equal(STRINGS.ar[key], v);
+  const his = { who_are_you: 'إنت مين؟', call_me: 'الموقع بيناديك', reach: 'طلابك يكلموك على إيه؟', not_marked: 'لسه ما اترصدتش' };
+  for (const [key, v] of Object.entries(his)) assert.equal(translate('ar', key), v);
   assert.equal(TIPS.ar.bell_on, 'الإشعارات شغالة. ضغطة تقفلها.');
 });
 
@@ -1079,7 +1160,7 @@ test('each language calls a person by the name they gave in it', () => {
   assert.match(inviteNote('en', { name: 'Ahmed Samy', course: 'DS', id: 'c1' }, spokenTo(u, 'en')).body, /, Mariam$/);
   // A doctor is called one wherever their name comes, and nowhere else.
   const dr = { ...u, doctor: true }, sir = { role: 'ta', doctor: true, gender: 'male', first: 'سامى', name: 'Samy Fathy' };
-  assert.deepEqual([translate('ar', 'hello_dr', {}, spokenTo(sir, 'ar')), translate('ar', 'hello_dr', {}, spokenTo(dr, 'ar')), translate('en', 'hello_dr', {}, spokenTo(dr, 'en'))], ['أهلًا يا دكتور', 'أهلًا يا دكتورة', 'Hello, Doctor']);
+  assert.deepEqual([translate('ar', 'hello_dr', {}, spokenTo(sir, 'ar')), translate('ar', 'hello_dr', {}, spokenTo(dr, 'ar')), translate('en', 'hello_dr', {}, spokenTo(dr, 'en'))], ['أهلًا بحضرتك يا', 'أهلًا بحضرتك يا', 'Hello,']);   // and then the name, with its title: see called()
   assert.deepEqual([translate('ar', 'copied', {}, spokenTo(sir, 'ar')), translate('ar', 'copied', {}, spokenTo(dr, 'ar')), translate('en', 'copied', {}, spokenTo(dr, 'en'))], ['اتنسخ يا دكتور سامى', 'اتنسخ يا دكتورة مريم', 'Copied, Dr. Mariam']);
   const lecture = reminder('ar', { slot: { kind: 'lecture', course: 'DS', places: [{ building: 'A', lab: '3' }] }, from: '09:00', left: 10 }, spokenTo(sir, 'ar'));
   assert.deepEqual([lecture.title, lecture.body], ['محاضرة DS بعد 10 دقايق', 'يا دكتور سامى، 9:00 ص · مبنى A قاعة 3']);

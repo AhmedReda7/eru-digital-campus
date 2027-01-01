@@ -1,5 +1,14 @@
 # سجل التغييرات
 
+## 2.7.0 — ارفع الكشف
+- **The list of students comes in from a file**, Excel or Word, all at once. Any layout will do: the site finds the IDs and the names, shows what it found, and adds them after a yes. For assistants and doctors.
+- **So do the marks.** Midterm, quizzes or anything else in an Excel file: each column goes to its item, or makes a new one, and each mark to its owner by ID. Before anything is saved it says which recorded marks would change, which are above the maximum, and who is not in the course.
+- A course takes 1500 students. The codes of hundreds are made without freezing the page, with a count of how far it is.
+- **A link on every page installs the site as an app**, and goes once the app is there.
+- **The course code is put right as it is typed**: capitals, no spaces, and the right code under the box. The yellow message is gone.
+- **Doctors are spoken to as doctors**: «دكتور» with the name and «حضرتك» everywhere, holidays and research days included. The admin can give a doctor a higher title.
+- The doctor is first on the sign-up page, then the assistant.
+
 ## 2.6.0 — أهلًا يا دكتور
 - The site is for assistants and doctors for now, and both come straight in when they sign up. The admin's page has a switch that brings the approval back, and says what turning it off means. The student is still there on the sign-up page, marked «قريبًا», and the server takes no student accounts.
 - **The doctor** has all that an assistant has, is called a doctor everywhere, and signs up with a name, an email and a password alone. Their first page is their courses, and one box: the code of a course opens it with its students and marks.

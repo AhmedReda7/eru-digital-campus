@@ -11,6 +11,9 @@
   .screen > .top::after { inset-inline: var(--gut) !important; }
   :is(.screen, .split > div) > :is(.tas, .chips.scroll) { margin-inline: calc(-1 * var(--gut)); padding-inline: var(--gut); }
 
+  .screen > .get-app { width: max-content; margin: 16px auto -6px 0; }
+  [dir=rtl] .screen > .get-app { margin: 16px 0 -6px auto; }
+
   /* ---------- two things beside each other ---------- */
   .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 36px; align-items: start; padding-top: 6px; }
   .split > div > .section.first { margin-top: 4px; }

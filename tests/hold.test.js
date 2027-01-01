@@ -5,7 +5,7 @@ import { TIPS } from '../public/tips.js';
 
 const root = new URL('../public/', import.meta.url);
 const read = file => readFileSync(new URL(file, root), 'utf8');
-const views = readdirSync(new URL('views/', root)).map(f => `views/${f}`), source = [...views, 'ui.js', 'contact.js', 'photo.js', 'quote.js', 'app.js', 'intro.js'].map(f => [f, read(f)]);
+const views = readdirSync(new URL('views/', root)).map(f => `views/${f}`), source = [...views, 'ui.js', 'contact.js', 'photo.js', 'quote.js', 'app.js', 'intro.js', 'codes.js', 'notify.js', 'getapp.js'].map(f => [f, read(f)]);
 const known = new Set(source.flatMap(([, s]) => [...s.matchAll(/\btell\.(\w+) = /g)].map(m => m[1])));
 // The words a key can turn into: either itself, or the choices inside its template.
 const keys = value => value.includes('${') ? [...value.matchAll(/[?:] '(\w+)'/g)].map(m => m[1]) : [value];
@@ -29,6 +29,17 @@ test('every control on every screen has something to say when it is held', () =>
 test('every page, signed in or not, ends with the line that tells of it', () => {
   for (const file of ['app.js', 'views/auth.js']) assert.equal(read(file).split('${foot()}').length, 2, file);
   assert.match(read('ui.js'), /foot = \(\) => `<div class="foot">\$\{holdHint\(\)\}/);
+});
+
+test('every page, signed in or not, has the way to the app, and the app can be found on a device that has it', () => {
+  for (const file of ['app.js', 'views/auth.js']) assert.equal(read(file).split('${appLink()}').length, 2, file);
+  const { id, start_url, related_applications: [own] } = JSON.parse(read('manifest.webmanifest')), home = read('index.html').match(/property="og:url" content="([^"]+)"/)[1];
+  assert.deepEqual([own.platform, new URL(own.id).href, new URL(own.url, home).href, new URL(start_url, home).href], ['webapp', new URL(id, home).href, `${home}manifest.webmanifest`, home]);
+});
+
+test('a doctor comes first where somebody says who they are', () => {
+  const order = [...read('views/auth.js').match(/who_are_you[^\n]*/)[0].matchAll(/\$\{(?:STUDENTS \? )?role\('(\w+)'/g)].map(m => m[1]);
+  assert.deepEqual(order, ['dr', 'ta', 'student']);
 });
 
 test('so does every link inside the site, and every page', () => {

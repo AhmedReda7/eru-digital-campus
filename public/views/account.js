@@ -1,6 +1,6 @@
 // Account: reminders, language, how to be reached, the university's own sites, the look, signing out and deleting the account.
 import { sample } from '../net.js';
-import { S, on, t, h, esc, icon, bdi, hail, nameHead, ENGLISH_INPUT, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
+import { S, on, t, h, esc, icon, bdi, hail, myself, nameHead, ENGLISH_INPUT, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed } from '../util.js';
 import { LANGS, spokenTo } from '../i18n.js';
@@ -67,7 +67,7 @@ export const callSheet = () => new Promise(done => {
     save: async f => {
       if (!await call('setPrefs', Object.fromEntries(['gender', 'first'].map(k => [k, f.elements[k]?.value])), f)) return;
       S.me = await call('me') || S.me; remember(S.me);
-      s.close(); celebrate(`${hail()} ${spokenTo(S.me, S.lang).name}`); S.render();
+      s.close(); celebrate(`${hail()} ${myself()}`); S.render();
     },
   }, { onClose: done });
 });
@@ -142,7 +142,7 @@ export async function account() {
     <div class="split"><div>
     <section class="hero">${photoButton(face(me, 'xl'))}${nameHead(calledBy(me))}<p><bdi dir="ltr">${esc(me.email)}</bdi></p>${me.doctor ? '' : `<p class="id"><bdi dir="ltr">${esc(me.studentId || me.staffId)}</bdi></p>`}</section>
     <div class="list">
-      ${row({ ic: 'user', title: h('call_me'), sub: h(me.doctor ? 'call_as_dr' : 'call_as', { name }), end: icon('next'), attrs: 'data-do="call_me"', i: 0 })}
+      ${row({ ic: 'user', title: h('call_me'), sub: me.doctor ? esc(myself()) : h('call_as', { name }), end: icon('next'), attrs: 'data-do="call_me"', i: 0 })}
       ${row({ ic: 'edit', title: h('my_name'), sub: bdi(me.name), end: icon('next'), attrs: 'data-do="my_name"', i: 0 })}
       ${ta ? row({ ic: 'card', title: h('my_id'), sub: `<bdi dir="ltr">${esc(me.staffId)}</bdi>`, end: icon('next'), attrs: 'data-do="my_id"', i: 0 }) : ''}
       ${row({ ic: 'bell', title: h('notifications'), sub: h('notify_hint'), end: lever(bell), attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}

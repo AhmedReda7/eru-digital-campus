@@ -111,7 +111,7 @@ begin
   delete from campus.limits where at < moment - 3600000;
   with gone as (delete from campus.parts where doc is null and at < now() - interval '3 days' returning ver)
     update campus.head set floor = greatest(floor, (select max(ver) from gone));
-  delete from campus.lines where n in (select x.n from (select l.n, row_number() over (partition by course, kind order by l.n desc) as r from campus.lines l) x where r > 4000);
+  delete from campus.lines where n in (select x.n from (select l.n, row_number() over (partition by course, kind order by l.n desc) as r from campus.lines l) x where r > 12000);
   delete from campus.audit where at < now() - interval '1 year';
   delete from campus.pictures where at < now() - interval '1 day' and id not in (
     select photo from (select coalesce(doc ->> 'photo', doc -> 'course' ->> 'photo') as photo from campus.parts where kind in ('user', 'course', 'bin') and doc is not null) x where photo is not null);

@@ -51,17 +51,31 @@ export async function oneCode(c, p) {
 /* ---------- all of them ---------- */
 const today = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'long' }).format(Date.now());
 const dotsOf = token => { const q = qrCode(token), n = q.getModuleCount(); return Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => q.isDark(y, x))); };
-async function everyone(c) {
+// Hundreds of codes take a phone some seconds. So they are made a few at a time, and the page answers in between. `tell` hears how far it is, and ends it by saying false.
+async function everyone(c, tell) {
   const r = await call('codes', { course: c.id }); if (!r) return null;
-  const bytes = codesPdf({ university: NAME, course: r.name, code: r.code, date: today(), list: r.list.map(p => ({ ...p, dots: dotsOf(p.token) })) });
+  const list = [];
+  let since = performance.now();
+  for (const p of r.list) {
+    list.push({ ...p, dots: dotsOf(p.token) });
+    if (performance.now() - since < 40) continue;
+    if (tell(list.length / r.list.length) === false) return null;
+    await new Promise(go => setTimeout(go));
+    since = performance.now();
+  }
+  tell(1);
+  const bytes = codesPdf({ university: NAME, course: r.name, code: r.code, date: today(), list });
   return new File([bytes], fileName(`${r.name} - QR`, 'pdf'), { type: PDF });
 }
 // `ready`: it opens by itself, because the names have just gone in. The file is made while the sheet comes up: a phone opens its own menu only right after a tap.
 export function codesSheet(c, { ready = false } = {}) {
-  let making = everyone(c), saved = false;
-  const made = async () => { const file = await making; if (!file) making = everyone(c); return file; };   // the line was lost: the next tap asks again
+  let part = 1, saved = false, shut = false;
+  const says = () => part < 1 ? h('codes_making', { n: Math.round(part * 100) }) : '';
+  const make = () => everyone(c, now => { part = now; s.$('.making').innerHTML = says(); return !shut; });
+  let making = make();
+  const made = async () => { const file = await making; if (!file) making = make(); return file; };   // the line was lost: the next tap asks again
   const view = () => `<i class="ring">${icon('qr')}</i><h2>${h(ready ? 'codes_ready' : 'codes_title')}</h2>
-    <p class="muted center">${h('codes_text')}</p>
+    <p class="muted center">${h('codes_text')}</p><p class="hint center making">${says()}</p>
     <button class="wide primary" data-do="codes_save">${icon('download')}${h('codes_save')}</button>
     ${canShare(PDF) ? `<button class="wide soft" data-do="codes_send">${icon('share')}${h('pdf_share')}</button>` : ''}
     ${c.groupLink ? `<a class="wa wide ${saved ? 'next-step' : ''}" href="${esc(c.groupLink)}" target="_blank" rel="noopener">${icon('people')}<span>${h('pdf_group')}</span></a>` : ''}
@@ -71,5 +85,5 @@ export function codesSheet(c, { ready = false } = {}) {
   const s = sheet(view(), {
     codes_save: b => busy(b, save),
     codes_send: b => busy(b, async file => { try { await navigator.share({ files: [file] }); } catch (e) { if (e?.name !== 'AbortError') await save(file); } }),
-  });
+  }, { onClose: () => { shut = true; } });
 }

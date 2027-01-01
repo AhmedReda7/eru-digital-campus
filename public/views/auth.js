@@ -7,6 +7,7 @@ import { portrait, meeting } from '../scene.js';
 import { asked } from '../join.js';
 import { freshLine } from '../quote.js';
 import { asks, contactPicker, toggleWay, waysOpen, waysIn } from '../contact.js';
+import { appLink } from '../getapp.js';
 
 const title = () => `<h1 class="campus-name" dir="ltr" aria-label="${esc(NAME)}">${nameLetters()}</h1>`;
 // On a computer the student and the assistant of the opening stand beside the form.
@@ -15,7 +16,7 @@ broad.addEventListener?.('change', () => { if (!S.me && $('.auth')) renderKeepin
 let scene = '';
 const beside = () => broad.matches ? `<div class="auth-side" aria-hidden="true"><img src="${scene ||= meeting(lastCast())}" alt=""><i></i></div>` : '';
 const shell = (body, { back } = {}) => `<div class="auth">
-  <header>${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : '<span></span>'}${langButton('pill')}</header>
+  <header>${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : '<span></span>'}${appLink()}${langButton('pill')}</header>
   ${beside()}<main class="auth-body">${body}</main>${foot()}</div>`;
 const email = (value = '') => field('email', t('email'), `type="email" required autocomplete="email" inputmode="email" dir="ltr" value="${esc(value)}"`);
 
@@ -56,7 +57,7 @@ export function auth(page, arg) {
   // A doctor is asked for the least: what to call them, and how they sign in.
   if (page === 'new' && (['ta', 'dr'].includes(arg) || (arg === 'student' && STUDENTS))) {
     const dr = arg === 'dr', student = arg === 'student', number = student ? 'studentId' : 'staffId', draft = S.draft?.role === arg ? S.draft : {};   // whoever was refused finds what they wrote
-    const { gender, ways } = S.guest ||= { gender: draft.gender, ways: Object.keys(draft.contacts || {}) };
+    const { gender, ways } = S.guest = { ...(S.guest || { gender: draft.gender, ways: Object.keys(draft.contacts || {}) }), doctor: dr };
     on.signup = f => send(f, async () => {
       const typed = Object.fromEntries(['gender', 'first', 'name', ...(dr ? [] : [number]), 'email', 'password'].map(k => [k, f.elements[k]?.value]));
       await S.api.signup({ ...typed, ...waysIn(f), role: arg, lang: S.lang });
@@ -81,7 +82,7 @@ export function auth(page, arg) {
   // What is not open yet is there to be seen, and says so.
   on.not_yet = b => { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); toast(t('e_soon')); };
   const later = (name, i) => `<button class="role soon" data-do="not_yet" data-tip="go_new_${name}" style="--i:${i}">${inside(name)}<em>${h('soon')}</em></button>`;
-  if (page === 'new') return shell(`${title()}<h2 class="who">${h('who_are_you')}</h2>${role('ta', 0)}${role('dr', 1)}${STUDENTS ? role('student', 2) : later('student', 2)}`, { back: '#/' });
+  if (page === 'new') return shell(`${title()}<h2 class="who">${h('who_are_you')}</h2>${role('dr', 0)}${role('ta', 1)}${STUDENTS ? role('student', 2) : later('student', 2)}`, { back: '#/' });
 
   // Nothing is mailed. The request shows on the admin's page, and the admin sends a code, which may take a while: so this page can be opened again later.
   if (page === 'forgot') {

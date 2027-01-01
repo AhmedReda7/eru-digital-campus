@@ -57,13 +57,26 @@ function change(s, { kind, id, doc }) {
   if (kind === 'bin') return { ...s, bin: swap(s.bin, x => x.course.id === id, doc, (a, b) => a.at - b.at) };
   if (kind === 'reset') return { ...s, resets: put(s.resets, id, doc) };
   if (kind === 'sent') return { ...s, sent: put(s.sent, id, doc) };
-  if (kind === 'marks') {
-    const [course, student] = id.split('|'), c = s.courses.find(x => x.id === course);
-    if (!c?.att) return s;   // nobody has opened it here
-    const items = new Set([...Object.keys(c.scores), ...Object.keys(doc?.s || {})]);
-    return { ...s, courses: swap(s.courses, x => x === c, { ...c, att: put(c.att, student, doc?.a), lec: put(c.lec || {}, student, doc?.l), gifts: put(c.gifts, student, doc?.g), scores: Object.fromEntries([...items].map(i => [i, put(c.scores[i] || {}, student, doc?.s?.[i])])) }) };
-  }
   return s;
+}
+// What many students have in one course, changed at once: a file may bring the marks of all of them, and each list is copied once for all.
+function changeMarks(s, course, rows) {
+  const c = s.courses.find(x => x.id === course);
+  if (!c?.att) return s;   // nobody has opened it here
+  const [att, lec, gifts] = [c.att, c.lec, c.gifts].map(x => ({ ...x })), scores = Object.fromEntries(Object.entries(c.scores).map(([item, of]) => [item, { ...of }]));
+  const set = (o, key, value) => { if (value === undefined || value === null) delete o[key]; else o[key] = value; };
+  for (const { id, doc } of rows) {
+    const student = id.slice(course.length + 1);
+    set(att, student, doc?.a); set(lec, student, doc?.l); set(gifts, student, doc?.g);
+    for (const item of new Set([...Object.keys(scores), ...Object.keys(doc?.s || {})])) set(scores[item] ||= {}, student, doc?.s?.[item]);
+  }
+  return { ...s, courses: swap(s.courses, x => x === c, { ...c, att, lec, gifts, scores }) };
+}
+// The state after everything that was written. Marks go in last, course by course; nothing else is changed by them.
+function changeAll(s, rows) {
+  const marks = new Map();
+  for (const r of rows) if (r.kind === 'marks') { const course = r.id.split('|')[0]; if (!marks.has(course)) marks.set(course, []); marks.get(course).push(r); }
+  return [...marks].reduce((t, [course, list]) => changeMarks(t, course, list), rows.reduce(change, s));
 }
 // A course with the marks of its students, as they were all read at once.
 function open(s, id, rows) {
@@ -148,7 +161,7 @@ export function storeOn(db, { strict = false } = {}) {
           }
           if (head.doc < ver) { ver = -1; state = null; continue; }   // the whole database was put back to an earlier day
           const all = head.id === 'all' ? unpack(rows) : null;
-          let next = all ? build(all.parts) : rows.filter(r => r.kind !== 'head').reduce(change, state);
+          let next = all ? build(all.parts) : changeAll(state, rows.filter(r => r.kind !== 'head'));
           for (const [id, of] of marks) next = open(next, id, of);
           ver = head.doc; state = settle(next);
           if (all?.late > MANY) await db.shoot?.(ver, pack(all.parts)).catch(e => console.error('shoot', e.message));
@@ -181,7 +194,7 @@ export function storeOn(db, { strict = false } = {}) {
           const done = await say(async () => {
             if (ver !== at.ver) return -1;   // news came while this was being decided
             const now = await db.commit(at.ver, puts, more, out.picture ? [out.picture] : []);
-            if (now >= 0) { state = settle(puts.reduce((s, [kind, id, doc]) => change(s, { kind, id, doc }), state)); ver = now; }
+            if (now >= 0) { state = settle(changeAll(state, puts.map(([kind, id, doc]) => ({ kind, id, doc })))); ver = now; }
             return now;
           });
           if (done >= 0) return out;

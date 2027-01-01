@@ -19,7 +19,7 @@ const record = (size, fields) => {
   for (const [at, value, width = 2] of fields) width === 4 ? view.setUint32(at, value, true) : view.setUint16(at, value, true);
   return bytes;
 };
-function zip(files) {
+export function zip(files) {
   const body = [], directory = [];
   let offset = 0;
   for (const [name, text] of files) {

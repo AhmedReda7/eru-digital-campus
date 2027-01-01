@@ -42,6 +42,7 @@ bdi { unicode-bidi: isolate; }
 .center { text-align: center; }
 .alert { color: var(--red); text-align: center; font-size: 14px; }
 .hint, .fine { color: var(--muted); font-size: 13px; margin-block: 8px; text-wrap: balance; }
+.hint:empty { display: none; }
 .fine { text-align: center; }
 .note { background: var(--fill); border-radius: 14px; padding: 12px 14px; font-size: 14px; margin-block: 10px; text-wrap: balance; }
 .grow { flex: 1; min-width: 0; }
@@ -86,6 +87,12 @@ button:not(:disabled):active, .btn:active, .action:active, .role:active, a.row-i
 .wrong { color: var(--red); font-size: 13.5px; font-weight: 600; line-height: 1.5; margin: 6px 6px 2px; text-wrap: balance; animation: rise .22s var(--out); }
 :is(input, textarea)[aria-invalid] { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
 :is(.scorebox, .genders) + .wrong { text-align: center; }
+/* What was put right while it was typed, as it should be. */
+.right { display: flex; align-items: flex-start; gap: 8px; margin: 8px 6px 2px; color: var(--green); font-size: 15px; font-weight: 600; line-height: 1.45; animation: rise .22s var(--out); }
+.right .ic { width: 20px; height: 20px; margin-top: 1px; }
+.right b { font-weight: 700; letter-spacing: .04em; }
+.right small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+.wrong + .right { display: none; }
 .mark-line + .wrong { margin-top: -4px; text-align: end; }
 .secret { position: relative; margin-top: 10px; }
 .secret .field { margin-top: 0; }
@@ -160,6 +167,12 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .tabs:has(~ .in-tab) a.on :is(.ic, .avatar) { animation: pop .4s var(--spring); }
 .tabs .tab-qr .ic { width: 48px; height: 31px; margin-block: -2px; padding: 5px; border-radius: 10px; background: var(--pick); color: var(--on-pick); }
 .tabs-mark { display: none; }
+/* The way to the app: over every page until the app is there, and between the two buttons of a page that is signed out. */
+.get-app { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 5px 12px; border-radius: 13px; background: var(--fill); font-size: 14.5px; font-weight: 600; text-align: start; transition: transform .18s var(--spring); }
+.get-app img { width: 28px; height: 28px; border-radius: 7px; }
+.get-app span { white-space: nowrap; }
+.get-app .ic { width: 20px; height: 20px; margin-inline-start: auto; }
+.screen > .get-app { width: 100%; margin-top: 10px; }
 
 /* ---------- timetable ---------- */
 /* A student switches between two weeks by their names alone. */
@@ -296,6 +309,9 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .fab .ic { width: 30px; height: 30px; }
 .screen:not(.still) .fab { animation: pop .5s var(--spring) .15s both; }
 .screen[class*=in-] { animation-fill-mode: backwards; }
+
+/* Hundreds of students: a row is drawn only when it is near the part that is looked at. */
+.people .row-item { content-visibility: auto; contain-intrinsic-size: auto 72px; }
 
 /* ---------- course ---------- */
 .hero { display: grid; justify-items: center; gap: 2px; text-align: center; padding-block: 10px 18px; }
@@ -514,6 +530,7 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .book .nobody { padding: 30px 16px; }
 .under-book { margin-top: 12px; }
 .under-book > * { padding-inline: 12px; font-size: 15px; }
+.under-book > :first-child { grid-column: 1 / -1; }
 @media (hover: hover) { .book :is(.mark, tbody th button, thead button):hover { background: var(--fill); } .book thead button:hover { text-decoration: underline; text-underline-offset: 3px; } }
 /* A doctor's first page while it has no course: the box for the code of one, in the middle of it. */
 .first-course { max-width: 420px; margin: 26px auto 0; text-align: center; }
@@ -691,11 +708,31 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 
 /* ---------- what the sheet writes above the marks ---------- */
 details.more { margin-top: 10px; }
+details.warn summary { color: var(--amber); }
 details.more summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 0 4px; font-weight: 600; cursor: pointer; list-style: none; }
 details.more summary::-webkit-details-marker { display: none; }
 details.more summary small { display: block; color: var(--muted); font-size: 13.5px; font-weight: 400; }
 details.more summary .ic { transition: transform .2s var(--out); }
 details.more[open] summary .ic { transform: rotate(180deg); }
+
+/* ---------- names and marks out of a file ---------- */
+.or-type { display: flex; align-items: center; gap: 12px; margin-block: 16px 8px; color: var(--muted); font-size: 14px; }
+.or-type::before, .or-type::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.file-name { margin-top: 2px; overflow-wrap: anywhere; text-align: center; font-size: 14px; }
+.found { display: grid; justify-items: center; margin-block: 12px 2px; }
+.found b { font-size: 46px; font-weight: 700; line-height: 1.15; }
+.found span { font-size: 17px; font-weight: 600; }
+.peek-list { margin-top: 12px; }
+.peek-list li { display: flex; align-items: center; gap: 12px; min-height: 42px; padding-block: 6px; border-top: 1px solid var(--line); font-size: 14.5px; line-height: 1.35; }
+.peek-list li > bdi { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.peek-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.peek-list li > em { flex: none; max-width: 45%; color: var(--muted); font-size: 13px; text-align: end; }
+.peek-list em b { color: var(--ink); font-size: 14.5px; white-space: nowrap; }
+/* A column of the file: where its marks go, or that they go nowhere. */
+.map strong { font-size: 15.5px; } .map:not(.on) { color: var(--muted); } .map > .ic { width: 18px; height: 18px; }
+.mark-tick { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--edge); }
+.on > .mark-tick { background: var(--ok); color: #fff; box-shadow: none; }
+.mark-tick .ic { width: 17px; height: 17px; }
 
 /* ---------- feedback ---------- */
 #toast { position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + var(--net, 0px)); left: 50%; z-index: 60; width: max-content; max-width: min(92vw, 420px); padding: 11px 20px; border-radius: 24px; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 14.5px; text-align: center; pointer-events: none; transform: translate(-50%, -180%); visibility: hidden; transition: transform .35s var(--spring), visibility .35s; }
@@ -740,6 +777,7 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .kept .quote { margin-block: 0 14px; padding-bottom: 14px; }
 .q-kind { display: flex; align-items: center; justify-content: center; gap: 7px; max-width: calc(100% - 152px); min-height: 26px; margin: 0 auto 8px; font-size: 14px; font-weight: 600; }
 .q-kind .ic { width: 26px; height: 26px; }
+.q-kind span { line-height: 1.4; text-wrap: balance; }
 .q-main { font-size: var(--size, 20px); font-weight: 600; line-height: 1.45; text-wrap: balance; }
 .q-main span, .q-other span { display: inline-block; }
 .q-other { margin-top: 10px; font-size: 15px; line-height: 1.5; text-wrap: balance; }
@@ -902,6 +940,7 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .says-hint .chip { border-radius: 12px; overflow-wrap: anywhere; text-wrap: balance; }
 .applicant .two { margin-top: 12px; }
 .staff { margin-top: 26px; } .staff strong { white-space: normal; } .staff .pill + .pill { margin-inline-start: -7px; } .staff [hidden] { display: none; } .red-word { color: var(--red); }
+.title-pick { display: inline-flex; align-items: center; gap: 2px; min-height: 30px; margin-inline-end: 10px; color: var(--ink); font-weight: 600; } .title-pick .ic { width: 17px; height: 17px; color: var(--muted); }
 .applicant .two button { margin: 0; }
 .wide.yes { align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 99px; background: var(--ok); color: #fff; font-weight: 600; transition: transform .18s var(--spring); }
 .seal { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ok); clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); pointer-events: none; }
@@ -950,6 +989,7 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 @keyframes banner { from { transform: translateY(-140%); } }
 
 @media (max-width: 359px) {
+  .auth .get-app { gap: 7px; padding-inline: 10px; } .auth .get-app .ic { display: none; }
   .q-save { padding: 4px 9px !important; } .q-save span { display: none; } .q-kind { max-width: calc(100% - 64px); }
 }
 @media (max-width: 360px) {

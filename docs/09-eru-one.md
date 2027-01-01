@@ -13,6 +13,8 @@ Plain Node and vanilla JavaScript modules, and one PostgreSQL database. The site
 | The clock: one delayed message that wakes the site for the next reminder | `api/clock.js`, `api/_site.js`, `vercel.json` |
 | Screens | `public/app.js`, `public/views/` |
 | The course's Excel file and the PDF of marks | `public/workbook.js`, `public/xlsx.js`, `public/pdf.js`, `public/files.js` |
+| Names and marks out of a file: reading it, finding out what it means, and the review before anything is saved | `public/tables.js`, `public/roster.js`, `public/views/upload.js`, `saveMarks` in `public/core.js` |
+| The link that installs the site as an app | `public/getapp.js`, `public/manifest.webmanifest` |
 | A QR code for every student: all in one PDF, or one as a picture | `public/codes.js`, `public/pdf.js` (`codesPdf`), `courseToken` and `codes` in `public/core.js` |
 | The table in which a doctor goes over the marks | `public/views/marks.js` |
 | The timetable of a course, and timetables as files | `public/views/times.js`, `public/timetable.js`, `public/pdf.js` |
@@ -20,7 +22,7 @@ Plain Node and vanilla JavaScript modules, and one PostgreSQL database. The site
 | The three looks | `public/style.css`, `public/looks.css`, `public/theme.js`, `public/views/looks.js` |
 | What a tablet and a computer do differently | `public/wide.css` |
 | The opening | `public/intro.js`, `public/scene.js`, `public/brand.js` |
-| What is said, to a man or a woman, by name | `public/i18n.js`, `public/tips.js` |
+| What is said, to a man or a woman or a doctor, by name | `public/i18n.js`, `public/tips.js` |
 | The link into a course | `public/join.js` |
 | The ways to reach someone | `public/contact.js` |
 | Choosing a picture; keeping, checking and showing it | `public/photo.js`; `server.js`; kept beside the state (table `pictures`, or `data/pictures/` on one machine) |

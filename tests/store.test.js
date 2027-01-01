@@ -41,6 +41,8 @@ function step(roll, s, n) {
     ...[1, 2, 3].map(() => () => act(own, 'adjust', { course, week, student: on, kind: pick(['bonus', 'bonus', 'minus']), amount: pick([1, 2, 3, -1]), from: pick(['bonus', 'attendance', item]) })),
     ...[1, 2, 3].map(() => () => act(own, 'score', { course, item, student: on, score: String(roll(21) / 2) })),
     () => act(own, 'saveScores', { course, student: on, scores: Object.fromEntries((c?.items || []).map(i => [i.id, pick(['', '5', '7.5'])])) }),
+    ...[1, 2].map(() => () => { const columns = [roll(2) ? { item } : { name: pick(['Quiz 1', 'Final', 'Oral']), max: pick(['10', '20', '']) }, ...(roll(2) ? [{ name: `Sheet ${roll(9)}`, max: 10 }] : [])]; return act(own, 'saveMarks', { course, columns, rows: (c?.students || []).filter(() => roll(4)).map(p => [p.id, ...columns.map(() => roll(4) ? roll(21) / 2 : null)]) }); }),
+    () => act({ id: 'admin' }, 'setTitle', { user: u.id, title: pick(['prof', 'vice', '']) }),
     ...[1, 2, 3].map(() => () => { const c2 = s.courses.find(x => Object.keys(x.scores).some(i => Object.keys(x.scores[i]).length)), i = c2 && Object.keys(c2.scores).find(k => Object.keys(c2.scores[k]).length); return c2 ? act({ id: c2.tas[0] }, roll(3) ? 'give' : 'adjust', { course: c2.id, student: Object.keys(c2.scores[i])[0], item: i, amount: pick([1, 1, 2, -1]), week: 3, kind: 'bonus' }) : act(own, 'give', { course, student: on, item, amount: 1 }); }),
     () => act(own, 'removeStudent', { course, student: on }),
     () => act(own, 'removeItem', { course, item }),
@@ -103,7 +105,7 @@ async function compare(seed, steps, copies, fresh) {
   return { kinds };
 }
 
-const SEEDS = [1, 17];   // between them every kind of step is taken
+const SEEDS = [11, 13];   // each of them takes every kind of step
 test('a thousand steps through three copies of the site come to the same as on one state', async () => {
   const seen = new Set();
   for (const seed of SEEDS) {
@@ -114,7 +116,7 @@ test('a thousand steps through three copies of the site come to the same as on o
     const there = `(select id from ${db.schema}.parts where kind in ('course', 'bin') and doc is not null)`;
     assert.deepEqual((await db.query(`select (select count(*) from ${db.schema}.parts where kind = 'marks' and doc is not null and split_part(id, '|', 1) not in ${there}) as marks, (select count(*) from ${db.schema}.lines where course not in ${there}) as lines`)).rows, [{ marks: 0, lines: 0 }]);
   }
-  for (const name of ['signUp', 'decide', 'createCourse', 'addStudents', 'attend', 'lecture', 'setGate', 'adjust', 'score', 'saveScores', 'give', 'removeStudent', 'removeItem', 'answerInvite', 'joinCourse', 'dropTa', 'leaveCourse', 'dropCourse', 'restoreCourse', 'unlink', 'saveSlot', 'saveTime', 'dropTime', 'setPrefs', 'keepLine', 'photo', 'rings', 'tidy', 'erase', 'giveCode']) assert.ok(seen.has(name), name);
+  for (const name of ['signUp', 'decide', 'createCourse', 'addStudents', 'attend', 'lecture', 'setGate', 'adjust', 'score', 'saveScores', 'saveMarks', 'setTitle', 'give', 'removeStudent', 'removeItem', 'answerInvite', 'joinCourse', 'dropTa', 'leaveCourse', 'dropCourse', 'restoreCourse', 'unlink', 'saveSlot', 'saveTime', 'dropTime', 'setPrefs', 'keepLine', 'photo', 'rings', 'tidy', 'erase', 'giveCode']) assert.ok(seen.has(name), name);
 });
 test('and the same in a file', async () => { const store = fileStore(null, { strict: true }); await compare(3, 400, [store], () => store); });
 

@@ -1,7 +1,7 @@
 // The admin's only page: whether new accounts wait for a yes at all, the ones that do, with a yes or a no for each, and everyone who is in.
 // Above them, while there are any, stand the people who forgot their password and wait for a code.
-import { S, on, tell, t, h, esc, icon, bdi, nameHead, avatar, topbar, call, confirmSheet, copyText, toast, empty, row, searchBox, named, isolate, listed, still, locale, restart, $, $$ } from '../ui.js';
-import { STUDENTS, kindOf, calledBy } from '../core.js';
+import { S, on, tell, t, h, esc, icon, bdi, nameHead, avatar, topbar, call, pick, confirmSheet, copyText, toast, empty, row, searchBox, named, isolate, listed, still, locale, restart, $, $$ } from '../ui.js';
+import { STUDENTS, TITLES, kindOf, calledBy } from '../core.js';
 import { spokenTo } from '../i18n.js';
 import { wayTo, discordSheet } from '../contact.js';
 import { signOut } from './account.js';
@@ -28,7 +28,8 @@ const nobody = () => empty('checks', t('none_asking'));
 
 /* ---------- assistants who were let in ---------- */
 let staff = [], look = '';
-const staffRows = () => staff.map((x, i) => row({ lead: avatar(x.name), title: named(calledBy(x)), sub: `${x.doctor ? `${h('dr')} · ${bdi(x.email)}` : bdi(x.number)}${x.stopped ? ` · <span class="red-word">${h('stopped')}</span>` : ''}`, tag: 'div', i: Math.min(i, 8),
+const titleOf = (x, title = x.title) => t(`title_${title || 'dr'}`, {}, spokenTo(x, S.lang));
+const staffRows = () => staff.map((x, i) => row({ lead: avatar(x.name), title: named(calledBy(x)), sub: `${x.doctor ? `<button class="title-pick" data-do="title" data-id="${x.id}">${esc(titleOf(x))}${icon('down')}</button>${bdi(x.email)}` : bdi(x.number)}${x.stopped ? ` · <span class="red-word">${h('stopped')}</span>` : ''}`, tag: 'div', i: Math.min(i, 8),
   attrs: `data-hay="${esc(`${x.name} ${x.number} ${x.email}`.toLowerCase())}"`, end: `${x.stopped ? `<button class="pill red-word" data-do="delete_account" data-id="${x.id}">${h('delete_account')}</button>` : ''}<button class="pill ${x.stopped ? '' : 'red-word'}" data-do="${x.stopped ? 'open_account' : 'stop_account'}" data-id="${x.id}">${h(x.stopped ? 'open_account' : 'stop_account')}</button>` })).join('');
 const showStaff = () => {
   const el = $('.staff'); if (!el) return;
@@ -41,6 +42,11 @@ async function setStopped(b, stop) {
   if (await call('setStopped', { user: x.id, stop })) { x.stopped = stop; showStaff(); }
 }
 
+// What the site calls a doctor: one, a professor, or by the office they hold in the faculty.
+async function setTitle(b) {
+  const x = staff.find(y => y.id === b.dataset.id), title = await pick(t('title_ask', { name: calledBy(x) }), ['', ...TITLES].map(k => [k, titleOf(x, k)]), x.title);
+  if (title !== undefined && title !== x.title && await call('setTitle', { user: x.id, title })) { x.title = title; showStaff(); }
+}
 // What goes with the account is asked for again at the moment of the question.
 async function deleteTa(b) {
   staff = await call('staff') || staff;
@@ -85,6 +91,7 @@ export async function approvals() {
   on.stop_account = b => setStopped(b, true);
   on.open_account = b => setStopped(b, false);
   on.delete_account = deleteTa;
+  on.title = setTitle;
   on.find = el => { look = el.value.trim().toLowerCase(); sift(); };
   on.logout = () => signOut();
   on.back_to_account = async () => { await S.api.turn(); restart(); };

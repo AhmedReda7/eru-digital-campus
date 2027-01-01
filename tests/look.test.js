@@ -19,6 +19,8 @@ test('every icon a screen asks for is drawn, and what is chosen has a solid one'
       names.forEach(n => (/, true$/.test(args.trim()) ? solid : asked).add(n));
     }
     for (const [, name] of code.matchAll(/\bic(?:on)?: '(\w+)'/g)) asked.add(name);
+    for (const [, name] of code.matchAll(/\bcard\('\w+', '(\w+)'/g)) asked.add(name);
+    for (const [, name] of code.matchAll(/\[\['(\w+)', '(?:ios|app)_\w+'/g)) asked.add(name);
   }
   // The ones that are looked up in a table: kinds of period, tabs, looks.
   for (const [, table] of read('views/schedule.js').matchAll(/const ICONS = \{([^}]*)\}/g)) for (const [, name] of table.matchAll(/'(\w+)'/g)) { asked.add(name); solid.add(name); }

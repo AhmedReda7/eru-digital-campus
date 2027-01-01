@@ -6,6 +6,7 @@ import { bonusAsk, bonusSheet } from './bonus.js';
 import { detailsSheet } from './details.js';
 import { itemFacts } from './courses.js';
 import { codesSheet } from '../codes.js';
+import { fromFile } from './upload.js';
 
 const weekOf = {}, modeOf = {}, itemOf = {};
 const blank = { present: false, bonus: 0, minus: 0 };
@@ -200,7 +201,8 @@ export async function attend(id) {
 export async function grade(id) {
   const c = await call('course', { course: id }); if (!c) return '';
   if (!c.students.length) return needStudents(id, 'grades');
-  if (!c.items.length) return `${topbar(h('grades'), { back: `#/course/${id}` })}${empty('chart', t('no_items'), `<a class="btn primary" href="#/items/${id}">${h('step_items')}</a>`)}`;
+  on.marks_file = () => fromFile(c, 'marks');
+  if (!c.items.length) return `${topbar(h('grades'), { back: `#/course/${id}` })}${empty('chart', t('no_items'), `<a class="btn primary" href="#/items/${id}">${h('step_items')}</a><button class="soft" data-do="marks_file">${icon('upload')}${h('marks_file')}</button>`)}`;
   if (!c.items.some(i => i.id === itemOf[id])) itemOf[id] = c.items[0].id;
   let current = null, saved = null;   // saved: whose mark went in last
   const item = () => c.items.find(i => i.id === itemOf[id]);
@@ -276,5 +278,5 @@ export async function grade(id) {
   return `${topbar(h('grades'), { back: `#/course/${id}` })}
     <div class="chips scroll">${c.items.map(i => `<button class="chip-btn ${i.id === item().id ? 'on' : ''}" data-do="item" data-tip="pick_item" data-id="${i.id}" aria-pressed="${i.id === item().id}">${bdi(i.name)}</button>`).join('')}</div>
     <div class="split even"><div><p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('recorded')}</span><bdi>${esc(c.name)}</bdi></p>
-    ${idBox()}</div><div><div id="student" aria-live="polite"></div>${awaiting()}</div></div>`;
+    ${idBox()}<button class="link" data-do="marks_file">${h('marks_file')}</button></div><div><div id="student" aria-live="polite"></div>${awaiting()}</div></div>`;
 }

@@ -1,8 +1,8 @@
 // The list of courses, and everything that whoever teaches one sets up inside it. A doctor has the same pages, with less on them.
-import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, oops, go, sheet, closeSheets, confirmSheet, celebrate, toast, copyText, topbar, line, empty, ring, row, avatar, courseTile, searchBox, ENGLISH_INPUT } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, oops, go, sheet, closeSheets, confirmSheet, celebrate, toast, copyText, topbar, line, empty, ring, row, card, avatar, courseTile, searchBox, ENGLISH_INPUT } from '../ui.js';
 import { downloadExcel } from '../files.js';
 import { joinLink } from '../join.js';
-import { codeIn, eng } from '../util.js';
+import { eng } from '../util.js';
 import { contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
 import { FACULTY, KEPT_DAYS, STUDENTS } from '../core.js';
 import { standing, lecturesOf } from '../workbook.js';
@@ -13,6 +13,7 @@ import { pdfSheet } from './print.js';
 import { timesCards } from './times.js';
 import { greeting } from './schedule.js';
 import { codesSheet } from '../codes.js';
+import { fromFile } from './upload.js';
 
 const codeOf = code => code ? `<bdi dir="ltr">${esc(code)}</bdi>` : '';
 // A few facts on a line. Where it is too short, it breaks between two of them, never inside one.
@@ -57,9 +58,8 @@ export async function courses() {
     ${list.length || asking ? `<button class="fab" ${add} aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
 }
 
-// Several people type this code, each on their own, and it has to come out the same.
-const codeLine = (attrs, value) => line('courseCode', t('course_code'), `${attrs} required dir="ltr" lang="en" autocapitalize="characters" spellcheck="false"`, value);
-const codeBox = (attrs, value) => `${codeLine(attrs, value)}<p class="hint rare">${h('code_care')}</p>`;
+// Several people type this code, each on their own, and it has to come out the same: ui.js puts it right as it is typed.
+const codeBox = (attrs, value) => line('courseCode', t('course_code'), `${attrs} required dir="ltr" lang="en" autocapitalize="characters" spellcheck="false"`, value);
 const nameBox = value => line('name', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, value);
 const courseFields = (c = {}) => `${codeBox('maxlength="20"', c.courseCode)}
   ${nameBox(c.name)}
@@ -97,12 +97,10 @@ function addCourse() {
       <button class="primary wide" data-do="surely">${h('alone_yes')}</button><button class="wide soft" data-do="together">${h('alone_no')}</button>`),
     surely: () => { alone = true; fill(''); },
     together: () => {
-      s.set(`<h2>${h('course_code')}</h2><p class="sure">${icon('warn')}<span>${h('code_must')}</span></p>
+      s.set(`<h2>${h('course_code')}</h2><p class="muted center">${h('code_must')}</p>
         <form data-do="look_up">${codeBox('maxlength="400" class="codebox"')}<button class="primary wide">${h('go_on')}</button></form>`);   // room for the whole message the code came in
       s.$('textarea').focus();
     },
-    // Whoever pastes the link, or the message around it, gets the code out of it.
-    input: el => { const code = el.name === 'courseCode' && codeIn(el.value); if (code) el.value = code; },
     look_up: async f => {
       const r = await call('findCourse', { code: f.elements.courseCode.value }, f);
       if (r?.found) { if (await isAnother(r.found, 'here_title')) oops({ code: 'code_used' }, f); }
@@ -118,10 +116,10 @@ function addCourse() {
 }
 
 // A doctor comes into a course by its code alone: the assistants have it here already, with its students and its marks. Only one that nobody has made yet asks for its name.
-const entry = () => `<form data-do="dr_enter" class="entry">${codeLine('maxlength="400" class="codebox"')}<button class="primary wide">${h('here_open')}</button></form>`;
+const entry = () => `<form data-do="dr_enter" class="entry">${codeBox('maxlength="400" class="codebox"')}<button class="primary wide">${h('here_open')}</button></form>`;
 const entryActs = {
   dr_enter: async f => {
-    const typed = f.elements.courseCode.value, r = await call('findCourse', { code: codeIn(typed) || typed }, f); if (!r) return;
+    const r = await call('findCourse', { code: f.elements.courseCode.value }, f); if (!r) return;
     closeSheets();
     if (r.found?.mine) return go(`#/course/${r.found.id}`);
     if (r.found) return void isAnother(r.found, 'here_title');
@@ -230,6 +228,7 @@ export async function course(id) {
   on.excel = () => downloadExcel(id);
   on.pdf = () => pdfSheet(c, info);
   on.codes = () => codesSheet(c);
+  on.marks_file = () => fromFile(c, 'marks');
   on.team = () => teamSheet(c);
   const info = (details = false) => {
     const s = sheet(`<h2>${h('course_info')}</h2><form data-do="save" data-tip="save_course">${courseFields(c)}<button class="primary wide">${h('save')}</button></form>`, {
@@ -242,8 +241,6 @@ export async function course(id) {
   on.drop_course = () => dropCourse(c);
   on.photo = () => photoSheet({ title: 'photo_course', text: 'photo_course_text', now: courseTile(c.name, 'xl', c.photo), has: !!c.photo, course: id, done: () => S.render() });
 
-  const card = (what, name, title, hint) => `<button class="sheet-card ${what}" data-do="${what}">${icon(name)}<span class="grow"><strong>${h(title)}</strong>${hint ? `<small>${h(hint)}</small>` : ''}</span>${icon('next')}</button>`;
-
   const step = (n, title, href) => `<a class="step" href="${href}"><b>${n}</b><strong class="grow">${h(title)}</strong>${icon('next')}</a>`;
   const action = (href, iconName, label) => `<a class="action" href="${href}">${icon(iconName, true)}<span>${h(label)}</span></a>`;
   // A doctor records lectures and goes over the marks; what the marks are made of is the assistants' to set up.
@@ -254,7 +251,7 @@ export async function course(id) {
     ${!c.students.length ? step(1, 'step_students', `#/students/${id}`) : ''}
     ${!c.items.length && !doctor ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
     <div class="actions-row">${action(`#/attend/${id}`, 'check', doctor ? 'lecture_attendance' : 'attendance')}${doctor ? action(`#/marks/${id}`, 'mark', 'review_grades') : action(`#/grade/${id}`, 'mark', 'grades')}</div>
-    ${c.students.length ? `<div class="group">${card('codes', 'qr', 'codes_title', 'codes_hint')}${card('excel', 'download', 'excel_title')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
+    ${c.students.length ? `<div class="group">${card('codes', 'qr', 'codes_title', 'codes_hint')}${card('marks_file', 'upload', 'marks_file', 'marks_file_hint')}${card('excel', 'download', 'excel_title')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
     </div><div><div class="list">
       ${row({ ic: 'people', title: h('students'), end: `<em>${c.students.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/students/${id}"`, i: 0 })}
       ${doctor ? '' : row({ ic: 'chart', title: h('items'), end: `<em>${c.items.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/items/${id}"`, i: 1 })}
@@ -269,6 +266,7 @@ export async function students(id) {
   const c = await call('course', { course: id }); if (!c) return '';
 
   on.codes = () => codesSheet(c);
+  on.from_file = () => fromFile(c, 'names');
   on.add = async f => {
     const first = !c.students.length, r = await call('addStudents', { course: id, text: f.elements.list.value }, f); if (!r) return;
     celebrate(t('added_n', { n: r.added + r.changed }));
@@ -295,14 +293,15 @@ export async function students(id) {
   on.student = b => detailsSheet(c, c.students.find(x => x.id === b.dataset.id), { manage: () => S.render() });
 
   const folded = S.me.doctor && c.students.length > 0;   // the assistants have written the names already; there is room to add one more
+  const file = card('from_file', 'upload', 'from_file', 'from_file_hint');
   const notes = [['card', 'add_note_2'], ['qr', 'add_note_3'], ['order', 'add_note_1']].map(([name, key]) => `<li>${icon(name)}<span>${h(key)}</span></li>`).join('');
   return `${topbar(h('students'), { back: `#/course/${id}` })}
     <div class="split side"><div>
-    ${folded ? `<details class="more"><summary data-tip="add_students"><span>${h('step_students')}</span>${icon('down')}</summary>` : ''}
+    ${folded ? `<details class="more"><summary data-tip="add_students"><span>${h('step_students')}</span>${icon('down')}</summary>` : `<div class="group">${file}</div><p class="or-type">${h('or_type')}</p>`}
     <form data-do="add" data-tip="add_students" class="composer"><textarea name="list" dir="ltr" spellcheck="false" autocomplete="off" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('step_students')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
     <ul class="notes" data-tip="add_notes">${notes}</ul>${folded ? '</details>' : ''}
-    </div><div>${c.students.length ? `<div class="group"><button class="sheet-card codes" data-do="codes">${icon('qr')}<span class="grow"><strong>${h('codes_title')}</strong><small>${h('codes_hint')}</small></span>${icon('next')}</button></div>` : ''}
+    </div><div>${c.students.length ? `<div class="group">${card('codes', 'qr', 'codes_title', 'codes_hint')}${folded ? file : ''}</div>` : ''}
     ${c.students.length > 8 ? searchBox() : ''}
     <div class="list people">${c.students.map((p, i) => row({ lead: avatar(p.name, '', p.photo), title: named(p.name), sub: bdi(p.id), end: icon('edit'), attrs: `data-do="student" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"`, i: Math.min(i, 12) })).join('')}</div></div></div>`;
 }
@@ -332,9 +331,11 @@ export async function items(id) {
   on.preset = b => editItem(c, { name: b.dataset.v });
   on.custom = () => editItem(c, {});
   on.item = b => editItem(c, c.items.find(x => x.id === b.dataset.id));
+  on.marks_file = () => fromFile(c, 'marks');
   const unused = PRESETS.map(k => t(k)).filter(name => !c.items.some(i => i.name === name));
   return `${topbar(h('items'), { back: `#/course/${id}` })}
     <div class="${c.items.length ? 'split even' : ''}"><div><div class="list">${c.items.map((x, i) => row({ title: named(x.name), end: `<em>${h(x.max ? 'out_of' : 'no_max', { n: x.max })}</em>${icon('edit')}`, attrs: `data-do="item" data-id="${x.id}"`, i })).join('')}</div></div><div>
     <h2 class="section first">${h('quick_add')}</h2>
-    <div class="chips big">${unused.map((name, i) => `<button class="chip-btn" style="--i:${i}" data-do="preset" data-v="${esc(name)}">${icon('plus')}${bdi(name)}</button>`).join('')}<button class="chip-btn line" data-do="custom">${icon('edit')}${h('other_item')}</button></div></div></div>`;
+    <div class="chips big">${unused.map((name, i) => `<button class="chip-btn" style="--i:${i}" data-do="preset" data-v="${esc(name)}">${icon('plus')}${bdi(name)}</button>`).join('')}<button class="chip-btn line" data-do="custom">${icon('edit')}${h('other_item')}</button></div>
+    ${c.students.length ? `<div class="group">${card('marks_file', 'upload', 'marks_file', 'marks_file_hint')}</div>` : ''}</div></div>`;
 }

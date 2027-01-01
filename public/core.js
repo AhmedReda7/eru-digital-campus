@@ -48,13 +48,14 @@ const NOTE = 90; // letters of what someone plans for a free period
 // An assistant's whole day that holds nothing: a day off, or a day kept for research.
 export const DAY_TYPES = { ta: ['off', 'research'], dr: ['off', 'research'], student: ['off'] };
 const DEFAULT_PERIODS = [['09:00', '10:30'], ['10:30', '12:00'], ['12:00', '12:30'], ['12:30', '15:00']];
-const MAX_STUDENTS = 600;
+const MAX_STUDENTS = 1500; // a whole year of the faculty takes some courses together
+const MAX_ITEMS = 40;
 const MAX_INVITES = 20; // colleagues asked into one course who have not answered yet
 export const MAX_PLACES = 6; // where one period of an assistant may be held at once; a student is in one place
 const CODE_LIFE = 864e5, CODE_TRIES = 5; // a code for a new password works for a day
 export const ASKED_LIFE = 7 * 864e5; // a request for one is forgotten after a week
 export const KEPT_DAYS = 7, KEPT = KEPT_DAYS * 864e5; // a removed course can still be brought back this long
-const LOG_LIMIT = 4000; // the newest lines of each history are kept
+const LOG_LIMIT = 12_000; // the newest lines of each history are kept, here and in db/schema.sql: a term of a course with hundreds of students
 const REFUSED = 30 * 864e5; // an account that was refused is forgotten after this
 const MAX_TIMES = 150; // sections that are written with one course
 const MAX_LINES = 1000; // lines and stories one person may keep
@@ -81,14 +82,14 @@ export const digits = v => String(v ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]
 export const toNumber = v => { const t = digits(v).trim().replace(/[\u066b,]/g, '.'); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
 const text = (v, max, optional) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max); if (!t && !optional) fail('empty'); return t; };
 // Names are written in English whatever the language of the screen, so every list and sheet reads the same.
-const ENGLISH = /^[\p{Script=Latin}\d(][\p{Script=Latin}\d .,'()&+\-\/#:_]*$/u;
+export const ENGLISH = /^[\p{Script=Latin}\d(][\p{Script=Latin}\d .,'()&+\-\/#:_]*$/u;
 // Without the invisible direction marks and curly punctuation that phones and Excel put in.
-const plain = v => String(v ?? '').normalize('NFC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u2013\u2014]/g, '-');
+export const plain = v => String(v ?? '').normalize('NFC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u2013\u2014]/g, '-');
 const english = (v, max, optional) => { const t = text(digits(plain(v)), max, optional); if (t && !ENGLISH.test(t)) fail('english'); return t; };
 // What someone is called, in Arabic letters: their first name alone, even if they wrote more.
 const COMPOUND = /^(?:عبد|[أا]بو|[أا]م) ?\S+|^\S+ الدين(?= |$)|^\S+/;
 // A title in front of a name is not part of it: the site says "Doctor" by itself.
-const TITLE = /^(?:(?:dr|prof|eng|mr|mrs|ms)\b\.?\s*)+/i, AR_TITLE = /^\s*(?:(?:ال)?دكتور[هة]?|(?:ال)?(?:باش)?مهندس[هة]?|[دم])\s*[./]?\s+/;
+const TITLE = /^(?:(?:dr|prof|eng|mr|mrs|ms)\b\.?\s*)+/i, AR_TITLE = /^\s*(?:(?:(?:ال)?[أا]ستاذ[هة]?\s+)?(?:ال)?دكتور[هة]?|(?:ال)?(?:باش)?مهندس[هة]?|(?:[أا]\s*[./]?\s*)?د|م)\s*[./]*\s+/;
 function arabicName(v) {
   const name = text(plain(v).replace(/[\u0640\u064b-\u0652\u0670]/g, '').replace(AR_TITLE, ''), 60);
   if (!/^[\u0621-\u063a\u0641-\u064a\u0671-\u06d3 ]{2,}$/.test(name)) fail('arabic');
@@ -107,9 +108,10 @@ export function cleanEmail(v) {
   if (email.length > 120 || !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/.test(email)) fail('bad_email');
   return email;
 }
-// The code a course has at the university, such as CS307, in capital letters however it was typed: cs307, CS 307.
+// The code a course has at the university, such as CS307: in capital letters and without a space, however it was typed.
+export const codeForm = v => digits(plain(v)).replace(/\s+/g, '').toUpperCase();
 export function cleanCode(v) {
-  const code = digits(plain(v)).replace(/\s+/g, '').toUpperCase();
+  const code = codeForm(v);
   if (!code) fail('empty');
   if (code.length > 20 || !/^[A-Z0-9][A-Z0-9._/-]*$/.test(code) || !/\d/.test(code) || bare(code).length < 3) fail('bad_course_code');
   return code;
@@ -167,7 +169,7 @@ export function parseStudents(raw) {
   const found = new Map(), bad = [], foreign = [];
   for (const line of String(raw ?? '').split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const parts = digits(plain(line)).split(/[\s,;|\u060c"]+/).filter(Boolean);
+    const parts = digits(plain(line)).split(/[\s,;|\u060c"]+/).filter(p => /[\p{L}\d]/u.test(p));
     const ids = parts.filter(p => /^(?=(.*\d){3})[A-Za-z0-9-]{3,20}$/.test(p)).sort((a, b) => b.length - a.length);
     const id = ids[0], name = parts.filter(p => p !== id && !/^\d+[.)-]?$/.test(p)).join(' ').slice(0, 80);
     if (!id || !name) bad.push(line.trim().slice(0, 60));
@@ -186,7 +188,12 @@ const settled = u => approved(u) || u.state === 'stopped';
 // A doctor of the university is on the site as an assistant is, and may do all that an assistant may: `role` is the same, and `doctor` tells them apart.
 // What is different: how they are spoken to, the lectures they give, and the attendance of those, which is theirs alone.
 export const kindOf = u => u.doctor ? 'dr' : u.role;
-export const calledBy = u => u.doctor ? `Dr. ${u.name}` : u.name;
+export const calledBy = u => u.doctor ? `${u.title ? 'Prof. ' : ''}Dr. ${u.name}` : u.name;
+// Some doctors are called by more than that: a professor, and whoever holds an office of the faculty. The admin chooses it.
+// One of them is known from the name they sign up with. It is kept as a hash, because this file is public.
+export const TITLES = ['prof', 'vice', 'dean'];
+const KNOWN = { '2c62cff6eb7f903e': 'vice' };
+const titleBy = (first, name) => KNOWN[sha256(`${first} ${soundOf(name.split(' ').at(-1))}`).slice(0, 16)];
 // The number on the person's card: a student's own, or an assistant's. A doctor is not asked for one.
 const numberOf = u => (u.role === 'ta' ? u.staffId : u.studentId) || '';
 // Both together, to compare many accounts at once.
@@ -209,7 +216,8 @@ export function signUp(s, { role: kind, gender, first, name, email, studentId, s
   if (number) unheld(s, role, number);
   if (before) dropAccount(s, before.id);
   const waits = role !== 'ta' || !!s.gate || !!before;   // whoever was refused once is looked at again
-  const u = { id: nid(s, 'u'), role, ...(doctor ? { doctor } : { [role === 'ta' ? 'staffId' : 'studentId']: number }), gender, first, name, email, ...contacts, pass, ...(waits ? { state: 'pending' } : {}), at: now, lang: knownLang(lang), notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
+  const title = doctor && titleBy(first, name);
+  const u = { id: nid(s, 'u'), role, ...(doctor ? { doctor, ...(title ? { title } : {}) } : { [role === 'ta' ? 'staffId' : 'studentId']: number }), gender, first, name, email, ...contacts, pass, ...(waits ? { state: 'pending' } : {}), at: now, lang: knownLang(lang), notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   s.users.push(u);
   return u.id;
 }
@@ -351,7 +359,7 @@ function without(c, id) {
 function note(c, kind, line) {
   const log = c.log ||= { grades: [], attendance: [] };
   log[kind].push(line);
-  if (log[kind].length > LOG_LIMIT) log[kind].shift();
+  if (log[kind].length > LOG_LIMIT) log[kind].splice(0, log[kind].length - LOG_LIMIT);
 }
 const stands = (c, studentId) => standing(recordOf(c, studentId));
 const bonusLeft = (c, studentId) => stands(c, studentId).left;
@@ -371,6 +379,14 @@ function fit(c, studentId, item, now) {
   putGift(c, studentId, item, gift - over);
   note(c, 'attendance', [now, studentId, '', over, bonusLeft(c, studentId), `Bonus back from ${name}`]);
   return over;
+}
+// The name of an item, which no other item of the course has, and a new one.
+const itemLabel = (c, name, item) => { const label = english(name, 40); return c.items.some(i => i.id !== item && i.name.toLowerCase() === label.toLowerCase()) ? fail('item_exists') : label; };
+function newItem(s, c, name, max) {
+  if (c.items.length >= MAX_ITEMS) fail('bad_input');
+  const item = { id: nid(s, 'i'), name: itemLabel(c, name), max: maxScore(max) };
+  c.items.push(item);
+  return item.id;
 }
 // A mark as typed, checked against what the item is out of.
 const readMark = (c, item, typed) => { const v = toNumber(typed); return v <= (itemIn(c, item).max ?? 1000) ? v : fail('bad_score'); };
@@ -473,6 +489,16 @@ const actions = {
     if (x?.role !== 'ta' || x.state !== 'stopped') fail('not_found');
     dropAccount(s, x.id);
     s.audit.push({ at: now, by: u.id, what: 'delete', user: x.id });
+    return { ok: true };
+  },
+  // What a doctor is called beside their name. Nothing makes them a doctor and no more.
+  setTitle(s, u, { user, title }, now) {
+    need(u, 'admin');
+    const x = person(s, user);
+    if (!x?.doctor || !settled(x)) fail('not_found');
+    if (title !== '' && !TITLES.includes(title)) fail('bad_input');
+    if (title) x.title = title; else delete x.title;
+    s.audit.push({ at: now, by: u.id, what: 'title', user: x.id });
     return { ok: true };
   },
   // A code for someone who forgot their password. It is shown once, to the admin, who sends it to the owner of the account.
@@ -687,12 +713,12 @@ const actions = {
     return { ok: true };
   },
   addStudents(s, u, { course, text: raw }) {
-    const c = mine(s, u, course), { list, bad, foreign } = parseStudents(String(raw ?? '').slice(0, 60_000));
+    const c = mine(s, u, course), { list, bad, foreign } = parseStudents(String(raw ?? '').slice(0, 200_000)), on = new Map(c.students.map(p => [p.id, p]));
     if (!list.length) fail(foreign.length ? 'english' : 'no_students');
     let added = 0, changed = 0;
     for (const p of list) {
-      const old = c.students.find(x => x.id === p.id);
-      if (!old) { if (c.students.length >= MAX_STUDENTS) fail('too_many_students'); c.students.push(p); added++; }
+      const old = on.get(p.id);
+      if (!old) { if (on.size >= MAX_STUDENTS) fail('too_many_students'); on.set(p.id, p); c.students.push(p); added++; }
       else if (old.name !== p.name) { old.name = p.name; changed++; }
     }
     return { added, changed, bad: bad.slice(0, 20), foreign: foreign.slice(0, 20) };
@@ -708,17 +734,12 @@ const actions = {
     return { ok: true };
   },
   saveItem(s, u, { course, item, name, max }, now) {
-    const c = mine(s, u, course), label = english(name, 40), top = maxScore(max);
-    if (c.items.some(i => i.id !== item && i.name.toLowerCase() === label.toLowerCase())) fail('item_exists');
-    if (item) {
-      const found = itemIn(c, item);
-      if (top !== null && Object.values(c.scores[item] || {}).some(v => v > top)) fail('max_low');
-      found.name = label; found.max = top;
-      for (const id of Object.keys(c.gifts)) fit(c, id, item, now);
-    } else {
-      if (c.items.length >= 40) fail('bad_input');
-      c.items.push({ id: nid(s, 'i'), name: label, max: top });
-    }
+    const c = mine(s, u, course);
+    if (!item) { newItem(s, c, name, max); return { ok: true }; }
+    const label = itemLabel(c, name, item), top = maxScore(max), found = itemIn(c, item);
+    if (top !== null && Object.values(c.scores[item] || {}).some(v => v > top)) fail('max_low');
+    found.name = label; found.max = top;
+    for (const id of Object.keys(c.gifts)) fit(c, id, item, now);
     return { ok: true };
   },
   removeItem(s, u, { course, item }, now) {
@@ -798,6 +819,22 @@ const actions = {
     const back = marks.reduce((sum, [item, v]) => sum + setMark(u, c, student, item, v, now), 0);
     return { ...told(u, c, student), back };
   },
+  // The marks that a file held, of many students at once. All of them go in, or none.
+  // columns: for each, the item it is for, or the name and the maximum of a new one. rows: an ID, and then its mark in each column, or null where the file had none.
+  saveMarks(s, u, { course, columns, rows }, now) {
+    const c = mine(s, u, course);
+    if (![columns, rows].every(list => Array.isArray(list) && list.length) || columns.length > MAX_ITEMS || rows.length > MAX_STUDENTS) fail('bad_input');
+    const items = columns.map(x => x?.item ? itemIn(c, x.item).id : newItem(s, c, x?.name, x?.max)), on = new Set(c.students.map(p => p.id));
+    if (new Set(items).size < items.length) fail('bad_input');   // two columns for one item: nobody can say which is right
+    let saved = 0, back = 0;
+    for (const row of rows) {
+      const [student, ...marks] = Array.isArray(row) ? row : [];
+      if (!on.has(student)) fail('not_in_course');
+      if (marks.length > items.length) fail('bad_input');
+      marks.forEach((v, k) => { if (v !== null) { back += setMark(u, c, student, items[k], readMark(c, items[k], v), now); saved++; } });
+    }
+    return { saved, back };
+  },
   // Bonus goes on a mark for as long as the mark stays within what the item is out of. What is not put anywhere stays bonus. A negative amount takes it back.
   give(s, u, { course, student, item, amount }, now) {
     const c = mine(s, u, course), { name, max } = itemIn(c, item), n = typeof amount === 'number' ? round(amount) : NaN;
@@ -831,7 +868,7 @@ const coversOf = (s, u) => Object.fromEntries(s.courses.filter(c => c.photo && (
 
 const queries = {
   me(s, u, _, now) {
-    return { id: u.id, role: u.role, doctor: !!u.doctor, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: figureOf(kindOf(u), u.gender), photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro, kept: u.kept || [],
+    return { id: u.id, role: u.role, doctor: !!u.doctor, title: u.title || '', state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: figureOf(kindOf(u), u.gender), photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro, kept: u.kept || [],
       term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined,
       ...(u.role === 'admin' ? { gate: !!s.gate } : {}),
       ...(u.role === 'ta' ? {
@@ -847,20 +884,20 @@ const queries = {
     const names = new Map(s.courses.flatMap(c => c.students.map(p => [p.id, p.name]))), taken = new Set(s.users.filter(settled).map(cardOf)), times = countOf(waiting);
     return waiting.map(x => {
       const listed = x.role === 'student' ? names.get(x.studentId) : undefined;
-      return { id: x.id, role: x.role, doctor: !!x.doctor, name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: taken.has(cardOf(x)) ? 'used' : times.get(cardOf(x)) > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
+      return { id: x.id, role: x.role, doctor: !!x.doctor, title: x.title || '', name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: taken.has(cardOf(x)) ? 'used' : times.get(cardOf(x)) > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
     });
   },
   // Every assistant and doctor who was let in, for the admin. `alone`: the courses that would go with a stopped one, having nobody else.
   staff(s, u) {
     need(u, 'admin');
-    return s.users.filter(x => x.role === 'ta' && settled(x)).map(x => ({ id: x.id, doctor: !!x.doctor, name: x.name, number: numberOf(x), email: x.email, stopped: !approved(x), alone: approved(x) ? [] : s.courses.filter(c => c.tas.every(id => id === x.id)).map(c => c.name) })).sort((a, b) => a.name.localeCompare(b.name));
+    return s.users.filter(x => x.role === 'ta' && settled(x)).map(x => ({ id: x.id, doctor: !!x.doctor, title: x.title || '', gender: x.gender || '', name: x.name, number: numberOf(x), email: x.email, stopped: !approved(x), alone: approved(x) ? [] : s.courses.filter(c => c.tas.every(id => id === x.id)).map(c => c.name) })).sort((a, b) => a.name.localeCompare(b.name));
   },
   // Who forgot their password, oldest first. `given`: a code was made that still works.
   resets(s, u, _, now) {
     need(u, 'admin');
     return s.users.filter(x => s.resets[x.email] && !resetStale(s.resets[x.email], now)).map(x => {
       const r = s.resets[x.email];
-      return { id: x.id, role: x.role, doctor: !!x.doctor, name: x.name, number: numberOf(x), email: x.email, contacts: contactsOf(x), first: x.first || '', gender: x.gender || '', at: r.at, given: r.until > now && r.tries < CODE_TRIES };
+      return { id: x.id, role: x.role, doctor: !!x.doctor, title: x.title || '', name: x.name, number: numberOf(x), email: x.email, contacts: contactsOf(x), first: x.first || '', gender: x.gender || '', at: r.at, given: r.until > now && r.tries < CODE_TRIES };
     }).sort((a, b) => a.at - b.at);
   },
   // The weeks of the assistants who teach a student.
@@ -932,7 +969,7 @@ const queries = {
 };
 
 // All that an account may do while it is not approved, and all that the admin may do.
-const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide', 'setGate', 'staff', 'setStopped', 'deleteTa', 'resets', 'giveCode', 'dropReset'];
+const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide', 'setGate', 'staff', 'setStopped', 'setTitle', 'deleteTa', 'resets', 'giveCode', 'dropReset'];
 export function run(state, userId, name, args = {}, now = Date.now()) {
   const u = state.users.find(x => x.id === userId) || fail('auth');
   if (u.role === 'admin' && !ADMIN.includes(name)) fail('forbidden');
