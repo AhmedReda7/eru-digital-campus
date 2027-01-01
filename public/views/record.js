@@ -1,5 +1,5 @@
 // Recording: attendance (by ID, by scanning or from the names) and scores (by ID).
-import { S, on, tell, t, h, esc, icon, bdi, named, isolate, call, pick, sheet, confirmSheet, celebrate, toast, topbar, empty, ring, avatar, searchBox, renderTab, renderKeeping, scanner, stopCamera, still, QUIET, $, $$ } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, named, isolate, call, pick, sheet, confirmSheet, celebrate, toast, topbar, empty, ring, avatar, searchBox, renderTab, renderKeeping, scanner, fetchReader, stopCamera, still, QUIET, $, $$ } from '../ui.js';
 import { WEEKS, MIDTERM, OPEN_WEEKS, digits } from '../core.js';
 import { itemGroup, standing } from '../workbook.js';
 import { bonusAsk, bonusSheet } from './bonus.js';
@@ -177,7 +177,7 @@ export async function attend(id) {
   const ways = {
     id: () => `${idBox()}</div><div><div id="student" aria-live="polite"></div>
       <div class="why" data-tip="why_id"><strong>${icon('fast', true)}${h('by_id_best')}</strong><ul><li>${h('by_id_1')}</li><li>${h('by_id_2')}</li></ul></div>`,
-    qr: () => `<div id="cam" class="cam" hidden></div><button class="wide primary camera" data-do="camera">${icon('scan')}${h('open_camera')}</button>
+    qr: () => fetchReader() || `<div id="cam" class="cam" hidden></div><button class="wide primary camera" data-do="camera">${icon('scan')}${h('open_camera')}</button>
       <button class="wide no-net" data-do="no_net">${icon('wifi_off')}${h('no_net_student')}</button>
       <p class="hint center">${h('qr_kept_hint')}</p></div>
       <div><div id="student" aria-live="polite"></div>${awaiting()}`,
