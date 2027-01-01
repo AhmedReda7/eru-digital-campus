@@ -40,4 +40,5 @@ const HOUR = 3600, clock = {
   id: process.env.VERCEL_DEPLOYMENT_ID || 'vercel',
   ring: at => { const wait = Math.max(0, Math.ceil((at - Date.now()) / 1000)); return send('clock', { at }, { delaySeconds: wait, retentionSeconds: wait + HOUR }); },
 };
-export const site = createHandler({ store: pgStore(query, { schema }), clock });
+export const trial = pgStore(query, { schema });
+export const site = createHandler({ store: trial, clock });
