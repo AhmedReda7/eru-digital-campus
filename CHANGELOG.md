@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 1.20.3 — «هيشوفوها»
+- The lines under the boxes of a period say «طلابك هيشوفوها».
+
 ## 1.20.2 — The timetable of a course, lower down
 - On an assistant's course page the timetable of the course stands at the foot, under the list and above the button that deletes the course.
 
