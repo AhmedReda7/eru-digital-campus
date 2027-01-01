@@ -148,6 +148,15 @@ const holdHint = () => `<p class="hold-hint" data-tip="hint_self">${icon('press'
 // His WhatsApp usernames: assistants get both, everyone else the first.
 const MAKER = ['7med_reda', '27medreda'];
 const credit = () => `<p class="credit"><span>${h('credit')}</span>${MAKER.slice(0, S.me?.role === 'ta' ? 2 : 1).map(u => `<a href="https://wa.me/${u}" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('chat')}@${u}</a>`).join('')}</p>`;
+// Each line of the foot stays one line: on a narrow phone, or one set to large letters, it gets smaller until it fits.
+export function fitFoot() {
+  for (const el of $$('.hold-hint, .credit')) {
+    el.style.fontSize = '';
+    for (let size = parseFloat(getComputedStyle(el).fontSize); size > 9 && el.scrollWidth > el.clientWidth; size -= .5) el.style.fontSize = `${size - .5}px`;
+  }
+}
+document.fonts?.ready.then(fitFoot);
+globalThis.addEventListener?.('resize', fitFoot);
 export const foot = () => `<div class="foot">${holdHint()}${credit()}</div>`;
 // Wide enough to show more than one thing beside the other: a tablet or a computer. wide.css draws the same line.
 export const roomy = matchMedia('(min-width: 720px)');

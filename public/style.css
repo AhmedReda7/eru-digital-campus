@@ -677,9 +677,9 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .float.bonus { color: var(--green); } .float.minus { color: var(--red); }
 
 /* ---------- the foot of every page: the line that tells of press and hold, and who made the site ---------- */
-.foot { padding-top: 30px; }
+.foot { margin-inline: -8px; padding-top: 30px; }
 .screen > .foot { position: sticky; top: 100dvh; }
-.hold-hint { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.hold-hint { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .hold-hint .ic { flex: none; width: 24px; height: 24px; animation: tap 4s ease-in-out infinite; }
 @keyframes tap { 0%, 14%, 40%, 100% { transform: none; } 20%, 34% { transform: scale(.82); } }
 
@@ -773,7 +773,7 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 
 /* ---------- who made it ---------- */
 /* The link's room to press is all below its words: a finger on the line above must not land on it. */
-.credit { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; margin-block: 9px -8px; color: var(--muted); font-size: 13px; }
+.credit { display: flex; white-space: nowrap; justify-content: center; gap: 0 6px; margin-block: 9px -8px; color: var(--muted); font-size: 13px; }
 .credit a { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px 18px; color: var(--ink); font-weight: 600; }
 .credit .ic { width: 17px; height: 17px; }
 .screen:not(:has(.fab)) { padding-bottom: calc(var(--tabs) + 18px); }
@@ -918,8 +918,8 @@ details.more[open] summary .ic { transform: rotate(180deg); }
   .q-acts button { padding-inline: 10px; font-size: 13px; }
   .stepper { gap: 10px; }
   .screen { padding-inline: 12px; } .top, .chips.scroll, .tas { margin-inline: -12px; padding-inline: 12px; }
-  .hold-hint { gap: 5px; margin-inline: -8px; font-size: 14px; }
-  .credit { gap: 0 4px; margin-inline: -8px; } .credit a { padding-inline: 2px; }
+  .hold-hint { gap: 5px; font-size: 14px; }
+  .credit { gap: 0 4px; } .credit a { padding-inline: 2px; }
   .slot { gap: 11px; }
   .day { font-size: 14px; }
   .chip-btn { padding-inline: 14px; }

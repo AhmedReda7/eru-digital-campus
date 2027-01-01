@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.4.1 — One line each
+- The line about press and hold, and the credit under it, each stay on one line on any phone. The letters get smaller only where they must.
+
 ## 2.4.0 — An assistant's ID
 - An assistant can change their ID from the account page. It must be free, and the old one is kept in the log. Students cannot change theirs.
 - An assistant whose ID is taken is told to ask the admin, not “the assistant”.

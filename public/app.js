@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, tell, app, h, ring, store, call, closeSheets, stopCamera, tabbar, foot, langButton, switchLang, wear, LOST } from './ui.js';
+import { S, on, tell, app, h, ring, store, call, closeSheets, stopCamera, tabbar, foot, fitFoot, langButton, switchLang, wear, LOST } from './ui.js';
 import { NAME, isAction } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
@@ -75,6 +75,7 @@ S.render = async function render() {
   app.className = 'signed-in'; app.innerHTML = frame(html, only ? '' : page.tab || key, motion);
   if (motion) scrollTo(0, 0);
   if (!only && !S.lost) { if (await enterCourse()) return; firstSteps(); }
+  fitFoot();
   on.after?.();
 };
 
