@@ -5,9 +5,11 @@ import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
 import { schedule, tas } from './views/schedule.js';
 import { courses, course, students, items } from './views/courses.js';
+import { times } from './views/times.js';
 import { attend, grade } from './views/record.js';
 import { qr } from './views/student.js';
 import { account } from './views/account.js';
+import { kept } from './views/kept.js';
 import { review } from './views/review.js';
 import { approvals } from './views/admin.js';
 import { firstSteps } from './views/first.js';
@@ -19,7 +21,7 @@ import './hold.js';
 // depth decides which way a screen slides in.
 const PAGES = {
   home: { view: schedule, depth: 0 }, tas: { view: tas, depth: 0, tab: 'home', role: 'student' }, courses: { view: courses, depth: 0 }, qr: { view: qr, depth: 0, role: 'student' }, account: { view: account, depth: 0 },
-  course: { view: course, depth: 1, tab: 'courses' },
+  course: { view: course, depth: 1, tab: 'courses' }, times: { view: times, depth: 2, tab: 'courses' }, kept: { view: kept, depth: 1, tab: 'account' },
   attend: { view: attend, depth: 2, tab: 'courses', role: 'ta' }, grade: { view: grade, depth: 2, tab: 'courses', role: 'ta' },
   students: { view: students, depth: 2, tab: 'courses', role: 'ta' }, items: { view: items, depth: 2, tab: 'courses', role: 'ta' },
 };

@@ -124,6 +124,7 @@ export async function account() {
       ${row({ ic: 'chat', title: h(asks(me.role).row), sub: Object.keys(me.contacts).length ? `<bdi dir="ltr">${esc(waysNamed(me.contacts))}</bdi>` : h(asks(me.role).add), end: icon('next'), attrs: `data-do="reach" data-tip="reach_${me.role}"`, i: 2 })}
       ${row({ ic: 'globe', title: h('language'), end: `<em>${esc(LANGS.find(l => l[0] === S.lang)[1])}</em>`, attrs: 'data-do="lang"', i: 2 })}
       ${row({ ic: 'quote', title: h('show_quotes'), sub: h('show_quotes_hint'), end: lever(me.quotes), attrs: `data-do="quotes" data-tip="${me.quotes ? 'quotes_on' : 'quotes_off'}" role="switch" aria-checked="${me.quotes}"`, i: 3 })}
+      ${row({ ic: 'save', title: h('kept'), sub: h(me.kept.length ? 'kept_n' : 'kept_none', { n: me.kept.length }), end: icon('next'), tag: 'a', attrs: 'href="#/kept"', i: 4 })}
       ${row({ ic: 'play', title: h('show_intro'), sub: h('show_intro_hint'), end: lever(me.intro), attrs: `data-do="intro" data-tip="${me.intro ? 'intro_on' : 'intro_off'}" role="switch" aria-checked="${me.intro}"`, i: 4 })}
     </div></div><div>
     <h3 class="section first">${h('uni_links')}</h3>

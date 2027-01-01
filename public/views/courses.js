@@ -10,6 +10,7 @@ import { photoButton, photoSheet } from '../photo.js';
 import { studentCourse, nextCheer } from './student.js';
 import { detailsSheet } from './details.js';
 import { pdfSheet } from './print.js';
+import { timesCards } from './times.js';
 
 export async function courses() {
   const list = await call('courses'); if (!list) return '';
@@ -157,6 +158,7 @@ export async function course(id) {
     ${!c.items.length ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
     <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance')}${action(`#/grade/${id}`, 'mark', 'grades')}</div>
     ${c.students.length ? `<div class="group">${card('excel', 'download', 'excel_title')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
+    ${timesCards(c)}
     </div><div><div class="list">
       ${row({ ic: 'people', title: h('students'), end: `<em>${c.students.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/students/${id}"`, i: 0 })}
       ${row({ ic: 'chart', title: h('items'), end: `<em>${c.items.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/items/${id}"`, i: 1 })}

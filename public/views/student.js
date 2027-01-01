@@ -4,6 +4,7 @@ import { WEEKS, MIDTERM, NAME } from '../core.js';
 import { onApple, eng, praise } from '../util.js';
 import { reachable, discordSheet } from '../contact.js';
 import { saveFile, fileName, canShare } from '../files.js';
+import { timesCards } from './times.js';
 
 const PNG = 'image/png';
 // The code as a picture of its own, black on white so that any camera reads it, with the name and ID to be checked against the face.
@@ -78,7 +79,7 @@ export async function studentCourse(id) {
   const { full, great } = praise(c.items), words = full.length || great ? cheerFor(id) : '';
   const cheered = words && `<div class="cheer" data-tip="cheer"><i>${icon('trophy', true)}</i><p><strong>${esc(words)}</strong><span>${full.length ? h('full_in', { names: listed(full.map(x => isolate(x.name))) }) : h('doing_great')}</span></p></div>`;
   on.after = () => burst(full, words);
-  const head = `<section class="hero">${courseTile(c.name, 'xl', c.photo)}${silent.length ? `<p>${listed(silent.map(x => bdi(eng(x.name))))}</p>` : ''}</section>${cheered}${contact(c)}`;
+  const head = `<section class="hero">${courseTile(c.name, 'xl', c.photo)}${silent.length ? `<p>${listed(silent.map(x => bdi(eng(x.name))))}</p>` : ''}</section>${cheered}${timesCards(c)}${contact(c)}`;
   const placeName = from => ({ bonus: t('place_bonus'), attendance: t('place_attendance') })[from] || c.items.find(i => i.id === from)?.name || '';
   tell.grade = el => { const x = c.items[el.dataset.n]; return { title: x.name, text: x.score === null ? '' : `${x.score}${x.max ? ` / ${x.max} · ${Math.round(100 * x.score / x.max)}%` : ''}`, note: x.score === null ? tip('no_score') : [x.plus && `${t('bonus')} +${x.plus}`, x.minus && `${t('minus')} −${x.minus}`].filter(Boolean) }; };
   tell.weekday = el => {

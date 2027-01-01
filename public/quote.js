@@ -1,7 +1,7 @@
 // A line that is new each time the site is opened: a quotation, a hard moment in the life of someone well known, or a lesson from one.
 // Its words come in one after another; nothing else moves.
 // The lines are in quotes.json and moments.json, the people in people.json: all three can grow without touching the code.
-import { S, t, h, esc, bdi, icon, store, still, slideAway, call, toast, $ } from './ui.js';
+import { S, t, h, esc, bdi, icon, store, still, slideAway, call, toast, $, $$ } from './ui.js';
 import { pickLine, personOf, speaker } from './util.js';
 import { introOver } from './intro.js';
 import { spokenTo } from './i18n.js';
@@ -13,15 +13,17 @@ const READING = 280;   // milliseconds to read a word: a story's name waits unti
 const GUESSING = 1700; // and a moment more to guess
 let library = null, people = {}, chosen = null, played = false, gone = false, leftAt = 0;   // gone: put away until the next opening
 
+// Everything there is to show, or nothing while there is no internet.
+async function shelf() {
+  library ||= S.api.library();
+  try { const all = await library; people = all.people; return [...all.quotes, ...all.moments]; } catch { library = null; return null; }
+}
 // The next line nobody has seen on this device: of any kind, or only a quotation, or only a story.
 export async function nextLine(kind) {
-  library ||= S.api.library();
-  let all;
-  try { all = await library; } catch { library = null; return null; }
-  people = all.people;
+  const all = await shelf(); if (!all) return null;
   let seen = [];
   try { seen = JSON.parse(store.get('eru-quotes')) || []; } catch {}
-  const next = pickLine([...all.quotes, ...all.moments].filter(x => !kind || lineKind(x) === kind), seen);
+  const next = pickLine(all.filter(x => !kind || lineKind(x) === kind), seen);
   store.set('eru-quotes', JSON.stringify(next.seen));
   return next.line;
 }
@@ -63,12 +65,37 @@ export function keepSecret(el, line, wait = 0) {
   setTimeout(reveal, wait + line['text_' + S.lang].split(' ').length * READING + GUESSING);
 }
 
-const card = line => `<section class="quote" aria-label="${h(lineKind(line))}" style="--size:${lineSize(line)}px;--tone:${tone(line)}">
+/* ---------- lines that are kept, to be read again ---------- */
+const lineOn = new WeakMap();   // the line that each card on the page shows
+export const lineOf = el => lineOn.get(el);
+export const isKept = line => S.me.kept.includes(String(line.id));
+const keepButton = line => { const mine = isKept(line); return `<button class="q-save ${mine ? 'on' : ''}" data-tip="${mine ? 'line_kept' : 'line_keep'}" aria-pressed="${mine}" aria-label="${h(mine ? 'line_kept' : 'line_keep')}">${icon('save', mine)}<span>${h(mine ? 'line_kept' : 'line_keep')}</span></button>`; };
+function wire(el, line) {
+  lineOn.set(el, line);
+  el.querySelector('.q-save').onclick = () => flipKept(line);
+}
+// Keeps a line with the account, or lets it go again. Every card that shows it follows.
+export async function flipKept(line) {
+  const id = String(line.id), keep = !isKept(line);
+  if (!await call('keepLine', { id, keep })) return;
+  S.me.kept = keep ? [id, ...S.me.kept] : S.me.kept.filter(x => x !== id);
+  for (const el of $$('.quote')) if (lineOf(el)?.id === line.id) { el.querySelector('.q-save').outerHTML = keepButton(line); el.querySelector('.q-save').classList.add('pop'); wire(el, line); }
+  toast(t(keep ? 'line_kept_note' : 'line_left_note'));
+}
+// The newest first. One that has left the library since is passed over. Nothing at all means that the library could not be read.
+export async function keptLines() {
+  const all = await shelf(), by = all && new Map(all.map(x => [String(x.id), x]));
+  return by && S.me.kept.map(id => by.get(id)).filter(Boolean);
+}
+const frame = (line, inside) => `<section class="quote" aria-label="${h(lineKind(line))}" style="--size:${lineSize(line)}px;--tone:${tone(line)}">${keepButton(line)}${inside}</section>`;
+// The kept ones as cards, and what makes their buttons work once they are on the page.
+export const keptCards = lines => lines.map(line => frame(line, lineHtml(line))).join('');
+export const wireKept = lines => $$('.kept .quote').forEach((el, i) => wire(el, lines[i]));
+
+const card = line => frame(line, `
     <button class="q-close" data-tip="close_line" aria-label="${h('close')}">${icon('x')}</button>
     ${lineHtml(line)}
-    <div class="q-acts"><button data-tip="another_quote" data-kind="quote">${icon('quote', true)}${h('another_quote')}</button><button data-tip="a_story" data-kind="moment">${icon('moment', true)}${h('a_story')}</button><button data-tip="quotes_stop">${icon('eye_off')}${h('quotes_stop')}</button></div></section>`;
-// The line standing on the home page, for whoever holds it.
-export const standing = () => chosen;
+    <div class="q-acts"><button data-tip="another_quote" data-kind="quote">${icon('quote', true)}${h('another_quote')}</button><button data-tip="a_story" data-kind="moment">${icon('moment', true)}${h('a_story')}</button><button data-tip="quotes_stop">${icon('eye_off')}${h('quotes_stop')}</button></div>`);
 
 // Whether the home page should keep a place for it.
 export const quoteDue = () => S.me.quotes && !gone;
@@ -94,6 +121,7 @@ function draw(slot, line) {
   slot.innerHTML = card(line);
   const el = slot.firstElementChild, leave = () => { el.classList.add('leaving'); setTimeout(() => dismiss(slot), still() ? 0 : 200); };
   slideAway(el, () => dismiss(slot));
+  wire(el, line);
   el.querySelector('.q-close').onclick = leave;
   for (const b of el.querySelectorAll('[data-kind]')) b.onclick = () => change(slot, b.dataset.kind);
   el.querySelector('[data-tip=quotes_stop]').onclick = async () => { if (!await call('setPrefs', { quotes: false })) return; S.me.quotes = false; leave(); toast(t('quotes_stopped')); };

@@ -63,7 +63,10 @@
 [data-look=moscow] .slot { display: grid; grid-template-columns: 66px auto 1fr; gap: 12px; min-height: 84px; margin-bottom: 8px; padding: 0 14px 0 0; }
 [dir=rtl][data-look=moscow] .slot { padding: 0 0 0 14px; }
 [data-look=moscow] .slot::before { content: ''; grid-area: 1 / 2 / 2 / 4; align-self: stretch; margin-inline: 0 -14px; border-radius: 20px; background: var(--fill); }
+[data-look=moscow] .slot:has(> .ic-edit) { grid-template-columns: 66px auto 1fr auto; }
+[data-look=moscow] .slot:has(> .ic-edit)::before { grid-column-end: 5; }
 [data-look=moscow] .slot > * { grid-row: 1; }
+[data-look=moscow] .slot > .ic-edit { grid-column: 4; position: relative; align-self: center; margin: 0; }
 [data-look=moscow] .slot time { grid-column: 1; justify-items: start; }
 [data-look=moscow] .slot .at { grid-column: 2; position: relative; margin-inline-start: 13px; }
 [data-look=moscow] .slot .grow { grid-column: 3; position: relative; padding-block: 10px; }
@@ -77,13 +80,16 @@
 [data-look=moscow] .lead:has(.photo) .avatar img { border-radius: inherit; }
 [data-look=moscow] .lead:has(.photo) > i { position: absolute; inset-inline-end: -6px; bottom: -6px; display: grid; width: 25px; height: 25px; border: 2px solid var(--fill); border-radius: 9px; background: var(--tile, var(--blue)); color: #fff; }
 [data-look=moscow] .lead:has(.photo) > i .ic { width: 14px; height: 14px; }
+/* In the timetable of a course each row is a person. */
+[data-look=moscow] .lead.who { background: none; }
+[data-look=moscow] .lead.who .avatar { display: grid; width: 48px; height: 48px; }
 [data-look=moscow] .lead.none { background: var(--fill); color: var(--muted); box-shadow: none; }
 [data-look=moscow] [data-kind=lecture] { --tile: var(--flag-red); } [data-look=moscow] [data-kind=office] { --tile: #47536e; } [data-look=moscow] [data-kind=quality] { --tile: #0a7a43; }
 [data-look=moscow] .live .lead { box-shadow: 0 0 0 2.5px var(--fill), 0 0 0 5px var(--hot); }
 [data-look=moscow] .live .at::before { inset: -4px; border-radius: 19px; }
 [data-look=moscow] .live em { bottom: -11px; }
 [data-look=moscow] .live .grow { padding-inline-start: 6px; }
-[data-look=moscow] .slots ~ .row-item .glyph { width: 46px; }
+[data-look=moscow] .under .glyph { width: 46px; }
 /* pictures of things stand on a pale tile */
 [data-look=moscow] .glyph { width: 46px; height: 46px; border-radius: 15px; background: var(--tint); color: var(--on-tint); }
 [data-look=moscow] .glyph .ic { width: 24px; height: 24px; }
@@ -99,7 +105,7 @@
 [data-look=moscow] .action + .action { background: var(--bad); }
 [data-look=moscow] .action .ic { color: inherit; }
 [data-look=moscow] :is(.step, .code-chip, .who-card, .applicant, .box:not(.on)) { background: var(--fill); box-shadow: none; border: 0; }
-[data-look=moscow] .who-card :is(.soft, .adjust:not(.go-next), .chip:not(.solid), .chip-btn, .wa) { background: var(--bg); box-shadow: none; }
+[data-look=moscow] .who-card :is(.soft, .adjust:not(.go-next), .chip:not(.solid), .chip-btn, .wa, .marked) { background: var(--bg); box-shadow: none; }
 [data-look=moscow] .sheet-body > .who-card { background: none; }
 [data-look=moscow] .sheet-body > .who-card :is(.soft, .adjust, .chip-btn) { background: var(--fill); }
 [data-look=moscow] .applicant :is(.soft, .chip, .code-chip) { background: var(--bg); }
@@ -115,7 +121,8 @@
 [data-look=moscow] .qr-card p { width: 100%; padding: 14px 20px; background: #d52b1e; font-weight: 700; }
 /* a line or a story: a white card with the flag for its edge */
 [data-look=moscow] .quote { border: 2.5px solid #0000; background: linear-gradient(var(--bg), var(--bg)) padding-box, var(--flag) border-box; color: var(--ink); }
-[data-look=moscow] .q-acts button { background: var(--fill); }
+[data-look=moscow] :is(.q-acts button, .q-save) { background: var(--fill); }
+[data-look=moscow] .q-save.on { background: var(--blue); color: var(--bg); }
 [data-look=moscow] .q-kind { color: var(--blue); }
 [data-look=moscow] .q-ask { background: var(--accent); color: var(--on-accent); }
 /* the bar at the foot */
@@ -175,6 +182,7 @@
 [data-look=badr] .slots li + li { margin-top: 8px; }
 [data-look=badr] .slot { min-height: 80px; padding: 12px 14px; border-radius: 22px; background: var(--c); color: #fff; }
 [data-look=badr] .slot :is(small, time span) { color: inherit; }
+[data-look=badr] .slot > .ic-edit { color: inherit; opacity: .85; }
 [data-look=badr] .slot.free { min-height: 62px; background: none; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
 [data-look=badr] .lead, [data-look=badr] .live .lead { width: 50px; height: 50px; margin: 0; border-radius: 16px; box-shadow: none; }
 [data-look=badr] .lead .avatar, [data-look=badr] .live .lead .avatar { width: 50px; height: 50px; background: #00000030; font-size: 18px; }
@@ -188,8 +196,8 @@
 [data-look=badr] .live .slot:not(.free) { box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 5px var(--hot); }
 [data-look=badr] .live + li, [data-look=badr] .live:not(:first-child) { margin-top: 14px !important; }
 [data-look=badr] .slots { padding-top: 10px; }
-[data-look=badr] .slots ~ .row-item { padding-inline: 20px 8px; }
-[data-look=badr] .slots ~ .row-item .glyph { width: 40px; margin-inline-end: 4px; background: var(--fill); }
+[data-look=badr] .under .row-item { padding-inline: 20px 8px; }
+[data-look=badr] .under .glyph { width: 40px; margin-inline-end: 4px; background: var(--fill); }
 /* lists lie on cards */
 [data-look=badr] .screen .list:not(:empty) { margin-block: 10px; padding: 4px 14px; border-radius: 24px; background: var(--fill); }
 [data-look=badr] .screen .list .row-item { border-radius: 0; }
@@ -198,7 +206,7 @@
 [data-look=badr] .glyph .ic { width: 22px; height: 22px; }
 [data-look=badr] .group { border: 0; border-radius: 24px; background: var(--fill); }
 [data-look=badr] :is(.who-card, .applicant, .step, .code-chip, .box:not(.on)) { background: var(--fill); box-shadow: none; border: 0; border-radius: 24px; }
-[data-look=badr] .who-card :is(.soft, .adjust:not(.go-next), .chip:not(.solid), .chip-btn, .wa) { background: var(--bg); box-shadow: none; }
+[data-look=badr] .who-card :is(.soft, .adjust:not(.go-next), .chip:not(.solid), .chip-btn, .wa, .marked) { background: var(--bg); box-shadow: none; }
 [data-look=badr] .sheet-body > .who-card { background: none; }
 [data-look=badr] .sheet-body > .who-card :is(.soft, .adjust, .chip-btn) { background: var(--fill); }
 [data-look=badr] .applicant :is(.soft, .chip, .code-chip) { background: var(--bg); }

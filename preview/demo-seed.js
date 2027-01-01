@@ -104,6 +104,7 @@ export function seed(now = Date.now()) {
     slot(second, day, 'p4', 'office', '', ['C', '7']);
     if (i % 2) { plan(ta, day, 'p3', 'قهوة وتحضير السكشن الجاى (تجربة)'); plan(student, day, 'p3', 'مراجعة فى المكتبة (تجربة)'); }
   });
+  at(ta, 'saveTime', { course: courses[0], name: 'Tamer Nabil (trial)', day: 2, from: '15:00', to: '16:30', places: [{ building: 'B', lab: '7' }] });   // a section of someone who is not on the site
   at(second, 'saveDay', { day: 1, type: 'research' }); at(ta, 'saveDay', { day: 4, type: 'off' }); at(student, 'saveDay', { day: 4, type: 'off' });   // a day of each kind to look at
   for (const user of [ta, second]) at(user, 'saveWeek', { week: 5 }); // the midterm week comes next
   return s;

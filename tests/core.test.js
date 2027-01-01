@@ -796,11 +796,11 @@ const TO_A_MAN = 'ابحث ابعت ابعته ابعتله اتأكد احذف 
 test('the site speaks Arabic to a man as to a man and to a woman as to a woman, by name', () => {
   const him = { name: 'أحمد', woman: false }, her = { name: 'مريم', woman: true }, commands = new Set(TO_A_MAN.split(' '));
   const all = [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar).map(([k, v]) => [`tip ${k}`, v])], words = v => v.split(/[^\u0600-\u06ff]+/).flatMap(w => [w, w.replace(/^[وف]/, '')]);
-  // Said about someone else, or by the reader: the same for both.
+  // Said about someone else, or by the reader: the same for both. What a tap does («دوسة تقفلها») is said of the tap.
   const others = { unofficial: ['توافق'], erase_password: [], or_code: ['انضم'], reset_message: ['نسيت'], 'tip steps': ['محتاج'] };
   for (const [key, v] of all) {
     for (const to of [him, her, {}]) assert.ok(!/[[\]{]|(^| )يا ?[،.؟]| {2}/.test(speak('ar', v, { n: 1, name: 'DS', what: 'x', id: 1, list: 1, names: 'x', all: 1, code: 1, link: 'x', course: 'x', students: 1, items: 1, sum: 1, max: 1, most: 1, score: 1, time: 'x', line: 'x' }, to)), key);
-    const left = words(speak('ar', v, {}, her)).filter(w => commands.has(w) && !(others[key] || []).includes(w));
+    const left = words(speak('ar', v, {}, her).replace(/دوسة(?: واحدة| تانية)? \S+/g, '')).filter(w => commands.has(w) && !(others[key] || []).includes(w));
     assert.deepEqual(left, [], `${key}: ${v}`);
     assert.equal(speak('ar', v, {}, { ...him, name: '' }), speak('ar', v), key);   // whoever is not known is spoken to as before
   }
@@ -812,11 +812,15 @@ test('the site speaks Arabic to a man as to a man and to a woman as to a woman, 
 });
 
 // The words Egyptians write, as the owner does himself (docs/10-arabic.md). On the left, what was here before and read as written by a stranger.
-const NOT_OURS = [[/(^|[^ا-ي])ما [\u0621-\u0652]+ش([^ا-ي]|$)/, 'مظهرش: one word'], [/علشان/, 'عشان'], [/كدة/, 'كده'], [/(^|[^ا-ي])وبعدها([^ا-ي]|$)/, 'وبعد كده'], [/دوسة/, 'دوس عشان'], [/ترصد/, 'اتسجّل'],
-  [/أوضة/, 'روم'], [/طلبت(ك|ه)/, 'طلابك'], [/مش صحيح/, 'مش صح'], [/(واخد|تعدّى|أعلى من) النهائية/, 'الدرجة النهائية'], [/متبقى/, 'فاضل'], [/رصيد/, 'البونص'], [/للقراءة/, 'تتفرج عليها بس']];
+const NOT_OURS = [[/(^|[^ا-ي])ما (?!اترصدت?ش)[\u0621-\u0652]+ش([^ا-ي]|$)/, 'مظهرش: one word'], [/علشان/, 'عشان'], [/كدة/, 'كده'], [/(^|[^ا-ي])وبعدها([^ا-ي]|$)/, 'وبعد كده'], [/(?<!لسه ما ا)ترصد/, 'اتسجّل'],
+  [/أوضة/, 'روم'], [/ميعاد|موعد/, 'معاد'], [/طلبت(ك|ه)/, 'طلابك'], [/مش صحيح/, 'مش صح'], [/(واخد|تعدّى|أعلى من) النهائية/, 'الدرجة النهائية'], [/متبقى/, 'فاضل'], [/رصيد/, 'البونص'], [/للقراءة/, 'تتفرج عليها بس']];
 test('the Arabic is the Arabic that people in Egypt write', () => {
   for (const [key, v] of [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar)]) for (const [old, ours] of NOT_OURS) assert.doesNotMatch(v, old, `${key}: ${ours}`);
   assert.equal(STRINGS.ar.days.split(',').length, 7); assert.equal(STRINGS.en.days.split(',').length, 7);
+  // Five he asked to have back as they were (D-96). They are his, whatever the list above says.
+  const his = { who_are_you: 'إنت[ى] مين؟', call_me: 'الموقع بيناديك', reach: 'طلابك يكلموك[ى] على إيه؟', not_marked: 'لسه ما اترصدتش' };
+  for (const [key, v] of Object.entries(his)) assert.equal(STRINGS.ar[key], v);
+  assert.equal(TIPS.ar.bell_on, 'الإشعارات شغالة. دوسة تقفلها.');
 });
 
 test('each language calls a person by the name they gave in it', () => {
@@ -831,8 +835,8 @@ test('each language calls a person by the name they gave in it', () => {
   assert.match(inviteNote('en', { name: 'Ahmed Samy', course: 'DS', id: 'c1' }, spokenTo(u, 'en')).body, /, Mariam$/);
 });
 
-test('office and quality hours may say where, and a free period what for, which stays with its owner', () => {
-  const { s, at, ta, stu, course } = setup(), slot = (who, args) => at(who, 'saveSlot', { day: 4, period: 'p2', ...args }), now = who => at(who, 'me').schedule['4:p2'];
+test('office and quality hours may say where, and a free period what for: the students of an assistant read it, and nobody reads a student\'s', () => {
+  const { s, at, ta, stu, course, view } = setup(), slot = (who, args) => at(who, 'saveSlot', { day: 4, period: 'p2', ...args }), now = who => at(who, 'me').schedule['4:p2'];
   slot(ta, { kind: 'office', places: [{ building: ' B ', lab: '12' }] });
   assert.deepEqual(now(ta), { kind: 'office', places: [{ building: 'B', lab: '12' }] });
   slot(ta, { kind: 'quality', places: [{ building: '', lab: '' }] });
@@ -846,7 +850,11 @@ test('office and quality hours may say where, and a free period what for, which 
   }
   assert.throws(() => slot(ta, { kind: 'free', note: 'x' }), code('bad_input'));
   assert.deepEqual(dueReminders(s, T), []);   // nothing rings for a free period
-  assert.deepEqual(at(stu, 'taSchedules').tas.find(x => x.id === ta).schedule, {});   // and a student sees it as simply free
+  const told = () => at(stu, 'taSchedules').tas.find(x => x.id === ta).schedule;
+  assert.deepEqual(told(), { '4:p2': { kind: 'free', note: 'قهوة ومذاكرة' } });
+  at(ta, 'saveDay', { day: 4, type: 'off' }); assert.deepEqual(told(), {});   // nothing of a day that is off
+  at(ta, 'saveDay', { day: 4, type: '' });
+  assert.equal(JSON.stringify([view(), at(ta, 'courses'), at(ta, 'scan', { course, token: qrToken(s, '900001') })]).includes('قهوة'), false);   // and no assistant is told a student's
   slot(ta, { kind: 'office', places: [{ lab: '12' }] });
   assert.deepEqual(at(stu, 'taSchedules').tas.find(x => x.id === ta).schedule['4:p2'].places, [{ building: '', lab: '12' }]);
   slot(ta, { kind: '' }); assert.equal(now(ta), undefined);
@@ -935,4 +943,101 @@ test('the quotations and the opening can be turned off, and only for oneself', (
   at(ta, 'setPrefs', { intro: false });
   at(ta, 'setPrefs', { quotes: true, notify: true });
   assert.deepEqual(shown(ta), [true, false]);
+});
+
+// A course with two assistants who have accounts, and the sections of each as the table tells of them.
+function team() {
+  const all = setup(), { s, at, ta, other, stu, course, view } = all;
+  at(other, 'joinCourse', { code: joinCode(s, s.courses[0]) });
+  const lines = () => view().times.map(x => `${x.day} ${x.from}-${x.to} ${x.name}${x.places.map(p => ` ${p.building}/${p.lab}`).join()}`);
+  const save = (who, args) => at(who, 'saveTime', { course, day: 6, from: '09:00', to: '10:30', ...args });
+  return { ...all, lines, save, drop: (who, id) => at(who, 'dropTime', { course, id }), seen: () => at(stu, 'course', { course }).times };
+}
+
+test('the timetable of a course fills itself from the timetables of its assistants, and follows every change in them', () => {
+  const { at, ta, other, course, lines, seen } = team();
+  assert.deepEqual([lines(), seen()], [[], []]);   // nobody has to write one
+  at(ta, 'saveSlot', { day: 0, period: 'p1', kind: 'section', course: 'ds', places: [{ building: 'B', lab: '3' }, { building: 'C', lab: '5' }] });
+  at(ta, 'saveSlot', { day: 6, period: 'p4', kind: 'section', course: 'DS' });
+  at(other, 'saveSlot', { day: 6, period: 'p2', kind: 'section', course: 'DS', places: [{ building: 'A', lab: '1' }] });
+  at(ta, 'saveSlot', { day: 1, period: 'p1', kind: 'section', course: 'Networks' });   // another course, and hours that are no section
+  at(ta, 'saveSlot', { day: 1, period: 'p2', kind: 'office' });
+  assert.deepEqual(lines(), ['6 10:30-12:00 Mona Adel A/1', '6 12:30-15:00 Ahmed Samy', '0 09:00-10:30 Ahmed Samy B/3, C/5']);   // Saturday first
+  // The students read the same, without anything that would change it.
+  assert.deepEqual(seen()[0], { name: 'Mona Adel', photo: '', day: 6, from: '10:30', to: '12:00', places: [{ building: 'A', lab: '1' }] });
+  assert.equal(seen().length, 3);
+  // A day off takes its sections along, other hours show at once, and so does a place that is changed.
+  at(other, 'saveDay', { day: 6, type: 'research' });
+  at(ta, 'savePeriods', { periods: [{ id: 'p1', from: '08:30', to: '10:00' }, { id: 'p4', from: '13:00', to: '14:00' }] });
+  at(ta, 'saveSlot', { day: 0, period: 'p1', kind: 'section', course: 'DS', places: [{ building: 'B', lab: '4' }] });
+  assert.deepEqual(lines(), ['6 13:00-14:00 Ahmed Samy', '0 08:30-10:00 Ahmed Samy B/4']);
+  // So does the name of the course, in the timetables of everyone in it.
+  at(ta, 'saveCourse', { course, name: 'Data Structures' });
+  assert.deepEqual([lines().length, at(ta, 'me').schedule['0:p1'].course, at(ta, 'me').schedule['1:p1'].course], [2, 'Data Structures', 'Networks']);
+  at(other, 'leaveCourse', { course }); assert.equal(at(ta, 'course', { course }).times.length, 2);
+});
+
+test('an assistant adds a section to the course: their own into their timetable, and anyone else\'s with the course', () => {
+  const { s, at, ta, other, course, view, lines, save, drop } = team(), mine = () => at(ta, 'me').schedule;
+  assert.deepEqual(save(ta, { ta, places: [{ building: 'B', lab: '3' }] }), { mine: true });   // one of their periods: written once, and it is in both
+  assert.deepEqual(mine()['6:p1'], { kind: 'section', course: 'DS', places: [{ building: 'B', lab: '3' }] });
+  assert.deepEqual(save(ta, { ta: other, from: '10:30', to: '12:00' }), { mine: false });   // a colleague's: their own timetable is left alone
+  assert.deepEqual(at(other, 'me').schedule, {});
+  assert.deepEqual(save(ta, { name: 'Karim Wael', day: 1, from: '10:00', to: '11:15', places: [{ lab: '7' }] }), { mine: false });   // someone who is not on the site
+  assert.deepEqual(save(ta, { ta, day: 1, from: '16:00', to: '17:00' }), { mine: false });   // hours that are none of their periods
+  assert.deepEqual(lines(), ['6 09:00-10:30 Ahmed Samy B/3', '6 10:30-12:00 Mona Adel', '1 10:00-11:15 Karim Wael /7', '1 16:00-17:00 Ahmed Samy']);
+  assert.deepEqual(view().times.map(x => [x.mine, x.edit]), [[true, true], [false, true], [false, true], [false, true]]);
+
+  // Any of it can change at any time. What was in the timetable leaves it, and the other way round.
+  const [first, second, third] = view().times.map(x => x.id);
+  save(ta, { id: first, ta, day: 2, places: [{ building: 'B', lab: '4' }] });
+  assert.deepEqual([mine()['6:p1'], mine()['2:p1'].places], [undefined, [{ building: 'B', lab: '4' }]]);
+  save(other, { id: third, name: 'Karim Wael', day: 1, from: '12:00', to: '13:00' });   // any assistant of the course
+  save(ta, { id: second, ta, from: '10:30', to: '12:00' });
+  assert.deepEqual([mine()['6:p2'].course, lines()], ['DS', ['6 10:30-12:00 Ahmed Samy', '1 12:00-13:00 Karim Wael', '1 16:00-17:00 Ahmed Samy', '2 09:00-10:30 Ahmed Samy B/4']]);
+  for (const x of view().times) drop(ta, x.id);
+  assert.deepEqual([lines(), mine(), s.courses[0].times], [[], {}, []]);
+  assert.ok(course);
+});
+
+test('nobody is in two sections at once, and a colleague\'s own timetable is theirs', () => {
+  const { at, ta, other, stu, course, person, view, lines, save, drop } = team();
+  save(ta, { ta, places: [{ lab: '3' }] });
+  assert.throws(() => save(other, { ta, from: '10:00', to: '11:00' }), code('time_twice'));
+  assert.throws(() => save(other, { name: 'Ahmed  Sami' }), code('time_twice'));   // the same person, typed
+  save(other, { ta: other, places: [{ lab: '4' }] });   // two assistants at the same hour are two sections
+  save(ta, { name: 'Karim Wael' }); assert.throws(() => save(ta, { name: 'karim wael', from: '10:00', to: '10:45' }), code('time_twice'));
+  at(ta, 'saveSlot', { day: 0, period: 'p1', kind: 'office' }); at(ta, 'saveDay', { day: 1, type: 'off' });
+  for (const day of [0, 1]) assert.throws(() => save(ta, { ta, day }), code('time_busy'));
+  at(ta, 'saveSlot', { day: 2, period: 'p1', note: 'قهوة' }); save(ta, { ta, day: 2 }); assert.equal(at(ta, 'me').schedule['2:p1'].kind, 'section');   // a free period is free
+
+  const hers = view().times.find(x => x.ta === other);
+  assert.deepEqual([hers.mine, hers.edit], [false, false]);
+  assert.throws(() => save(ta, { id: hers.id, ta: other, day: 3 }), code('forbidden'));
+  assert.throws(() => drop(ta, hers.id), code('forbidden'));
+  for (const who of [stu, person('ta', 'Omar Hany', 'omar@eru.test')]) { assert.throws(() => save(who, { name: 'Karim Wael', day: 3 }), code('forbidden')); assert.throws(() => drop(who, hers.id), code('forbidden')); }
+  for (const bad of [{ day: 5 }, { day: '6' }, { ta: 'u999' }, { places: 'B' }, { places: Array(7).fill({ lab: '1' }) }]) assert.throws(() => save(ta, { name: 'Karim Wael', day: 3, ...bad }), code('bad_input'), JSON.stringify(bad));
+  for (const bad of [{ from: '10:30', to: '09:00' }, { from: '9:00' }, { to: '25:00' }, { from: undefined }]) assert.throws(() => save(ta, { name: 'Karim Wael', day: 3, ...bad }), code('bad_time'), JSON.stringify(bad));
+  assert.throws(() => save(ta, { name: 'كريم', day: 3 }), code('english')); assert.throws(() => save(ta, { day: 3 }), code('empty')); assert.throws(() => save(ta, { id: 't99', name: 'X Y', day: 3 }), code('not_found'));
+
+  // What someone writes for themselves takes the place of what was written for them, and that does not come back later.
+  save(ta, { ta: other, day: 4, places: [{ lab: '9' }] });
+  at(other, 'saveSlot', { day: 4, period: 'p1', kind: 'section', course: 'DS', places: [{ lab: '2' }] });
+  assert.ok(lines().includes('4 09:00-10:30 Mona Adel /2') && !lines().some(x => x.includes('/9')));
+  at(other, 'saveSlot', { day: 4, period: 'p1' }); assert.ok(!lines().some(x => x.startsWith('4')));
+  // Whoever leaves, or deletes their account, takes their sections along.
+  save(ta, { ta: other, day: 4 }); at(other, 'leaveCourse', { course });
+  assert.ok(!lines().some(x => x.includes('Mona')));
+});
+
+test('a line that is kept is found again, the newest first, by its owner alone', () => {
+  const { at, ta, stu } = setup(), keep = (id, on = true) => at(ta, 'keepLine', { id, keep: on }), kept = who => at(who, 'me').kept;
+  assert.deepEqual(kept(ta), []);
+  keep(12); keep('m3'); keep(7); keep(12);
+  assert.deepEqual([kept(ta), kept(stu)], [['12', '7', 'm3'], []]);
+  keep('7', false); keep('99', false); assert.deepEqual(kept(ta), ['12', 'm3']);
+  for (const bad of ['', 'x1', '../1', '123456', { a: 1 }, null]) assert.throws(() => keep(bad), code('bad_input'), String(bad));
+  assert.throws(() => keep('5', 'yes'), code('bad_input'));
+  for (let i = 1; i <= 1005; i++) keep(i);
+  assert.deepEqual([kept(ta).length, kept(ta)[0]], [1000, '1005']);
 });

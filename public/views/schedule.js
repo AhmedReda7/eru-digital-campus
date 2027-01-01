@@ -1,8 +1,9 @@
 // The week's timetable, which is the home screen: on a phone days as tabs and periods as a list, and the whole week at once where there is room for it.
 import { S, $, on, tell, tip, t, h, esc, icon, bdi, call, go, sheet, pick, pickTime, celebrate, topbar, line, empty, ring, avatar, courseTile, colorOf, row, tabbar, renderTab, dayName, toast, still, roomy, ENGLISH_INPUT } from '../ui.js';
 import { DAYS, DAY_TYPES, KINDS, CLASSES, WEEKS, MIDTERM, MAX_PLACES, defaultPeriods, minutesOf, held, inMidterms, allOff, hardWeek } from '../core.js';
-import { placeWords, spokenTo } from '../i18n.js';
+import { spokenTo } from '../i18n.js';
 import { setNotify, ringing } from '../notify.js';
+import { clock, placesOf, saveWeek } from '../timetable.js';
 import { showQuote, quoteDue } from '../quote.js';
 import { eng } from '../util.js';
 
@@ -10,13 +11,18 @@ const ICONS = { section: 'board', lecture: 'cap', office: 'office', quality: 'qu
 // A day that holds nothing: its picture, its name on the choice, its title, and what it says to whoever it belongs to.
 const AWAY = { off: { icon: 'cup', name: 'day_off', title: 'away_off', own: 'away_off_mine' }, research: { icon: 'book', name: 'day_research', title: 'away_research', own: 'away_research_mine' }, midterm: { icon: 'mark', name: 'midterm', title: 'away_midterm', own: 'midterm_mine', theirs: 'midterm_theirs' } };
 const typeOf = (who, day) => inMidterms(who) ? 'midterm' : who.days?.[day] || '';
-export const clock = time => {
-  const [hour, minute] = time.split(':').map(Number);
-  return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${t(hour < 12 ? 'am' : 'pm')}`;
-};
-// Where a period is held, one line for each place.
-const placesOf = slot => (slot.places || []).map(p => placeWords(S.lang, slot, p).join(' · '));
 const today = () => { const d = new Date().getDay(); return DAYS.includes(d) ? d : DAYS[0]; };
+
+/* ---------- boxes for where something is held ---------- */
+const placeRow = ({ building, lab } = {}, more, room = 'lab') => `<div class="place-row">${line('building', t('building'), 'maxlength="40"', building)}${line('lab', t(room), 'maxlength="40"', lab)}${more ? `<button type="button" class="round" data-do="drop_place" aria-label="${h('delete')}">${icon('x')}</button>` : ''}</div>`;
+// One place, or as many as an assistant may hold a section in at once. A student sits in one.
+export const placeBoxes = (places, many) => `<div data-places>${(places?.length ? places : [{}]).map((p, n) => placeRow(p, n > 0)).join('')}</div>${many ? `<button type="button" class="link add-place" data-do="add_place" ${(places?.length || 1) >= MAX_PLACES ? 'hidden' : ''}>${icon('plus')}${h('add_place')}</button>` : ''}`;
+export const placesIn = form => [...form.querySelectorAll('.place-row')].map(r => Object.fromEntries(['building', 'lab'].map(k => [k, r.querySelector(`[name=${k}]`).value])));
+const countPlaces = form => { const b = form.querySelector('.add-place'); if (b) b.hidden = form.querySelectorAll('.place-row').length >= MAX_PLACES; };
+export const placeActs = {
+  add_place: b => { const form = b.form; form.querySelector('[data-places]').insertAdjacentHTML('beforeend', placeRow({}, true)); countPlaces(form); [...form.querySelectorAll('.place-row')].at(-1).querySelector('textarea').focus(); },
+  drop_place: b => { const form = b.form; b.closest('.place-row').remove(); countPlaces(form); },
+};
 
 // The picture of a course, which a timetable knows by its name.
 const cover = name => S.me.covers?.[name.toLowerCase()];
@@ -152,13 +158,15 @@ export async function schedule() {
     if (chosen !== undefined && chosen !== now && await call('saveDay', { day: d, type: chosen })) show();
   };
   on.open_days = async () => { if (await call('openDays')) show(); };
+  on.my_pdf = async b => { b.disabled = true; await saveWeek(me); b.disabled = false; };
 
   return `${top}${me.role === 'student' ? switcher(true) : ''}
     <div class="home-top ${quoteDue() ? 'two-up' : ''}"><div id="quote" class="quote-slot"></div><div>${termStrip(me.term)}
     ${hard ? `<p class="hard ${news && !still() ? 'pop-in' : ''}" data-tip="hard">${h('hard_week')}</p>` : ''}
     ${Object.values(me.schedule).some(held) || midterms ? '' : `<div class="nudge">${icon('edit')}<p><strong>${h('write_schedule')}</strong><span>${h(all ? 'write_schedule_all' : 'write_schedule_hint')}</span></p></div>`}</div></div>
     ${all ? board(me, true) : phoneWeek()}
-    ${midterms ? '' : row({ ic: 'tune', title: h('edit_periods'), end: icon('next'), attrs: 'data-do="periods"', i: me.periods.length })}`;
+    <div class="under">${midterms ? '' : row({ ic: 'tune', title: h('edit_periods'), end: icon('next'), attrs: 'data-do="periods"', i: me.periods.length })}
+    ${Object.values(me.schedule).some(held) ? row({ ic: 'download', title: h('my_pdf'), sub: h('my_pdf_hint'), end: icon('next'), attrs: 'data-do="my_pdf"', i: me.periods.length + 1 }) : ''}</div>`;
 }
 
 // The same page on a made-up Monday morning, for a picture of each look. Nothing in it can be pressed.
@@ -198,35 +206,28 @@ async function editSlot(day, period) {
     if (!await call('saveSlot', { day, period: period.id, ...value }, f)) return;
     from.close(); celebrate(); S.me = await call('me') || S.me; S.render();
   };
-  // An assistant may hold one section in several places. A student sits in one.
-  const placeRow = ({ building, lab } = {}, more) => `<div class="place-row">${line('building', t('building'), 'maxlength="40"', building)}${line('lab', t('lab'), 'maxlength="40"', lab)}${more ? `<button type="button" class="round" data-do="drop_place" aria-label="${h('delete')}">${icon('x')}</button>` : ''}</div>`;
   const classForm = kind => `<form data-do="class" data-kind="${kind}">${line('course', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, old?.course)}
     ${names.length ? `<div class="chips">${names.map(n => `<button type="button" class="chip-btn" data-do="name" data-v="${esc(n)}">${bdi(n)}</button>`).join('')}</div>` : ''}
-    <div data-places>${(old?.places?.length ? old.places : [{}]).map((p, n) => placeRow(p, n > 0)).join('')}</div>
-    ${me.role === 'ta' ? `<button type="button" class="link add-place" data-do="add_place">${icon('plus')}${h('add_place')}</button>` : ''}
+    ${placeBoxes(old?.places, me.role === 'ta')}
     <button class="primary wide">${h('save')}</button></form>`;
   // Office and quality hours may say where, and a free period what for. All of it can be left out.
-  const { building, lab } = CLASSES.includes(old?.kind) ? {} : old?.places?.[0] || {};
   const shortForm = kind => `<form data-do="class" data-kind="${kind}">${kind
-    ? `<div class="place-row">${line('building', t('building'), 'maxlength="40"', building)}${line('lab', t('room'), 'maxlength="40"', lab)}</div><p class="hint">${h('place_hint')}</p>`
-    : `${line('note', t('free_note'), 'maxlength="90"', old?.note)}<p class="hint">${h('free_hint')}</p>`}
+    ? `${placeRow(CLASSES.includes(old?.kind) ? {} : old?.places?.[0], false, 'room')}<p class="hint">${h('place_hint')}</p>`
+    : `${line('note', t('free_note'), 'maxlength="90"', old?.note)}<p class="hint">${h(me.role === 'ta' ? 'free_hint_ta' : 'free_hint')}</p>`}
     <button class="primary wide">${h('save')}</button></form>`;
   const form = kind => CLASSES.includes(kind) ? classForm(kind) : shortForm(kind);
   const mine = old ? held(old) ? old.kind : '' : null;   // the choice that stands: null while nothing was ever written here
-  const rows = () => s.$$('.place-row'), full = () => { const b = s.$('.add-place'); if (b) b.hidden = rows().length >= MAX_PLACES; };
   const s = sheet(`<h2>${esc(dayName(day))}</h2><p class="muted">${esc(clock(period.from))} – ${esc(clock(period.to))}</p>
     <div class="kinds">${KINDS[me.role].map(k => `<button class="kind ${mine === k ? 'on' : ''}" data-do="kind" data-v="${k}"><i>${icon(ICONS[k], true)}</i>${h('k_' + k)}</button>`).join('')}<button class="kind ${mine ? '' : 'on'}" data-do="kind" data-tip="kind_free" data-v=""><i>${icon('cup', true)}</i>${h('k_free')}</button></div>
     <div data-form>${mine === null ? '' : form(mine)}</div>`, {
     kind: b => {
       s.$$('.kind').forEach(x => x.classList.toggle('on', x === b));
-      s.$('[data-form]').innerHTML = form(b.dataset.v); full();
+      s.$('[data-form]').innerHTML = form(b.dataset.v);
     },
     name: b => { s.$('textarea[name=course]').value = b.dataset.v; },
-    add_place: () => { s.$('[data-places]').insertAdjacentHTML('beforeend', placeRow({}, true)); full(); rows().at(-1).querySelector('textarea').focus(); },
-    drop_place: b => { b.closest('.place-row').remove(); full(); },
-    class: (f, _, from) => save({ kind: f.dataset.kind, course: f.elements.course?.value, note: f.elements.note?.value, places: rows().map(r => Object.fromEntries(['building', 'lab'].map(k => [k, r.querySelector(`[name=${k}]`).value]))) }, from, f),
+    ...placeActs,
+    class: (f, _, from) => save({ kind: f.dataset.kind, course: f.elements.course?.value, note: f.elements.note?.value, places: placesIn(f) }, from, f),
   });
-  full();
 }
 
 function editPeriods() {

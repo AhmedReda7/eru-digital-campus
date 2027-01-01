@@ -4,7 +4,7 @@ import { WEEKS, MIDTERM, OPEN_WEEKS, digits } from '../core.js';
 import { itemGroup, standing } from '../workbook.js';
 import { bonusAsk, bonusSheet } from './bonus.js';
 import { detailsSheet } from './details.js';
-import { editItem, itemFacts } from './courses.js';
+import { itemFacts } from './courses.js';
 
 const weekOf = {}, modeOf = {}, itemOf = {};
 const blank = { present: false, bonus: 0, minus: 0 };
@@ -27,6 +27,9 @@ const searching = () => `<p class="searching">${icon('search')}<span>${h('search
 // No match yet: still typing, or a whole ID that nobody on the list has.
 const notFound = (c, value) => !value.trim() ? '' : missing(c, value) ? line(t('not_in_list'), true) : searching();
 const head = (name, id, photo) => `<div class="who-head">${avatar(name, '', photo)}<div class="grow"><h2>${bdi(name)}</h2><p class="id"><bdi dir="ltr">${esc(id)}</bdi></p></div></div>`;
+// A mark that is in, said so large that nobody has to look for it. `after` is what follows from it.
+const markedNote = (words, after, cls = '') => `<div class="marked ${cls}" data-tip="marked"><i>${icon('check', true)}</i><p><strong>${esc(words)}</strong><span>${after}</span></p></div>`;
+const outOf = (score, max) => max ? t('score_of', { score, max }) : `${score}`;
 // Another ID that goes on from what is typed, so the typing may not be over.
 const longer = (c, p) => c.students.some(x => x !== p && x.id.toLowerCase().startsWith(p.id.toLowerCase()));
 const needStudents = (id, title) => `${topbar(h(title), { back: `#/course/${id}` })}${empty('people', t('no_students'), `<a class="btn primary" href="#/students/${id}">${h('step_students')}</a>`)}`;
@@ -206,7 +209,7 @@ export async function grade(id) {
     const have = current.scores[item().id];
     return `<div class="who-card">${head(current.name, current.id, current.photo)}
       <form data-do="save" data-tip="save_score"><label class="scorebox"><textarea name="score" inputmode="decimal" enterkeyhint="done" dir="ltr" maxlength="6" required aria-label="${h('score')}" placeholder="—" ${QUIET}></textarea>${item().max ? `<span dir="ltr">/ ${item().max}</span>` : ''}</label>
-      ${have !== undefined ? `<p class="note">${h('already', { score: have })}</p>${sum()}` : ''}<button class="wide submit">${icon('check')}${h('submit_score')}</button></form>
+      ${have !== undefined ? `${markedNote(t('already', { score: outOf(have, item().max) }), h('already_then'))}${sum()}` : ''}<button class="wide submit">${icon('check')}${h('submit_score')}</button></form>
       ${have !== undefined ? bonusAsk(c, current) : ''}</div>`;
   };
   const scoreBox = () => $('#student textarea[name=score]');
@@ -255,7 +258,7 @@ export async function grade(id) {
     celebrate(`${p.name} · ${p.scores[x.id]}`); tellBack(r);
     current = null; saved = p;
     $('#lookup').value = ''; $('#lookup').focus();
-    $('#student').innerHTML = line(t('last_saved', { name: p.name, score: p.scores[x.id] }));
+    $('#student').innerHTML = markedNote(t('last_saved', { score: outOf(p.scores[x.id], x.max) }), `${bdi(p.name)} · ${bdi(x.name)}`, 'new pop-in');
     $('#count').textContent = count();
   };
   on.after = () => {

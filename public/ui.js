@@ -181,13 +181,13 @@ function complain(box, words) {
   clear(box);
   const el = document.createElement('p');
   el.className = 'wrong'; el.id = `wrong-${box.name}`; el.textContent = words; el.setAttribute('role', 'alert');
-  (box.closest('.secret, .field, .scorebox, .mark-line, .faces, .genders') || box).after(el);
+  (box.closest('.secret, .field, .scorebox, .mark-line, .faces, .genders, .chooses') || box).after(el);
   box.setAttribute('aria-invalid', 'true'); box.setAttribute('aria-describedby', el.id);
 }
 const goOn = box => { box.focus({ preventScroll: true }); (note(box) || box).scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' }); };
 const shake = el => { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); };
 
-const SAYS = { gender: 'need_gender', figure: 'need_figure', list: 'need_list' };   // the rest are asked for by the name on the box
+const SAYS = { gender: 'need_gender', figure: 'need_figure', list: 'need_list', day: 'need_day', hours: 'need_hours' };   // the rest are asked for by the name on the box
 const LETTERS = { en: /^[^\u0600-\u06ff\u0400-\u04ff]+$/, ar: /^[\u0600-\u06ff\s]+$/ };
 function missing(box) {
   const typed = box.type === 'radio' ? box.form.elements[box.name].value : box.value.trim();

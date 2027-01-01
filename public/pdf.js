@@ -1,4 +1,5 @@
-// Writes a list of marks as a PDF: A4 pages in the university's white, blue and red, in Helvetica, which every reader has. No library.
+// Two kinds of PDF, written without a library.
+// The first is a list of marks: A4 pages in the university's white, blue and red, in Helvetica, which every reader has.
 // Everything in it is English, like the course sheet, because names are (see core.js).
 const NARROW = 595.28, TALL = 841.89, MARGIN = 40, LINE = 22.5;
 const INK = '.047 .09 .188', GREY = '.333 .38 .482', WHITE = '1 1 1', BLUE = '.039 .247 .659', RED = '.835 .169 .118', PALE = '.945 .957 .98', RULE = '.863 .894 .937', CLOUD = '.804 .843 .91';
@@ -128,9 +129,36 @@ export function marksPdf({ university, course, code = '', details = [], title, d
       const stream = page.join('\n');
       return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(W)} ${n(H)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + 2 * i} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
     })];
-  // The table of where each object starts counts bytes, and every character written here is one byte.
-  let file = '%PDF-1.4\n';
-  const starts = objects.map((body, i) => { const at = file.length; file += `${i + 1} 0 obj\n${body}\nendobj\n`; return at; }), table = file.length;
-  file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${starts.map(at => `${String(at).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${table}\n%%EOF\n`;
-  return new TextEncoder().encode(file);
+  return written(objects, 5);
+}
+
+// The file around its objects. Each is a string of one-byte characters, or a list of those and of bytes. `info` is the number of the one that names the file.
+function written(objects, info) {
+  const parts = [], starts = [];
+  let at = 0;   // the table of where each object starts counts bytes
+  const add = part => { const bytes = typeof part === 'string' ? Uint8Array.from(part, c => c.charCodeAt(0)) : part; parts.push(bytes); at += bytes.length; };
+  add('%PDF-1.4\n');
+  objects.forEach((body, i) => { starts.push(at); add(`${i + 1} 0 obj\n`); [body].flat().forEach(add); add('\nendobj\n'); });
+  const table = at;
+  add(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${starts.map(x => `${String(x).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${table}\n%%EOF\n`);
+  const file = new Uint8Array(at);
+  parts.reduce((to, bytes) => { file.set(bytes, to); return to + bytes.length; }, 0);
+  return file;
+}
+
+// The second kind: every page is one picture, for pages in Arabic, which a reader's own fonts do not have. Titles may be in any language.
+// pages: [{ jpeg: its bytes, across, down: how many dots it has, width, height: the page in points }].
+const anyLetters = text => `<FEFF${[...Array(text.length)].map((_, i) => text.charCodeAt(i).toString(16).padStart(4, '0').toUpperCase()).join('')}>`;
+export function picturesPdf({ title, creator, lang = 'en', pages }) {
+  return written([
+    `<< /Type /Catalog /Pages 2 0 R /Lang (${lang}) /ViewerPreferences << /DisplayDocTitle true >> >>`,
+    `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + 3 * i} 0 R`).join(' ')}] >>`,
+    `<< /Title ${anyLetters(title)} /Creator ${anyLetters(creator)} >>`,
+    ...pages.flatMap(({ jpeg, across, down, width, height }, i) => {
+      const draw = `q ${n(width)} 0 0 ${n(height)} 0 0 cm /Im Do Q`;
+      return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(width)} ${n(height)}] /Resources << /XObject << /Im ${6 + 3 * i} 0 R >> >> /Contents ${5 + 3 * i} 0 R >>`,
+        `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`,
+        [`<< /Type /XObject /Subtype /Image /Width ${across} /Height ${down} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream']];
+    }),
+  ], 3);
 }

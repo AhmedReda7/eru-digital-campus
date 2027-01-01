@@ -10,6 +10,8 @@ Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build ste
 | The clock: one delayed message that wakes the site for the next reminder | `api/clock.js`, `api/_site.js`, `vercel.json` |
 | Screens | `public/app.js`, `public/views/` |
 | The course's Excel file and the PDF of marks | `public/workbook.js`, `public/xlsx.js`, `public/pdf.js`, `public/files.js` |
+| The timetable of a course, and timetables as files | `public/views/times.js`, `public/timetable.js`, `public/pdf.js` |
+| Motivational lines, and the ones someone saved | `public/quote.js`, `public/views/kept.js` |
 | The three looks | `public/style.css`, `public/looks.css`, `public/theme.js`, `public/views/looks.js` |
 | What a tablet and a computer do differently | `public/wide.css` |
 | The opening | `public/intro.js`, `public/scene.js`, `public/brand.js` |

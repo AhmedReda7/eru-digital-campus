@@ -3,7 +3,7 @@
 // an empty spot hands over a line from the library.
 import { S, t, h, esc, bdi, tell, tip, copyText, still } from './ui.js';
 import { NAME } from './core.js';
-import { nextLine, lineHtml, lineSize, lineText, lineKind, keepSecret, standing } from './quote.js';
+import { nextLine, lineHtml, lineSize, lineText, lineKind, keepSecret, lineOf, isKept, flipKept } from './quote.js';
 import { replay } from './intro.js';
 
 const WAIT = 450;   // milliseconds until a press counts as holding
@@ -51,12 +51,14 @@ function box(el) {
 
 // Where a line comes from, or that nobody can say.
 const sourceOf = line => line.person || line.attribution_status === 'verified' ? { text: line.source, note: tip('source') } : { note: tip(lineKind(line) === 'lesson' ? 'lesson' : 'no_source') };
+// To read it again later, or to let it go.
+const keeping = line => [t(isKept(line) ? 'line_drop' : 'line_keep'), () => flipKept(line)];
 const PARTS = {
-  '.quote': async () => { const line = await standing(); return line && { title: t(lineKind(line)), ...sourceOf(line), copy: [[t('copy'), lineText(line)]], acts: [[t('another'), another]] }; },
+  '.quote': el => { const line = lineOf(el); return line && { title: t(lineKind(line)), ...sourceOf(line), copy: [[t('copy'), lineText(line)]], acts: [keeping(line), ...(el.closest('.kept') ? [] : [[t('another'), another]])] }; },
   '.campus-name, .tabs-mark': () => ({ title: NAME, note: tip('campus'), acts: [[t('play_intro'), () => replay(S.me)]] }),
   '.credit': () => ({ title: t('credit'), note: tip('credit') }),
   '.top h1': el => ({ title: plain(el), note: tip(pageKey()) }),
-  '.slots time, .week time': el => ({ title: [...el.children].map(plain).join(' – '), note: tip('period_time') }),
+  '.slots time, .week time': el => el.closest('.times-days') ? null : { title: [...el.children].map(plain).join(' – '), note: tip('period_time') },   // in the timetable of a course the section itself has more to say
   '.who-head': el => { const name = plain(el.querySelector('h2')), id = plain(el.querySelector('.id')); return { title: name, text: id, copy: [[t('copy_id'), id], [t('copy_name'), name]] }; },
   '.hero': el => { const name = plain(el.querySelector('h2') || document.querySelector('.top h1')); return { title: name, text: plain(el.querySelector('p')), copy: [[t('copy_name'), name]] }; },
   '.tally': el => ({ title: [...el.querySelectorAll('b, span')].map(plain).join(' '), note: tip('tally') }),
@@ -148,7 +150,7 @@ function fill(found) {
   if (found.line) keepSecret(body, found.line);
   body.querySelectorAll('.hold-acts button').forEach((b, i) => { b.onclick = () => { if (acts[i] !== another) close(); acts[i](); }; });
 }
-const offer = line => ({ line, copy: [[t('copy'), lineText(line)]], acts: [[t('another'), another]] });
+const offer = line => ({ line, copy: [[t('copy'), lineText(line)]], acts: [...(S.me?.kept ? [keeping(line)] : []), [t('another'), another]] });
 // The next line, in the bubble that is already open.
 async function another() {
   const line = await nextLine();

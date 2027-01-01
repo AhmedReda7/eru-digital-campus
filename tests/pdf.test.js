@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { marksPdf } from '../public/pdf.js';
+import { marksPdf, picturesPdf } from '../public/pdf.js';
 
 const people = n => Array.from({ length: n }, (_, i) => ({ id: String(900001 + i), name: `Trial Student ${i + 1}`, marks: [i % 11] }));
 const make = more => marksPdf({
@@ -53,4 +53,27 @@ test('the file says where each of its parts starts, to the byte', () => {
   starts.forEach((at, i) => assert.ok(file.startsWith(`${i + 1} 0 obj`, at), `part ${i + 1}`));
   for (const m of file.matchAll(/\/Length (\d+) >>\nstream\n/g)) assert.ok(file.startsWith('\nendstream', m.index + m[0].length + Number(m[1])));
   assert.ok(words(Buffer.from(file, 'latin1')).includes('Data (Structures) \\ 1'));
+});
+
+// Where each part of a file starts and how long its streams are, as the file says and as they are.
+function sound(bytes) {
+  const file = Buffer.from(bytes).toString('latin1'), table = Number(file.match(/startxref\n(\d+)/)[1]);
+  assert.ok(file.startsWith('xref', table));
+  [...file.slice(table).matchAll(/^(\d{10}) 00000 n /gm)].forEach((m, i) => assert.ok(file.startsWith(`${i + 1} 0 obj`, Number(m[1])), `part ${i + 1}`));
+  for (const m of file.matchAll(/\/Length (\d+) >>\nstream\n/g)) assert.ok(file.startsWith('\nendstream', m.index + m[0].length + Number(m[1])));
+  return file;
+}
+
+test('a PDF of pictures keeps every byte of them, and its title in any language', () => {
+  const jpeg = Uint8Array.from([0xff, 0xd8, ...Array.from({ length: 300 }, (_, i) => i % 256), 0xff, 0xd9]), page = { jpeg, across: 1785, down: 2526, width: 595, height: 842 };
+  const file = sound(picturesPdf({ title: 'جدول المادة - DS', creator: 'Egyptian Russian University', lang: 'ar', pages: [page, { ...page, across: 2526, down: 1785, width: 842, height: 595 }] }));
+  assert.ok(file.startsWith('%PDF-1.4') && file.endsWith('%%EOF\n'));
+  assert.match(file, /\/Count 2 /); assert.match(file, /\/Lang \(ar\)/);
+  assert.deepEqual([...file.matchAll(/MediaBox \[0 0 (\d+) (\d+)\]/g)].map(m => [m[1], m[2]]), [['595', '842'], ['842', '595']]);
+  assert.equal(file.split(Buffer.from(jpeg).toString('latin1')).length, 3);   // both pictures, untouched
+  assert.match(file, /q 595 0 0 842 0 0 cm \/Im Do Q/);
+  const title = file.match(/\/Title <FEFF([0-9A-F]+)>/)[1];
+  assert.equal(title.match(/.{4}/g).map(x => String.fromCharCode(parseInt(x, 16))).join(''), 'جدول المادة - DS');
+  // Each page shows its own picture.
+  for (const [, pic] of file.matchAll(/\/XObject << \/Im (\d+) 0 R/g)) assert.match(file, new RegExp(`\\n${pic} 0 obj\\n<< /Type /XObject /Subtype /Image`));
 });

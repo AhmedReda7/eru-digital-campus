@@ -53,6 +53,8 @@ const CODE_LIFE = 864e5, CODE_TRIES = 5; // a code for a new password works for 
 export const ASKED_LIFE = 7 * 864e5; // a request for one is forgotten after a week
 export const KEPT_DAYS = 7, KEPT = KEPT_DAYS * 864e5; // a removed course can still be brought back this long
 const LOG_LIMIT = 4000; // the newest lines of each history are kept
+const MAX_TIMES = 150; // sections that are written with one course
+const MAX_LINES = 1000; // lines and stories one person may keep
 export const FACULTY = 'Faculty of Artificial Intelligence';
 // How a person appears in the opening: a man has one figure, a woman picks one of two. Only its owner is told.
 export const FIGURES = ['man', 'scarf', 'hair'];
@@ -155,6 +157,13 @@ export const CONTACTS = Object.keys(WAYS);
 const reach = given => Object.fromEntries(CONTACTS.filter(k => given[k] !== undefined).map(k => [k, WAYS[k](given[k])]));
 // The ones that are filled in, for whoever may use them.
 const contactsOf = u => Object.fromEntries(CONTACTS.filter(k => u?.[k]).map(k => [k, u[k]]));
+// Where something is held. A place that says nothing is left out.
+function readPlaces(places, most) {
+  if (!Array.isArray(places) || places.length > most) fail('bad_input');
+  return places.map(p => ({ building: text(p?.building, 40, true), lab: text(p?.lab, 40, true) })).filter(p => p.building || p.lab);
+}
+const HOUR = /^([01]\d|2[0-3]):[0-5]\d$/;
+const hoursFit = (from, to) => HOUR.test(from) && HOUR.test(to) && from < to;
 // One student per line, in either order: "900001 Ahmed Ali", "Ahmed Ali<tab>900001", "1, 900001, Ahmed".
 export function parseStudents(raw) {
   const found = new Map(), bad = [], foreign = [];
@@ -207,6 +216,7 @@ export function dropAccount(s, id) {
   for (const c of s.courses) {
     c.tas = c.tas.filter(x => x !== id);
     c.invites = c.invites.filter(x => x.user !== id && x.by !== id);
+    if (c.times) c.times = c.times.filter(x => x.ta !== id);
   }
   s.courses = s.courses.filter(c => c.tas.length);
   s.bin = s.bin.filter(x => x.by !== id);
@@ -258,6 +268,48 @@ export function maySee(s, userId, id) {
   if (owner?.role === 'student') return u.role === 'ta' && approved(owner) && inside.some(c => lists(c, owner));
   if (owner) return inside.some(c => c.tas.includes(owner.id));
   return [...inside, ...s.bin.filter(x => x.by === u.id).map(x => x.course)].some(c => c.photo === id);
+}
+
+/* ---------- the timetable of a course ---------- */
+// Every section of a course, whoever gives it. An assistant's own come out of their timetable by themselves: the ones that carry the course's name, on days that are not off.
+// The rest are written with the course (`times`): for someone who has no account, for a colleague who wrote no timetable, or at hours that are none of their owner's periods.
+const meets = (a, b) => a.day === b.day && a.from < b.to && b.from < a.to;
+const calledAs = (slot, c) => slot.kind === 'section' && slot.course.toLowerCase() === c.name.toLowerCase();
+const sectionsOf = (ta, c) => Object.entries(ta.schedule).flatMap(([key, slot]) => {
+  const [day, period] = key.split(':'), p = ta.periods.find(x => x.id === period);
+  return p && calledAs(slot, c) && !ta.days?.[day] ? [{ id: `${ta.id}:${key}`, ta: ta.id, day: Number(day), from: p.from, to: p.to, places: slot.places }] : [];
+});
+// Whether a section that is written with the course is this assistant's: by their account, or by their name when it was typed.
+const isOf = (x, ta) => x.ta ? x.ta === ta.id : sameName(x.name, ta.name);
+function timesOf(s, c) {
+  const tas = c.tas.map(id => person(s, id)).filter(Boolean), own = tas.flatMap(ta => sectionsOf(ta, c)), by = id => tas.find(ta => ta.id === id);
+  const written = (c.times || []).filter(x => (!x.ta || by(x.ta)) && !own.some(y => isOf(x, by(y.ta)) && meets(x, y)));
+  return [...own, ...written].map(x => ({ ...x, name: x.ta ? by(x.ta).name : x.name, photo: by(x.ta)?.photo || '' }))
+    .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.name.localeCompare(b.name));
+}
+// What an assistant writes in their own timetable takes the place of what was written for them with the course at the same hours.
+function ownFirst(s, u) {
+  for (const c of s.courses) if (c.times?.length && c.tas.includes(u.id)) { const own = sectionsOf(u, c); c.times = c.times.filter(x => !own.some(y => isOf(x, u) && meets(x, y))); }
+}
+// One that `u` may change: any that is written with the course, and the ones out of their own timetable. A colleague's timetable is the colleague's.
+function timeIn(s, u, c, id) {
+  const x = timesOf(s, c).find(y => y.id === id) || fail('not_found');
+  return changeable(x, u) ? x : fail('forbidden');
+}
+const inTimetable = x => x.id.includes(':');
+const changeable = (x, u) => !inTimetable(x) || x.ta === u.id;
+function dropFrom(u, c, x) {
+  if (inTimetable(x)) delete u.schedule[x.id.slice(x.id.indexOf(':') + 1)];
+  else c.times = c.times.filter(y => y.id !== x.id);
+}
+// A course that changes its name changes it in the timetables of everyone in it, which know it by its name alone.
+function renameIn(s, c, name) {
+  const of = u => s.courses.filter(x => u.role === 'ta' ? x.tas.includes(u.id) : lists(x, u)), old = c.name.toLowerCase();
+  for (const u of s.users) {
+    const all = of(u);
+    if (!all.includes(c) || all.some(x => x !== c && x.name.toLowerCase() === old)) continue;   // two courses of one name: nobody can say which is meant
+    for (const slot of Object.values(u.schedule)) if (slot.course?.toLowerCase() === old) slot.course = name;
+  }
 }
 
 /* ---------- courses ---------- */
@@ -384,11 +436,19 @@ const actions = {
     if (LANGS.some(l => l[0] === lang)) u.lang = lang;
     return { ok: true };
   },
+  // A line or a story to read again: its number alone. The newest stands first.
+  keepLine(s, u, { id, keep }) {
+    const line = String(id ?? '');
+    if (!/^m?\d{1,5}$/.test(line) || typeof keep !== 'boolean') fail('bad_input');
+    const rest = (u.kept || []).filter(x => x !== line);
+    u.kept = keep ? [line, ...rest].slice(0, MAX_LINES) : rest;
+    return { ok: true };
+  },
   savePeriods(s, u, { periods }) {
     if (!Array.isArray(periods) || !periods.length || periods.length > 10) fail('bad_input');
-    const time = /^([01]\d|2[0-3]):[0-5]\d$/, used = new Set();
+    const used = new Set();
     const next = periods.map(p => {
-      if (!time.test(p?.from) || !time.test(p?.to) || p.from >= p.to) fail('bad_time');
+      if (!hoursFit(p?.from, p?.to)) fail('bad_time');
       const id = u.periods.some(x => x.id === p.id) && !used.has(p.id) ? p.id : nid(s, 'p');
       used.add(id);
       return { id, from: p.from, to: p.to };
@@ -396,9 +456,10 @@ const actions = {
     if (next.some((p, i) => i && p.from < next[i - 1].to)) fail('overlap');
     u.periods = next;
     for (const key of Object.keys(u.schedule)) if (!used.has(key.split(':')[1])) delete u.schedule[key];
+    ownFirst(s, u);
     return { ok: true };
   },
-  // An empty kind clears the box. A free one may keep a word about what its owner will do with the time, for their eyes only.
+  // An empty kind clears the box. A free one may keep a word about what its owner will do with the time: an assistant's students read it, and nobody reads a student's.
   saveSlot(s, u, { day, period, kind, course, places = [], note }) {
     if (!DAYS.includes(day) || !u.periods.some(p => p.id === period)) fail('bad_input');
     const key = `${day}:${period}`, plan = text(note, NOTE, true);
@@ -406,10 +467,9 @@ const actions = {
     else if (!kind) u.schedule[key] = { kind: 'free', note: plan };
     else {
       if (!KINDS[u.role].includes(kind)) fail('bad_input');
-      const held = CLASSES.includes(kind);
-      if (!Array.isArray(places) || places.length > (held && u.role === 'ta' ? MAX_PLACES : 1)) fail('bad_input');
-      const at = places.map(p => ({ building: text(p?.building, 40, true), lab: text(p?.lab, 40, true) })).filter(p => p.building || p.lab);
+      const held = CLASSES.includes(kind), at = readPlaces(places, held && u.role === 'ta' ? MAX_PLACES : 1);
       u.schedule[key] = { kind, ...(held ? { course: english(course, 80) } : {}), places: at };
+      ownFirst(s, u);
     }
     return { ok: true };
   },
@@ -471,9 +531,33 @@ const actions = {
     const c = mine(s, u, given.course);
     const next = { name: english(given.name, 80), ...details(given, c) }, groupLink = cleanGroup(given.groupLink ?? c.groupLink);
     Object.assign(u, reach(given));
+    if (next.name !== c.name) renameIn(s, c, next.name);
     Object.assign(c, next, { groupLink });
     return { ok: true };
   },
+  // One section: whose it is, when and where. `ta` is an assistant of the course, or else `name` is someone who is not on the site. `id` is the one it takes the place of.
+  // An assistant's own goes into their timetable when it is one of their periods, and comes back from there, so it is written once. `mine` says that it did.
+  saveTime(s, u, { course, id, ta, name, day, from, to, places = [] }) {
+    const c = mine(s, u, course), old = id ? timeIn(s, u, c, id) : null, rest = timesOf(s, c).filter(x => x.id !== old?.id);
+    if (!DAYS.includes(day) || (ta && !c.tas.includes(ta))) fail('bad_input');
+    if (!hoursFit(from, to)) fail('bad_time');
+    const next = { ...(ta ? { ta } : { name: english(name, 80) }), day, from, to, places: readPlaces(places, MAX_PLACES) }, own = ta === u.id;
+    if (rest.some(x => meets(x, next) && (ta ? isOf(x, person(s, ta)) : sameName(x.name, next.name) || x.name === next.name))) fail('time_twice'); // nobody is in two sections at once
+    const key = p => `${day}:${p.id}`, filled = p => held(u.schedule[key(p)]) && `${u.id}:${key(p)}` !== old?.id;
+    if (own && (u.days?.[day] || u.periods.some(p => meets({ day, ...p }, next) && filled(p)))) fail('time_busy'); // nor in a section and at something else
+    if (old) dropFrom(u, c, old);
+    const period = own && u.periods.find(p => p.from === from && p.to === to);
+    if (period) { u.schedule[key(period)] = { kind: 'section', course: c.name, places: next.places }; return { mine: true }; }
+    if ((c.times ||= []).length >= MAX_TIMES) fail('times_full');
+    c.times.push({ id: nid(s, 't'), ...next });
+    return { mine: false };
+  },
+  dropTime(s, u, { course, id }) {
+    const c = mine(s, u, course);
+    dropFrom(u, c, timeIn(s, u, c, id));
+    return { ok: true };
+  },
+
   // Only whoever made the course, or has it since they left, removes it for everyone. It is kept for a week, for them to bring back.
   dropCourse(s, u, { course }, now) {
     const c = mine(s, u, course);
@@ -496,6 +580,7 @@ const actions = {
     if (c.tas.length < 2) fail('last_ta');
     c.tas = c.tas.filter(id => id !== u.id);
     c.invites = c.invites.filter(x => x.by !== u.id);
+    if (c.times) c.times = c.times.filter(x => x.ta !== u.id);
     return { ok: true };
   },
   addStudents(s, u, { course, text: raw }) {
@@ -631,7 +716,7 @@ const coversOf = (s, u) => Object.fromEntries(s.courses.filter(c => c.photo && (
 
 const queries = {
   me(s, u, _, now) {
-    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: u.figure || '', photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
+    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: u.figure || '', photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro, kept: u.kept || [],
       term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined,
       ...(u.role === 'ta' ? {
         invites: s.courses.flatMap(c => c.invites.filter(x => x.user === u.id).map(x => ({ id: c.id, name: c.name, from: person(s, x.by)?.name || '' }))),
@@ -662,8 +747,7 @@ const queries = {
     const tas = new Map();
     for (const c of s.courses.filter(c => lists(c, u))) {
       for (const ta of c.tas.map(id => person(s, id)).filter(Boolean)) {
-        // What an assistant plans for a free period is theirs alone: to the student it is simply free.
-        const days = ta.days || {}, open = Object.entries(ta.schedule).filter(([key, slot]) => !days[key.split(':')[0]] && slot.kind !== 'free');
+        const days = ta.days || {}, open = Object.entries(ta.schedule).filter(([key]) => !days[key.split(':')[0]]);
         const row = tas.get(ta.id) || { id: ta.id, name: ta.name, photo: ta.photo || '', courses: [], periods: ta.periods, days, term: termOfUser(s, ta, now), schedule: Object.fromEntries(open) };
         row.courses.push(c.name);
         tas.set(ta.id, row);
@@ -689,7 +773,7 @@ const queries = {
         tas: c.tas.map(id => ({ id, name: person(s, id)?.name || '', photo: person(s, id)?.photo || '', email: person(s, id)?.email || '', me: id === u.id })),
         invites: c.invites.map(x => ({ user: x.user, name: person(s, x.user)?.name || '' })),
         students: [...c.students].sort(byId).map(p => { const a = accountOf(s, p.id); return { id: p.id, name: p.name, member: !!a, photo: a?.photo || '', contacts: contactsOf(a), ...structuredClone(recordOf(c, p.id)) }; }),
-        items: c.items,
+        items: c.items, times: timesOf(s, c).map(x => ({ ...x, mine: inTimetable(x) && x.ta === u.id, edit: changeable(x, u) })),
       };
     }
     // A student sees the line of their own ID, and nothing of anyone else's.
@@ -697,8 +781,9 @@ const queries = {
     if (!lists(c, u)) fail('forbidden');
     const own = structuredClone(recordOf(c, u.studentId)), now = standing(own);
     return {
-      id: c.id, name: c.name, photo: c.photo || '', groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', photo: person(s, id)?.photo || '', contacts: contactsOf(person(s, id)) })),
+      id: c.id, name: c.name, photo: c.photo || '', ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', photo: person(s, id)?.photo || '', contacts: contactsOf(person(s, id)) })),
       items: c.items.map(i => ({ id: i.id, name: i.name, max: i.max, score: now.mark(i.id), minus: now.off.items[i.id] || 0, plus: own.gifts[i.id] || 0 })), weeks: own.weeks, ...totals(own.weeks), left: now.left,
+      times: timesOf(s, c).map(({ name, photo, day, from, to, places }) => ({ name, photo, day, from, to, places })),
     };
   },
   // Everything the course workbook is made of, for its assistants only.

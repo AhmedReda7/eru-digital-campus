@@ -1,5 +1,16 @@
 # سجل التغييرات
 
+## 1.20.0 — The timetable of a course, files of timetables, and lines to keep
+- A course has a timetable of its own: who gives each section, when and where. The sections in the assistants' own timetables appear in it by themselves. Any assistant of the course adds the rest from «إضافة مكان السكشن»: their own, a colleague's, or of someone who is not on the site. One's own goes into one's own timetable too, so it is written once. Everything can change at any time, and the students read it as it stands. All of it is optional.
+- The same person is never in two sections at once. Another section in the same place at the same hour is asked about first.
+- Timetables as PDF, for assistants and students alike: one's own week on one page, and the timetable of a course day by day, in the language of the screen and in the university's colours.
+- Students read what an assistant plans for a free period. What a student writes for theirs is still seen by nobody else.
+- A mark that is already recorded, and one that has just gone in, are said in large, clear letters with a tick.
+- A quotation or a story can be saved, from its card or from a long press. The saved ones are in the account, newest first, on any device.
+- Changing the name of a course changes it in the timetables of everyone in it.
+- Five Arabic sentences are back as they were before 1.18.2, as the owner asked, and the word for a time is «معاد» everywhere.
+- The sentence under the three looks is gone.
+
 ## 1.19.0 — Praise, pictures, and a site that fits a tablet and a laptop
 - A tablet and a computer have a layout of their own. From 720 pixels across the whole week is one table, with a column for each day: a tap on a period changes it, a tap on a day's name makes it a day off. Recording attendance and marks, the course, the student list, a student's details and the account stand in two columns, courses in cards, and questions open in the middle of the page. From 960 the tabs stand at the side, and the two people of the opening stand beside the sign-in form. Phones are as they were.
 - A student gives every way to be reached that an assistant has: WhatsApp, Telegram, Teams, Discord and email, when signing up and on the account page, all optional. Only the assistants of their courses see them, on the student's details.

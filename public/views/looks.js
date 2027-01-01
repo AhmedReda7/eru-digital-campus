@@ -54,6 +54,5 @@ export function looksSection() {
     paintPhones(s.el);
   };
   return `<h3 class="section">${h('site_look')}</h3>
-    ${choices('look', name => `look_${name}`)}
-    <p class="hint center">${h('look_hint')}</p>`;
+    ${choices('look', name => `look_${name}`)}`;
 }
