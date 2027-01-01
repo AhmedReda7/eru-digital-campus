@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 2.4.0 — An assistant's ID
+- An assistant can change their ID from the account page. It must be free, and the old one is kept in the log. Students cannot change theirs.
+- An assistant whose ID is taken is told to ask the admin, not “the assistant”.
+
 ## 2.3.1 — The maker’s favourite
 - The look called Badr says «(المفضل لدى)» under its name, as the owner asked.
 

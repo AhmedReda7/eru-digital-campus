@@ -211,7 +211,7 @@ function complete(form) {
   return !wrong.length;
 }
 // What the server would not take, and the box that is about.
-const ABOUT = { bad_email: 'email', email_taken: 'email', weak: 'password', twin_password: 'password', admin_password: 'password', wrong_password: 'password', login: 'password', full_name: 'name', two_names: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_course_code: 'courseCode', code_used: 'courseCode', bad_group: 'groupLink', bad_telegram: 'telegram', bad_teams: 'teams', bad_discord: 'discord', bad_mail: 'mail', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
+const ABOUT = { bad_email: 'email', email_taken: 'email', weak: 'password', twin_password: 'password', admin_password: 'password', wrong_password: 'password', login: 'password', full_name: 'name', two_names: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId', staff_id_taken: 'staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_course_code: 'courseCode', code_used: 'courseCode', bad_group: 'groupLink', bad_telegram: 'telegram', bad_teams: 'teams', bad_discord: 'discord', bad_mail: 'mail', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
 function blame(form, code) {
   const name = ABOUT[code]?.split(' ').find(n => form.elements[n]);
   if (!name) return false;

@@ -182,6 +182,8 @@ const numberOf = u => u.role === 'ta' ? u.staffId : u.studentId;
 const cardOf = u => `${u.role} ${numberOf(u)}`;
 const countOf = users => users.reduce((n, u) => n.set(cardOf(u), (n.get(cardOf(u)) || 0) + 1), new Map());
 const holderOf = (s, role, number) => s.users.find(u => u.role === role && numberOf(u) === number && approved(u));
+// An ID belongs to one account of its kind.
+const unheld = (s, role, number, but) => { if (s.users.some(u => u.id !== but && u.role === role && numberOf(u) === number && settled(u))) fail(role === 'ta' ? 'staff_id_taken' : 'id_taken'); };
 export const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
 export function signUp(s, { role, gender, first, name, email, studentId, staffId, pass, lang, figure, ...given }, now = Date.now()) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
@@ -190,7 +192,7 @@ export function signUp(s, { role, gender, first, name, email, studentId, staffId
   const contacts = reach(given);
   const number = cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
   if (before && before.state !== 'refused') fail('email_taken');
-  if (s.users.some(u => u.role === role && numberOf(u) === number && settled(u))) fail('id_taken');
+  unheld(s, role, number);
   if (before) dropAccount(s, before.id);
   const u = { id: nid(s, 'u'), role, gender, first, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, ...contacts, pass, state: 'pending', at: now, lang: knownLang(lang), figure, notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   s.users.push(u);
@@ -449,12 +451,19 @@ const actions = {
     u.firstWeek = weekIndex(now) - week + 1;
     return { ok: true };
   },
-  setPrefs(s, u, { notify, lang, gender, first, name, figure, look, quotes, intro, ...given }, now) {
+  setPrefs(s, u, { notify, lang, gender, first, name, staffId, figure, look, quotes, intro, ...given }, now) {
     // The admin approves a name with its ID, so it changes only after that, and what it was is written down.
     if (name !== undefined) {
       if (!approved(u) || u.role === 'admin') fail('forbidden');
       const next = accountName(u.role, name);
       if (next !== u.name) { s.audit.push({ at: now, by: u.id, what: 'rename', was: u.name }); u.name = next; }
+    }
+    // An assistant's ID too. A student's never changes here: it is what brings their grades to them.
+    if (staffId !== undefined) {
+      if (!approved(u) || u.role !== 'ta') fail('forbidden');
+      const next = cleanId(staffId);
+      unheld(s, 'ta', next, u.id);
+      if (next !== u.staffId) { s.audit.push({ at: now, by: u.id, what: 'new_id', was: u.staffId }); u.staffId = next; }
     }
     Object.assign(u, reach(given));
     // How they are spoken to. The figure goes with it, so changing one can change the other.

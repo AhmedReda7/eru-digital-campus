@@ -119,3 +119,4 @@
 - D-115 (2027-01-01): the credit shows @7med_reda to students and @7med_reda with @27medreda to assistants, both on WhatsApp (owner's request). Amends D-42.
 - D-116 (2027-01-01): assistants have two names in English and students their whole name, and both can change it (owner's request). Only after approval, with the old name kept in the audit, and without touching the lists of courses, which the assistants write (Claude's choice, told to the owner).
 - D-117 (2027-01-01): the admin can stop an assistant's account after approving it (owner agreed to Claude's suggestion). A stopped account keeps its ID, its courses and the marks it recorded, and is hidden from students (Claude's choice, told to the owner).
+- D-118 (2027-01-01): an approved assistant can change their own ID, students cannot (owner's request). No new approval is asked; the old ID goes to the audit log (Claude's choice, told to the owner).

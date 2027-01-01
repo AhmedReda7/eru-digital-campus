@@ -43,6 +43,19 @@ function nameSheet() {
   s.$('textarea').focus();
 }
 
+// An assistant's ID. A student's is what brings their grades to them, so it has no such sheet.
+function idSheet() {
+  const s = sheet(`<h2>${h('my_id')}</h2><form data-do="save" data-tip="save_id">
+    ${line('staffId', t('staff_id'), 'required maxlength="20" dir="ltr"', S.me.staffId)}<p class="hint">${h('my_id_ta')}</p>
+    <button class="primary wide">${h('save')}</button></form>`, {
+    save: async f => {
+      if (!await call('setPrefs', { staffId: f.elements.staffId.value }, f)) return;
+      s.close(); celebrate(); S.render();
+    },
+  });
+  s.$('textarea').focus();
+}
+
 // What the site calls someone, and whether it speaks to a man or to a woman. Settles once the sheet is closed.
 export const callSheet = () => new Promise(done => {
   const { role, gender, first, figure } = S.me;
@@ -110,6 +123,7 @@ export async function account() {
   on.reach = reachSheet;
   on.call_me = callSheet;
   on.my_name = nameSheet;
+  if (ta) on.my_id = idSheet;
   on.erase = eraseSheet;
   on.photo = () => photoSheet({ title: 'photo_me', text: `photo_me_${me.role}`, now: face(me, 'xl'), has: !!me.photo, done: () => S.render() });
   on.figure = async input => {
@@ -134,6 +148,7 @@ export async function account() {
     <div class="list">
       ${row({ ic: 'user', title: h('call_me'), sub: h('call_as', { name }), end: icon('next'), attrs: 'data-do="call_me"', i: 0 })}
       ${row({ ic: 'edit', title: h('my_name'), sub: bdi(me.name), end: icon('next'), attrs: 'data-do="my_name"', i: 0 })}
+      ${ta ? row({ ic: 'card', title: h('my_id'), sub: `<bdi dir="ltr">${esc(me.staffId)}</bdi>`, end: icon('next'), attrs: 'data-do="my_id"', i: 0 }) : ''}
       ${row({ ic: 'bell', title: h('notifications'), sub: h('notify_hint'), end: lever(bell), attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}
       ${bell ? row({ ic: 'send', title: h('try_note'), sub: h('try_hint'), end: icon('next'), attrs: 'data-do="try"', i: 1 }) : ''}
       ${steps ? row({ ic: 'device', title: h('ios_title'), sub: h('ios_row'), end: icon('next'), attrs: 'data-do="steps"', i: 1 }) : ''}

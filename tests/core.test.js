@@ -125,7 +125,7 @@ test('accounts: a full name, one per email and one per ID, for students and assi
   const { s, at, ask, ta, stu } = setup();
   assert.throws(() => ask('ta', 'X Y', 'TA@eru.test'), code('email_taken'));
   assert.throws(() => ask('student', 'X Y', 'z@eru.test', '900001'), code('id_taken'));
-  assert.throws(() => ask('ta', 'X Y', 'z@eru.test', '700001'), code('id_taken'));
+  assert.throws(() => ask('ta', 'X Y', 'z@eru.test', '700001'), code('staff_id_taken'));
   assert.throws(() => ask('admin', 'X Y', 'z@eru.test'), code('bad_input'));
   assert.throws(() => ask('student', 'X Y', 'bad'), code('bad_email'));
   for (const [role, number] of [['student', undefined], ['student', 'abc'], ['ta', ''], ['ta', 'no digits']]) assert.throws(() => ask(role, 'X Y', 'z@eru.test', number ?? null), code('bad_id'), `${role} ${number}`);
@@ -435,7 +435,7 @@ test('the admin stops an assistant and opens the account again, and nothing is l
   for (const [name, args] of [['course', { course }], ['courses'], ['joinCourse', { code: 'CS201' }], ['begin'], ['score', { course, item, student: '900001', score: 1 }]]) assert.throws(() => at(ta, name, args), code('stopped'), name);
   assert.equal(nextWake(s, T), null);   // and nothing rings
   assert.throws(() => at(other, 'findTa', { number: '700001' }), code('no_ta'));
-  assert.throws(() => ask('ta', 'Someone Else', 'z@eru.test', '700001'), code('id_taken'));   // the ID is still theirs
+  assert.throws(() => ask('ta', 'Someone Else', 'z@eru.test', '700001'), code('staff_id_taken'));   // the ID is still theirs
   // Students see who is left, and their marks as they were.
   const seen = at(stu, 'course', { course });
   assert.deepEqual([seen.tas.map(x => x.name), seen.times, seen.items[0].score, at(stu, 'courses')[0].tas, at(stu, 'taSchedules').tas.map(x => x.name)], [['Mona Adel'], [], 7, ['Mona Adel'], ['Mona Adel']]);
@@ -454,6 +454,21 @@ test('a name can be changed once the account is approved, and by the same rule a
   const waiting = ask('student', 'Nour Samy', 'n@eru.test', '900050');
   for (const who of [waiting, admin]) assert.throws(() => at(who, 'setPrefs', { name: 'Someone Else' }), code('forbidden'));
   assert.deepEqual(s.audit.filter(x => x.what === 'rename').map(x => [x.by, x.was]), [[ta, 'Ahmed Samy'], [stu, 'Mariam Adel']]);
+});
+
+test('an assistant can change their ID to one that nobody has, and a student cannot', () => {
+  const { s, at, ask, admin, ta, other: mona, stu, course, view } = setup(), other = at(mona, 'me').staffId, before = at(ta, 'me').staffId;
+  at(ta, 'setPrefs', { staffId: ' ٧٠٠٥٥٥ ' });
+  assert.equal(at(ta, 'me').staffId, '700555');
+  assert.throws(() => at(ta, 'setPrefs', { staffId: other }), code('staff_id_taken'));
+  for (const bad of ['', 'abc', '1', 'x'.repeat(30)]) assert.throws(() => at(ta, 'setPrefs', { staffId: bad }), code('bad_id'), bad);
+  at(ta, 'setPrefs', { staffId: '700555' });   // their own is not taken by somebody else
+  assert.deepEqual([at(ta, 'me').staffId, view().students.length > 0, at(stu, 'courses').length], ['700555', true, 1]);
+  const waiting = ask('ta', 'Nour Samy', 'n@eru.test', before);   // the old one is free again
+  for (const who of [waiting, stu, admin]) assert.throws(() => at(who, 'setPrefs', { staffId: '700600' }), code('forbidden'));
+  at(admin, 'setStopped', { user: mona, stop: true });
+  assert.throws(() => at(ta, 'setPrefs', { staffId: other }), code('staff_id_taken'));
+  assert.deepEqual(s.audit.filter(x => x.what === 'new_id').map(x => [x.by, x.was]), [[ta, before]]);
 });
 
 test('names are written in English, whatever the language of the screen', () => {
