@@ -1,5 +1,5 @@
 // Between asking for an account and being let in: the person's own card being checked, then the answer stamped on it.
-import { S, on, h, esc, icon, bdi, call, go, face, restart } from '../ui.js';
+import { S, on, h, esc, icon, bdi, call, go, face, restart, langButton } from '../ui.js';
 import { welcome } from '../intro.js';
 import { signOut } from './account.js';
 
@@ -16,11 +16,11 @@ export async function review() {
   const me = S.me, says = SAYS[me.state], number = me.studentId || me.staffId;
   on.logout = () => signOut();
   on.begin = async () => { if (await call('begin')) { S.render(); welcome(me); } };
-  on.again = async () => { S.draft = { role: me.role, name: me.name, number, email: me.email, figure: me.figure }; await signOut(false); go(`#/new/${me.role}`); };
+  on.again = async () => { S.draft = { role: me.role, name: me.name, number, email: me.email, whatsapp: me.whatsapp, figure: me.figure }; await signOut(false); go(`#/new/${me.role}`); };
   on.try_admin = async () => { await S.api.turn(); restart(); };
   if (me.state === 'pending') on.after = wait;
 
-  return `<header class="bare-top"><button class="pill" data-do="logout">${icon('exit')}${h('logout')}</button></header>
+  return `<header class="bare-top"><button class="pill" data-do="logout">${icon('exit')}${h('logout')}</button>${langButton()}</header>
     <section class="review ${me.state}">
       <div class="id-card" data-tip="id_card">
         ${face(me, 'id-face')}

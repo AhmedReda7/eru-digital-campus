@@ -5,8 +5,8 @@ import { randomBytes, randomInt, scryptSync, timingSafeEqual, createHash } from 
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webpush from 'web-push';
-import { run, isAction, emptyState, signUp, adminAccount, approved, cleanEmail, digits, sheetData, dueReminders, nextReminder, AppError } from './public/core.js';
-import { translate, reminder, joinNote, testNote } from './public/i18n.js';
+import { run, isAction, emptyState, upgrade, signUp, adminAccount, dropAccount, approved, cleanEmail, digits, sheetData, dueReminders, nextReminder, KEPT, AppError } from './public/core.js';
+import { translate, reminder, inviteNote, testNote } from './public/i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -20,7 +20,7 @@ const same = (a, b) => digest(String(a ?? '')) === digest(String(b ?? ''));
 
 /* ---------- storage: tx(fn) runs fn on a copy and keeps it only if fn asks to ---------- */
 export function fileStore(file) {
-  let state = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : emptyState(randomBytes(32).toString('hex'));
+  let state = file && existsSync(file) ? upgrade(JSON.parse(readFileSync(file, 'utf8'))) : emptyState(randomBytes(32).toString('hex'));
   let queue = Promise.resolve();
   return { tx(fn) {
     const job = queue.then(async () => {
@@ -48,7 +48,7 @@ export function pgStore(connect) {
       await ready;
       await db.query('begin');
       try {
-        const state = (await db.query('select doc from app_state where id = 1 for update')).rows[0].doc;
+        const state = upgrade((await db.query('select doc from app_state where id = 1 for update')).rows[0].doc);
         const out = await fn(state);
         if (out.dirty) await db.query('update app_state set doc = $1 where id = 1', [JSON.stringify(state)]);
         await db.query('commit'); return out;
@@ -70,7 +70,7 @@ export function googleBridge(url, key, send = fetch) {
 // High urgency rings a locked phone at once. For a phone that is off or has no internet, the message waits `ttl` seconds and is then dropped.
 export const pushOptions = (vapid, site, ttl) => ({ vapidDetails: { subject: site, publicKey: vapid.publicKey, privateKey: vapid.privateKey }, TTL: ttl, urgency: 'high', timeout: 8000 });
 const sendPush = (vapid, site) => (sub, payload, ttl) => webpush.sendNotification(sub, payload, pushOptions(vapid, site, ttl));
-const TTL = { reminder: 900, request: 86_400, test: 60 };
+const TTL = { reminder: 900, invite: 86_400, test: 60 };
 // The server posts to whatever address a subscription names, so only the browsers' own push services are accepted.
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/];
 export function pushTarget(sub) {
@@ -108,6 +108,7 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
     for (const [k, v] of Object.entries(s.failures)) if (now() - v.at > LOCK) delete s.failures[k];
     for (const [k, v] of Object.entries(s.resets)) if (v.until < now()) delete s.resets[k];
     if (s.audit.length > 500) s.audit = s.audit.slice(-500);
+    s.bin = s.bin.filter(x => now() - x.at < KEPT);
     s.users = s.users.filter(u => u.state !== 'refused' || now() - u.at < REFUSED);
     s.logins[digest(token)] = { user, until: now() + SESSION };
     return reply(200, { ok: true }, { dirty: true, cookie: `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION / 1000}${secure ? '; Secure' : ''}` });
@@ -133,13 +134,12 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
     if (gone.size) await store.tx(st => { for (const u of st.users) u.push = (u.push || []).filter(x => !gone.has(x.endpoint)); return { dirty: true }; });
     return results.filter(r => r.status === 'fulfilled').length;
   }
-  // The assistants of a course who have notifications on hear that a late student is asking for a place.
-  function requestNotes(s, courseId, student) {
-    const c = s.courses.find(x => x.id === courseId);
-    return s.users.filter(u => c.tas.includes(u.id) && u.notify).flatMap(u => {
-      const note = JSON.stringify(joinNote(u.lang, { name: student.name, id: student.studentId, course: c.name }));
-      return (u.push || []).map(sub => ({ sub, note, ttl: TTL.request }));
-    });
+  // An assistant who has notifications on hears that a colleague is asking them into a course.
+  function inviteNotes(s, courseId, from, to) {
+    const c = s.courses.find(x => x.id === courseId), u = s.users.find(x => x.id === to);
+    if (!u.notify) return [];
+    const note = JSON.stringify(inviteNote(u.lang, { name: from.name, course: c.name, id: c.id }));
+    return (u.push || []).map(sub => ({ sub, note, ttl: TTL.invite }));
   }
 
   // Sends the reminders that are due and brings any sheet that fell behind up to date.
@@ -183,7 +183,7 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
       hit(s, key);
       if (!boss) return reply(400, { error: 'closed' }, { dirty: true });
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
-      try { return signIn(s, signUp(s, { role: body.role, name: body.name, email: body.email, studentId: body.studentId, staffId: body.staffId, lang: body.lang, figure: body.figure, pass: scrypt(body.password) }, now()), secure); }
+      try { return signIn(s, signUp(s, { role: body.role, name: body.name, email: body.email, studentId: body.studentId, staffId: body.staffId, whatsapp: body.whatsapp, lang: body.lang, figure: body.figure, pass: scrypt(body.password) }, now()), secure); }
       catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
     }
     const email = String(body.email ?? '').trim().toLowerCase();
@@ -235,18 +235,28 @@ export function createHandler({ store, bridge = null, admin = null, now = () => 
       return reply(200, { ok: true }, { dirty: true, cookie: 'sid=; Max-Age=0; Path=/' });
     }
     if (!me) return reply(401, { error: 'auth' });
+    // An account goes for good, so its owner says the password once more. Wrong ones are counted.
+    if (path === 'erase') {
+      const key = `${me.id}|erase`;
+      if (me.role === 'admin') return reply(403, { error: 'forbidden' });
+      if (hits(s, key) >= 5) return reply(429, { error: 'too_many' });
+      if (!checks(String(body.password ?? ''), me.pass)) { hit(s, key); return reply(400, { error: 'wrong_password' }, { dirty: true }); }
+      dropAccount(s, me.id);
+      s.audit.push({ at: now(), by: me.id, what: 'erase' });
+      return reply(200, { ok: true }, { dirty: true, cookie: 'sid=; Max-Age=0; Path=/' });
+    }
     if (path === 'rpc') {
-      // Course codes cannot be guessed at speed, neither the assistants' nor the students'.
-      const name = String(body.name), key = `${me.id}|join`, guess = name === 'joinCourse' || name === 'requestJoin';
+      // Course codes and staff IDs cannot be guessed at speed.
+      const name = String(body.name), key = `${me.id}|join`, guess = ['joinCourse', 'findTa', 'inviteTa'].includes(name);
       if (guess && hits(s, key) >= 8) return reply(429, { error: 'too_many' });
       try {
         const result = run(s, me.id, name, body.args, now());
-        const notes = name === 'requestJoin' && result.fresh ? requestNotes(s, result.id, me) : [];
+        const notes = name === 'inviteTa' && result.fresh ? inviteNotes(s, body.args.course, me, result.user) : [];
         const vapid = s.vapid;
         return reply(200, { result }, { dirty: isAction(name), ...(notes.length ? { after: async () => { await ring(vapid, notes); return {}; } } : {}) });
       }
       catch (e) {
-        if (guess && e.code === 'bad_code') { hit(s, key); return reply(400, { error: 'bad_code' }, { dirty: true }); }
+        if (guess && ['bad_code', 'no_ta'].includes(e.code)) { hit(s, key); return reply(400, { error: e.code }, { dirty: true }); }
         throw e;
       }
     }

@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, tell, app, t, h, esc, icon, ring, face, store, call, closeSheets, stopCamera, paintChrome, foot, LOST } from './ui.js';
+import { S, on, tell, app, t, h, esc, icon, ring, face, store, call, closeSheets, stopCamera, paintChrome, foot, langButton, switchLang, LOST } from './ui.js';
 import { NAME } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
@@ -27,18 +27,19 @@ const TABS = {
   ta: [['home', 'schedule', 'home'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
   student: [['home', 'schedule', 'home'], ['qr', 'my_qr_short', 'qr'], ['courses', 'courses', 'courses'], ['account', 'account', 'user']],
 };
-// The tab you are on has a solid icon, and your own picture stands for your account.
-const nav = tab => `<nav class="tabs"><b class="tabs-mark" dir="ltr">${esc(NAME)}</b>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}>${ic === 'user' ? face(S.me) : icon(ic, page === tab || ic === 'qr')}<span>${h(label)}</span></a>`).join('')}</nav>`;
+// The tab you are on has a solid icon, your own picture stands for your account, and the courses carry the number of colleagues who are asking you in.
+const nav = tab => `<nav class="tabs"><b class="tabs-mark" dir="ltr">${esc(NAME)}</b>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}>${ic === 'user' ? face(S.me) : icon(ic, page === tab || ic === 'qr')}${page === 'courses' && S.me.invites?.length ? `<b class="badge">${S.me.invites.length}</b>` : ''}<span>${h(label)}</span></a>`).join('')}</nav>`;
 const frame = (html, tab, motion) => `${tab ? nav(tab) : ''}<main class="screen ${tab ? '' : 'bare'} ${motion ? 'in-' + motion : 'still'}">${html}${foot()}</main>`;
 
 // In place of a page that could not be read.
-const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; return `<section class="lost">${ring(k === 'lost' ? 'wifi_off' : 'wifi')}<h1>${h(k)}</h1><p>${h(k + '_text')}</p><button class="primary wide" data-do="reopen">${h('retry')}</button></section>`; };
+const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; return `<header class="bare-top">${langButton('pill')}</header><section class="lost">${ring(k === 'lost' ? 'wifi_off' : 'wifi')}<h1>${h(k)}</h1><p>${h(k + '_text')}</p><button class="primary wide" data-do="reopen">${h('retry')}</button></section>`; };
 
 let turn = 0, last = null, tries = 0;
 S.render = async function render() {
   const mine = ++turn;
   S.timers.forEach(clearInterval); S.timers = []; stopCamera();
   for (const list of [on, tell]) for (const key of Object.keys(list)) delete list[key];
+  on.lang = switchLang;
   document.documentElement.lang = S.lang;
   document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
   document.title = NAME;
@@ -68,6 +69,7 @@ S.render = async function render() {
   finally { if (mine === turn) S.drawing = false; }
   if (mine !== turn || !S.me) return;
   if (S.lost) { html = lost(); delete on.after; on.reopen = () => S.render(); } else tries = 0;
+  if (!html && page.depth) { location.replace('#/courses'); return; }   // a course that was removed, or left, while its page was open
   const motion = !last || last.depth < 0 ? 'rise' : last.id === id ? '' : page.depth > last.depth ? 'fwd' : page.depth < last.depth ? 'back' : 'tab';
   last = { id, depth: page.depth };
   app.className = 'signed-in'; app.innerHTML = frame(html, only ? '' : page.tab || key, motion);

@@ -50,6 +50,7 @@ boot({
   login: v => post('login', v),
   forgot: v => post('forgot', v),
   reset: v => post('reset', v),
+  erase: v => post('erase', v),
   logout: async () => post('logout', { endpoint: (await current().catch(() => null))?.endpoint }),
   sync: course => post('sync', { course }).then(d => d.result),
   call: (name, args) => post('rpc', { name, args }).then(d => d.result),

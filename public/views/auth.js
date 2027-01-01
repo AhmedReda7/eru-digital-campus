@@ -1,14 +1,13 @@
 // Sign in, ask for an account, and get back in after forgetting the password.
-import { S, on, t, h, esc, icon, ring, call, go, oops, restart, field, pick, store, figurePicker, foot, ENGLISH_INPUT } from '../ui.js';
+import { S, on, t, h, esc, icon, ring, call, go, oops, restart, field, line, langButton, figurePicker, foot, ENGLISH_INPUT } from '../ui.js';
 import { NAME, FIGURES } from '../core.js';
-import { LANGS } from '../i18n.js';
 import { nameLetters } from '../brand.js';
 import { welcome, remember } from '../intro.js';
 import { portrait } from '../scene.js';
 
 const title = () => `<h1 class="campus-name" dir="ltr" aria-label="${esc(NAME)}">${nameLetters()}</h1>`;
 const shell = (body, { back } = {}) => `<div class="auth">
-  <header>${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : '<span></span>'}<button class="pill" data-do="lang">${icon('globe')}${esc(LANGS.find(l => l[0] === S.lang)[1])}</button></header>
+  <header>${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : '<span></span>'}${langButton('pill')}</header>
   <main class="auth-body">${body}</main>${foot()}</div>`;
 const password = (label = t('password'), auto = 'current-password') => `<div class="secret">${field('password', label, `type="password" required minlength="8" autocomplete="${auto}" dir="ltr"`)}<button type="button" class="peek" data-do="peek" aria-label="${h('show_password')}">${icon('eye')}</button></div>`;
 const email = (value = '') => field('email', t('email'), `type="email" required autocomplete="email" inputmode="email" dir="ltr" value="${esc(value)}"`);
@@ -32,10 +31,6 @@ async function enter() {
 }
 
 export function auth(page, arg) {
-  on.lang = async () => {
-    const lang = await pick(t('language'), LANGS, S.lang);
-    if (lang) { S.lang = lang; store.set('lang', lang); S.render(); }
-  };
   on.peek = b => { const input = b.parentElement.querySelector('input'); input.type = input.type === 'password' ? 'text' : 'password'; b.innerHTML = icon(input.type === 'password' ? 'eye' : 'eye_off'); };
 
   // Without an admin nobody could be let in, so nobody is asked to sign up.
@@ -43,7 +38,7 @@ export function auth(page, arg) {
   if (page === 'new' && (arg === 'ta' || arg === 'student')) {
     const number = arg === 'ta' ? 'staffId' : 'studentId', draft = S.draft?.role === arg ? S.draft : {};   // whoever was refused finds what they wrote
     on.signup = f => send(f, async () => {
-      await S.api.signup({ role: arg, name: f.elements.name.value, [number]: f.elements[number].value, figure: f.elements.figure.value, email: f.email.value, password: f.password.value, lang: S.lang });
+      await S.api.signup({ role: arg, name: f.elements.name.value, [number]: f.elements[number].value, whatsapp: f.elements.whatsapp.value, figure: f.elements.figure.value, email: f.email.value, password: f.password.value, lang: S.lang });
       S.draft = null;
       await enter();
     });
@@ -52,7 +47,8 @@ export function auth(page, arg) {
       <form data-do="signup"><p class="faces-title">${h('your_figure')}</p>${figurePicker(arg, draft.figure, 'required')}
       <p class="hint center">${h('as_on_card')}</p>
       ${field('name', t('full_name'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
-      ${field(number, t(arg === 'ta' ? 'staff_id' : 'student_id'), `required maxlength="20" ${arg === 'student' ? 'inputmode="numeric"' : ''} autocomplete="off" dir="ltr" ${filled(draft.number)}`)}
+      ${line(number, t(arg === 'ta' ? 'staff_id' : 'student_id'), `required maxlength="20" ${arg === 'student' ? 'inputmode="numeric"' : ''} dir="ltr"`, draft.number)}
+      ${line('whatsapp', t('whatsapp_user'), 'maxlength="40" dir="ltr"', draft.whatsapp)}<p class="hint">${h(`whatsapp_why_${arg}`)}</p>
       ${email(draft.email)}${arg === 'ta' ? `<p class="hint">${h('ta_google')}</p>` : ''}${password(t('password_new'), 'new-password')}
       <button class="primary wide">${h('create_account')}</button></form>`, { back: '#/new' });
   }

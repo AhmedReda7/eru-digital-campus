@@ -1,0 +1,52 @@
+// A PDF of marks: the assistant picks what goes in it, saves it, and sends it to the course's WhatsApp group.
+import { h, esc, icon, bdi, sheet } from '../ui.js';
+import { NAME } from '../core.js';
+import { standing } from '../workbook.js';
+import { saveFile, fileName } from '../sheets.js';
+import { marksPdf } from '../pdf.js';
+
+const PDF = 'application/pdf';
+// Where the phone can hand a file straight to WhatsApp.
+const canSend = () => { try { return !!navigator.canShare?.({ files: [new File(['x'], 'x.pdf', { type: PDF })] }); } catch { return false; } };
+const today = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'long' }).format(Date.now());
+
+// `editGroup` opens the page where the group's link is written.
+export function pdfSheet(c, editGroup) {
+  const marked = c.items.filter(i => c.students.some(p => p.scores[i.id] !== undefined));
+  const chosen = new Set([(marked.at(-1) || c.items[0])?.id ?? 'attendance']);   // what was recorded last is the likeliest wish
+  let names = true, saved = false;
+
+  const file = () => {
+    const items = c.items.filter(i => chosen.has(i.id)), attendance = chosen.has('attendance');
+    const titles = [...items.map(i => i.name), ...(attendance ? ['Attendance'] : [])];
+    const rows = c.students.map(p => { const now = standing(p); return { id: p.id, name: p.name, marks: [...items.map(i => now.mark(i.id)), ...(attendance ? [now.attended] : [])] }; });
+    const bytes = marksPdf({
+      university: NAME, faculty: c.faculty, course: c.courseCode ? `${c.name} (${c.courseCode})` : c.name, title: titles.join(', '), date: today(), names, rows,
+      columns: [...items.map(i => ({ title: i.name, note: i.max ? `/ ${i.max}` : '' })), ...(attendance ? [{ title: 'Attendance' }] : [])],
+    });
+    return new File([bytes], fileName([c.name, titles.length > 3 ? 'Grades' : titles.join(' - ')].join(' - '), 'pdf'), { type: PDF });
+  };
+
+  const chip = (what, v, label, isOn) => `<button class="chip-btn ${isOn ? 'on' : ''}" data-do="${what}" data-v="${esc(v)}" aria-pressed="${isOn}">${isOn ? icon('check') : ''}${label}</button>`;
+  const view = () => `<h2>${h('pdf_title')}</h2>
+    <p class="ask">${h('pdf_pick')}</p>
+    <div class="chips center">${c.items.map(i => chip('pdf_item', i.id, bdi(i.name), chosen.has(i.id))).join('')}${chip('pdf_item', 'attendance', h('attendance'), chosen.has('attendance'))}</div>
+    <p class="ask">${h('pdf_who')}</p>
+    <div class="chips center">${chip('pdf_who', 'names', h('pdf_names'), names)}${chip('pdf_who', 'ids', h('pdf_ids'), !names)}</div>
+    <p class="hint center">${h('pdf_private')}</p>
+    <button class="wide primary" data-do="pdf_save" ${chosen.size ? '' : 'disabled'}>${icon('download')}${h('pdf_save')}</button>
+    ${canSend() ? `<button class="wide soft" data-do="pdf_send" ${chosen.size ? '' : 'disabled'}>${icon('share')}${h('pdf_share')}</button>` : ''}
+    ${c.groupLink
+    ? `<a class="wa wide ${saved ? 'next-step' : ''}" href="${esc(c.groupLink)}" target="_blank" rel="noopener">${icon('people')}<span>${h('pdf_group')}</span></a><p class="hint center">${h('pdf_then')}</p>`
+    : `<button class="wide soft" data-do="pdf_group">${icon('people')}${h('pdf_add_group')}</button><p class="hint center">${h('pdf_no_group')}</p>`}`;
+
+  const save = async made => { if (await saveFile(made.name, made)) { saved = true; s.set(view()); } };
+  const s = sheet(view(), {
+    pdf_item: b => { const v = b.dataset.v; if (!chosen.delete(v)) chosen.add(v); s.set(view()); },
+    pdf_who: b => { names = b.dataset.v === 'names'; s.set(view()); },
+    pdf_save: () => save(file()),
+    // Closing the phone's own menu is not a failure. Where the menu is not allowed to open, the file is saved instead.
+    pdf_send: async () => { const made = file(); try { await navigator.share({ files: [made] }); } catch (e) { if (e?.name !== 'AbortError') save(made); } },
+    pdf_group: () => { s.close(); editGroup(); },
+  });
+}

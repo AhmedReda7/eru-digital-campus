@@ -1,5 +1,5 @@
 // The week's timetable: days as tabs, periods as a list. This is the home screen.
-import { S, on, tell, tip, t, h, esc, icon, bdi, call, go, sheet, pick, pickTime, celebrate, topbar, field, empty, ring, avatar, row, renderTab, dayName, toast, still, ENGLISH_INPUT } from '../ui.js';
+import { S, on, tell, tip, t, h, esc, icon, bdi, call, go, sheet, pick, pickTime, celebrate, topbar, line, empty, ring, avatar, row, renderTab, dayName, toast, still, ENGLISH_INPUT } from '../ui.js';
 import { DAYS, DAY_TYPES, KINDS, CLASSES, WEEKS, MIDTERM, minutesOf } from '../core.js';
 import { setNotify, ringing } from '../notify.js';
 import { showQuote } from '../quote.js';
@@ -114,7 +114,7 @@ export async function schedule() {
 export async function tas() {
   const r = await call('taSchedules'); if (!r) return '';
   const top = `${greeting(S.me)}${switcher(false)}`;
-  if (!r.tas.length) return `${top}${empty(r.waiting ? 'lock' : 'people', t(r.waiting ? 'tas_waiting' : 'tas_none'))}`;
+  if (!r.tas.length) return `${top}${empty('people', t('tas_none'))}`;
   const ta = r.tas.find(x => x.id === S.ta) || r.tas[0], day = S.day ?? today(), { days, body } = week(ta, day, false);
   const written = Object.keys(ta.schedule).length || Object.keys(ta.days).length;
 
@@ -134,9 +134,9 @@ async function editSlot(day, period) {
     if (!await call('saveSlot', { day, period: period.id, ...value })) return;
     from.close(); celebrate(); S.me = await call('me') || S.me; S.render();
   };
-  const form = kind => `<form data-do="class" data-kind="${kind}">${field('course', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT} value="${esc(old?.course || '')}"`)}
+  const form = kind => `<form data-do="class" data-kind="${kind}">${line('course', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, old?.course)}
     ${names.length ? `<div class="chips">${names.map(n => `<button type="button" class="chip-btn" data-do="name" data-v="${esc(n)}">${bdi(n)}</button>`).join('')}</div>` : ''}
-    <div class="two">${field('building', t('building'), `maxlength="40" value="${esc(old?.building || '')}"`)}${field('lab', t('lab'), `maxlength="40" value="${esc(old?.lab || '')}"`)}</div>
+    <div class="two">${line('building', t('building'), 'maxlength="40"', old?.building)}${line('lab', t('lab'), 'maxlength="40"', old?.lab)}</div>
     <button class="primary wide">${h('save')}</button></form>`;
   const s = sheet(`<h2>${esc(dayName(day))}</h2><p class="muted">${esc(clock(period.from))} – ${esc(clock(period.to))}</p>
     <div class="kinds">${KINDS[me.role].map(k => `<button class="kind ${old?.kind === k ? 'on' : ''}" data-do="kind" data-v="${k}"><i>${icon(ICONS[k], true)}</i>${h('k_' + k)}</button>`).join('')}<button class="kind ${old ? '' : 'on'}" data-do="kind" data-tip="kind_free" data-v=""><i>${icon('cup', true)}</i>${h('k_free')}</button></div>
@@ -149,8 +149,8 @@ async function editSlot(day, period) {
       if (!CLASSES.includes(b.dataset.v)) return save({ kind: b.dataset.v }, from);
       s.$('[data-form]').innerHTML = form(b.dataset.v);
     },
-    name: b => { s.$('input[name=course]').value = b.dataset.v; },
-    class: (f, _, from) => save({ kind: f.dataset.kind, course: f.course.value, building: f.building.value, lab: f.lab.value }, from),
+    name: b => { s.$('textarea[name=course]').value = b.dataset.v; },
+    class: (f, _, from) => save({ kind: f.dataset.kind, course: f.elements.course.value, building: f.elements.building.value, lab: f.elements.lab.value }, from),
   });
 }
 

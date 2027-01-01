@@ -22,15 +22,15 @@ async function workbook(id) {
   const r = await call('gradebook', { course: id });
   return r && { course: r.course, tabs: gradeBook(r.course, { staff: r.staff, weeks: OPEN_WEEKS }) };
 }
-// "Data Structures Fall 2026-2027.xlsx": only what every phone and computer accepts in a file name.
-const fileName = c => `${[c.name, c.term].join(' ').replace(/\//g, '-').replace(/[\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()}.xlsx`;
+// Only what every phone and computer accepts in the name of a file.
+export const fileName = (words, kind) => `${words.replace(/\//g, '-').replace(/[\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()}.${kind}`;
 
 // Hands the file over. Inside the preview the viewer saves it, after asking; on the site the browser downloads it.
-async function save(filename, data) {
+export async function saveFile(filename, data) {
   if (window.claude?.use) {
     const downloads = await window.claude.use('downloads').catch(() => null);
     if (!downloads) return toast(t('save_unavailable'), true);
-    try { await downloads.save({ filename, data }); toast(t('saved_file')); }
+    try { await downloads.save({ filename, data }); toast(t('saved_file')); return true; }
     catch (e) { if (e?.code !== 'declined') toast(t(e?.code === 'rate_limited' ? 'e_too_many' : 'save_unavailable'), true); }
     return;
   }
@@ -38,9 +38,10 @@ async function save(filename, data) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   toast(t('saved_file'));
+  return true;
 }
 
-const saveWorkbook = book => save(fileName(book.course), new Blob([xlsx(book.tabs)], { type: XLSX_MIME }));
+const saveWorkbook = book => saveFile(fileName(book.course.name, 'xlsx'), new Blob([xlsx(book.tabs)], { type: XLSX_MIME }));
 export async function downloadExcel(id) {
   const book = await workbook(id);
   if (book) await saveWorkbook(book);

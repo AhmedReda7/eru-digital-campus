@@ -8,6 +8,7 @@ Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build ste
 | Rules and permissions, shared by server and preview | `public/core.js` |
 | Server: accounts, the admin, sessions, limits, sheets, password mail, reminders | `server.js`, `api/index.js` |
 | Screens | `public/app.js`, `public/views/` |
+| The course sheet (Excel, Google, on screen) and the PDF of marks | `public/workbook.js`, `public/xlsx.js`, `public/sheets.js`, `public/pdf.js` |
 | Opening and looks | `public/intro.js`, `public/scene.js`, `public/theme.js`, `public/brand.js` |
 | Google side: sheets, mail, the five-minute clock | `google/bridge.gs` |
 | Single-file preview with trial data | `preview/`, `build-demo.mjs` |

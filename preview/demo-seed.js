@@ -9,27 +9,41 @@ export const hashed = (password, salt = Math.random().toString(36).slice(2)) => 
 // Fixed, so that a trial student's code shown on one device can be scanned on another. Made-up data, this preview only.
 export const SECRET = 'local-preview';
 
+const asks = (s, now, { role, name, number, email, figure, whatsapp, password = Math.random().toString(36) }) => signUp(s, { role, name, email, studentId: number, staffId: number, whatsapp, figure, lang: 'ar', pass: hashed(password) }, now);
+// Someone who is approved, and let in already.
+function person(s, now, who) {
+  const id = asks(s, now, who), at = (user, name, args) => run(s, user, name, args, now);
+  at(adminAccount(s), 'decide', { ids: [id], approve: true }); at(id, 'begin');
+  return id;
+}
+const PEOPLE = {
+  ta: { role: 'ta', name: 'Ahmed Hassan (trial)', number: '700001', email: TRIAL.ta.email, figure: 'man', whatsapp: 'eru.trial.ta', password: TRIAL.ta.pass },
+  student: { role: 'student', name: 'Mariam Adel (trial)', number: '900002', email: TRIAL.student.email, figure: 'scarf', whatsapp: 'eru.trial.mariam', password: TRIAL.student.pass },
+};
+// One of the two signs up again after their account was deleted, under another number if theirs has been taken since.
+export function revive(s, role, now = Date.now()) {
+  try { return person(s, now, PEOPLE[role]); }
+  catch { return person(s, now, { ...PEOPLE[role], number: `${PEOPLE[role].number}${s.seq}` }); }
+}
+
 export function seed(now = Date.now()) {
   const s = emptyState(SECRET);
   const at = (user, name, args) => run(s, user, name, args, now);
-  const asks = (role, name, number, email, figure, password = Math.random().toString(36), ago = 0) => signUp(s, { role, name, email, studentId: number, staffId: number, figure, lang: 'ar', pass: hashed(password) }, now - ago);
-  // Approved, and let in already.
-  const person = (...of) => { const id = asks(...of); at(adminAccount(s), 'decide', { ids: [id], approve: true }); at(id, 'begin'); return id; };
-  const ta = person('ta', 'Ahmed Hassan (trial)', '700001', TRIAL.ta.email, 'man', TRIAL.ta.pass);
-  const second = person('ta', 'Mona Adel (trial)', '700002', 'mona@demo.test', 'scarf');
-  const student = person('student', 'Mariam Adel (trial)', '900002', TRIAL.student.email, 'scarf', TRIAL.student.pass);
+  const ta = person(s, now, PEOPLE.ta), student = person(s, now, PEOPLE.student);
+  const second = person(s, now, { role: 'ta', name: 'Mona Adel (trial)', number: '700002', email: 'mona@demo.test', figure: 'scarf' });
+  person(s, now, { role: 'ta', name: 'Hossam Fathy (trial)', number: '700005', email: 'hossam@demo.test', figure: 'man' }); // on no course yet: someone to ask in
 
   const names = ['Ahmed Samy', 'Mariam Adel', 'Youssef Khaled', 'Sara Mahmoud', 'Omar Hassan', 'Nour Tarek', 'Karim Wael', 'Malak Ashraf', 'Ziad Hany', 'Farah Ehab'];
-  const ids = names.map((_, i) => String(900001 + i + (i >= 3))); // 900004 is the late student's
+  const ids = names.map((_, i) => String(900001 + i));
   const list = names.map((n, i) => `${ids[i]}\t${n} (trial)`).join('\n');
   const courseNames = ['Data Structures (trial)', 'Computer Graphics (trial)'];
   const courses = courseNames.map((name, k) => {
-    const id = at(ta, 'createCourse', { name, courseCode: `TRIAL${101 + k}`, section: '1', department: 'Data Science', groupLink: k ? '' : 'https://chat.whatsapp.com/TrialGroupLink', whatsapp: k ? '' : 'eru.trial.ta' }).id;
+    const id = at(ta, 'createCourse', { name, courseCode: `TRIAL${101 + k}`, department: 'Data Science', groupLink: k ? '' : 'https://chat.whatsapp.com/TrialGroupLink' }).id;
     at(ta, 'addStudents', { course: id, text: list });
     return id;
   });
   at(second, 'joinCourse', { code: at(ta, 'course', { course: courses[0] }).code });
-  for (const [course, items] of [[courses[0], [['Quiz 1', 10], ['Quiz 2', 10], ['Assignment', 10], ['Midterm', 20]]], [courses[1], [['Quiz 1', 10], ['Practical quiz', 10]]]]) {
+  for (const [course, items] of [[courses[0], [['Quiz 1', 10], ['Quiz 2', 10], ['Project', 10], ['Midterm', 20]]], [courses[1], [['Quiz 1', 10], ['Practical quiz', 10]]]]) {
     for (const [name, max] of items) at(ta, 'saveItem', { course, name, max });
   }
   const scored = at(ta, 'course', { course: courses[0] }).items;
@@ -41,14 +55,13 @@ export function seed(now = Date.now()) {
     if (i < 7) at(ta, 'score', { course: courses[0], item: scored[1].id, student: id, score: 7 + (i % 3) });
   });
   at(ta, 'adjust', { course: courses[0], week: 3, student: ids[1], kind: 'minus', from: scored[0].id }); // one taken off a quiz
-  at(ta, 'confirm', { course: courses[0], student: 'all' });
-  // A student who joined late: their request waits for an assistant of the first course.
-  const late = person('student', 'Hana Ibrahim (trial)', '900004', 'hana@demo.test', 'hair');
-  at(late, 'requestJoin', { code: at(ta, 'course', { course: courses[0] }).studentCode });
+  // The first student has fifteen of bonus to put somewhere, and room for it on every mark.
+  at(ta, 'saveScores', { course: courses[0], student: ids[0], scores: { [scored[0].id]: 6, [scored[1].id]: 9, [scored[2].id]: 9 } });
+  at(ta, 'adjust', { course: courses[0], week: 4, student: ids[0], kind: 'bonus', amount: 15 });
   // New accounts for the admin to answer: one whose name is on a course's list, one nobody knows, one under another name.
-  [['student', 'Omar Hassan Ali (trial)', '900006', 'omar', 'man'], ['student', 'Laila Mostafa Kamal (trial)', '900021', 'laila', 'scarf'], ['student', 'Khaled Samir Nabil (trial)', '900008', 'khaled', 'man'],
+  [['student', 'Omar Hassan Ali (trial)', '900005', 'omar', 'man'], ['student', 'Laila Mostafa Kamal (trial)', '900021', 'laila', 'scarf'], ['student', 'Khaled Samir Nabil (trial)', '900007', 'khaled', 'man'],
     ['ta', 'Youssef Nabil Adel (trial)', '700003', 'youssef', 'man'], ['ta', 'Salma Tarek Fouad (trial)', '700004', 'salma', 'hair']]
-    .forEach(([role, name, number, box, figure], i) => asks(role, name, number, `${box}@demo.test`, figure, undefined, (50 - i * 9) * 60_000));
+    .forEach(([role, name, number, box, figure], i) => asks(s, now - (50 - i * 9) * 60_000, { role, name, number, email: `${box}@demo.test`, figure }));
 
   const slot = (user, day, period, kind, course = '', building = '', lab = '') => at(user, 'saveSlot', { day, period, kind, course, building, lab });
   const [c1, c2] = courseNames;

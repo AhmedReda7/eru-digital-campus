@@ -1,5 +1,5 @@
 // State and the building blocks every screen uses: toasts, bottom sheets, pickers, avatars, the camera.
-import { translate, knownLang } from './i18n.js';
+import { translate, knownLang, LANGS } from './i18n.js';
 import { esc } from './util.js';
 import { icon } from './icons.js';
 import { FIGURES } from './core.js';
@@ -16,13 +16,18 @@ export const app = document.getElementById('app');
 export const $ = s => app.querySelector(s);
 export const $$ = s => [...app.querySelectorAll(s)];
 
-export const t = (key, vars) => translate(S.lang, key, vars);
+export const isolate = v => `\u2068${v}\u2069`;   // a name or a sum keeps its own direction inside a sentence of the other language
+export const t = (key, vars) => translate(S.lang, key, vars && 'name' in vars ? { ...vars, name: isolate(vars.name) } : vars);
 export const h = (key, vars) => esc(t(key, vars));
 export const tip = key => TIPS[S.lang][key];
 export const bdi = v => `<bdi>${esc(v)}</bdi>`;
+// A name alone on its line. One that is too long is cut at its own end, so an English name on an Arabic page keeps its first letters.
+export const named = v => `<bdi class="named">${esc(v)}</bdi>`;
 export const listed = parts => parts.join(S.lang === 'ar' ? '، ' : ', ');
 // For boxes that take a name: names are written in English, in either language of the screen.
 export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellcheck="false"';
+// For boxes that nothing should fill in by itself. Where an attribute is there twice, the first one counts.
+export const QUIET = 'data-line rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"';
 // Your figure in the opening, as a round picture. Whoever has none yet gets their letters.
 export const face = (me, cls = '') => { const src = portrait(me.role, me.figure); return src ? `<span class="avatar ${cls}"><img src="${src}" alt=""></span>` : avatar(me.name, cls); };
 // Three figures, one picked. Native radios, so forms and screen readers know them.
@@ -110,8 +115,14 @@ export const avatar = (name, cls = '') => {
   const words = text.split(/\s+/).filter(w => /^[\p{L}\p{N}]/u.test(w)), letters = /^[A-Za-zА-Яа-я]/.test(text) && words[1] ? words[0][0] + words[1][0] : [...text][0];   // "(trial)" is not a name
   return `<span class="avatar ${colorOf(name)} ${cls}" aria-hidden="true">${esc(letters.toUpperCase())}</span>`;
 };
-export const topbar = (title, { back, actions = '' } = {}) => `<header class="top">${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : ''}<h1>${title}</h1><div class="actions">${actions}</div></header>`;
+// The other language, one tap away on every page.
+const otherLang = () => LANGS.find(l => l[0] !== S.lang);
+export const langButton = (cls = 'round') => `<button class="${cls} lang" data-do="lang" lang="${otherLang()[0]}" aria-label="${esc(otherLang()[1])}">${cls === 'round' ? { ar: 'ع', en: 'EN' }[otherLang()[0]] : `${icon('globe')}${esc(otherLang()[1])}`}</button>`;
+export const topbar = (title, { back, actions = '' } = {}) => `<header class="top">${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : ''}<h1>${title}</h1><div class="actions">${actions}${langButton()}</div></header>`;
+// A box for signing in, which a password manager may fill.
 export const field = (name, label, attrs = '') => `<label class="field"><input name="${name}" placeholder=" " ${attrs}><span>${esc(label)}</span></label>`;
+// Any other box. A phone's password manager takes every <input> for a possible user name and offers a saved password over it, but leaves a text area alone.
+export const line = (name, label, attrs = '', value = '') => `<label class="field"><textarea name="${name}" placeholder=" " ${attrs} ${QUIET}>${esc(value)}</textarea><span>${esc(label)}</span></label>`;
 // The foot of every page: a line that tells of press and hold, and who made the site.
 const holdHint = () => `<p class="hold-hint" data-tip="hint_self">${icon('press')}<span>${h('hold_hint')}</span></p>`;
 const credit = () => `<p class="credit"><span>${h('credit')}</span><a href="https://wa.me/7med_reda" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('chat')}@7med_reda</a></p>`;
@@ -121,6 +132,36 @@ export const ring = name => `<i class="ring">${icon(name)}</i>`;
 export const empty = (iconName, text, extra = '') => `<div class="empty">${ring(iconName)}<p>${esc(text)}</p>${extra}</div>`;
 // A row starts with a picture (`lead`) or with an icon by its name (`ic`).
 export const row = ({ lead = '', ic, title, sub = '', end = '', tag = 'button', attrs = '', i = 0 }) => `<${tag} class="row-item" style="--i:${i}" ${attrs}>${ic ? `<i class="glyph">${icon(ic)}</i>` : lead}<span class="grow"><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span>${end}</${tag}>`;
+
+/* ---------- boxes of one line, and what is typed in them ---------- */
+const single = el => el.matches?.('textarea[data-line]');
+// They are text areas underneath, so Enter has to be told to send the form, and a line break that is pasted in is only a space.
+function onEnter(e) {
+  if (!single(e.target) || e.isComposing || (e.type === 'keydown' ? e.key !== 'Enter' : !/^insert(LineBreak|Paragraph)$/.test(e.inputType))) return;
+  e.preventDefault();
+  if (e.target.form) e.target.form.querySelector('button:not([type=button])').click();
+  else if (on.enter) on.enter(e.target); else e.target.blur();
+}
+addEventListener('keydown', onEnter, true); addEventListener('beforeinput', onEnter, true);
+addEventListener('input', e => { if (single(e.target) && /[\r\n\t]/.test(e.target.value)) e.target.value = e.target.value.replace(/^[\r\n\t]+|[\r\n\t]+$/g, '').replace(/[\r\n\t]+/g, ' '); }, true);
+
+// Draws the page again without losing what is being typed on it.
+const boxes = () => $$('input, textarea').map(el => ({ el, key: el.name || el.id || el.dataset.on, choice: el.type === 'radio' }));
+export async function renderKeeping() {
+  const typed = boxes().filter(({ el, choice }) => choice ? el.checked : el.value).map(({ el, key, choice }) => ({ key, choice, value: el.value }));
+  await S.render();
+  for (const was of typed) for (const { el, key } of boxes()) {
+    if (key !== was.key) continue;
+    if (was.choice) el.checked = el.value === was.value;
+    else if (el.value !== was.value) { el.value = was.value; if (el.dataset.on) el.dispatchEvent(new Event('input', { bubbles: true })); }
+  }
+}
+export function switchLang() {
+  S.lang = otherLang()[0];
+  store.set('lang', S.lang);
+  if (S.me) S.api.call('setPrefs', { lang: S.lang }).catch(() => {});   // the notifications follow; the page does not wait for it
+  return renderKeeping();
+}
 
 // Draws the page again, and the line under the chosen tab slides over from where it was.
 export async function renderTab(tabs) {

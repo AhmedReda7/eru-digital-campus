@@ -67,13 +67,20 @@ function sync(req) {
       props.setProperty(name, JSON.stringify(saved));
     }
     const failed = [];
-    req.editors.forEach(function (email) {
-      if (saved.editors.indexOf(email) >= 0) return;
-      // Adding through Drive is what makes Google mail the assistant the link.
-      try { DriveApp.getFileById(saved.id).addEditor(email); saved.editors.push(email); } catch (e) { failed.push(email); }
-    });
     // An older copy that arrives late must not undo a newer one.
     if (req.rev >= saved.rev) {
+      const file = DriveApp.getFileById(saved.id);
+      req.editors.forEach(function (email) {
+        if (saved.editors.indexOf(email) >= 0) return;
+        // Adding through Drive is what makes Google mail the assistant the link.
+        try { file.addEditor(email); saved.editors.push(email); } catch (e) { failed.push(email); }
+      });
+      // An assistant who has left the course no longer opens its sheet. Whoever was added by hand stays.
+      saved.editors = saved.editors.filter(function (email) {
+        if (req.editors.indexOf(email) >= 0) return true;
+        try { file.removeEditor(email); } catch (e) {}
+        return false;
+      });
       req.tabs.forEach(function (tab) { write(book, tab, req.styles, req.borders); });
       saved.rev = req.rev;
     }

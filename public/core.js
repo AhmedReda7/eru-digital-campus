@@ -1,6 +1,7 @@
 // Domain rules and permissions. The same file runs on the server and in the single-device preview.
 import { LANGS, knownLang } from './i18n.js';
-import { gradeBook, byId, itemGroup, taken, less, STYLES, BORDERS } from './workbook.js';
+import { gradeBook, byId, itemGroup, recordOf, standing, totals, round, STYLES, BORDERS } from './workbook.js';
+export { totals };
 
 export class AppError extends Error { constructor(code) { super(code); this.code = code; } }
 const fail = code => { throw new AppError(code); };
@@ -45,14 +46,26 @@ export const CLASSES = ['section', 'lecture']; // the kinds that have a course a
 export const DAY_TYPES = { ta: ['off', 'research'], student: ['off'] };
 const DEFAULT_PERIODS = [['09:00', '10:30'], ['10:30', '12:00'], ['12:00', '12:30'], ['12:30', '15:00']];
 const MAX_STUDENTS = 600;
-const MAX_REQUESTS = 100; // join requests waiting in one course
+const MAX_INVITES = 20; // colleagues asked into one course who have not answered yet
+export const KEPT_DAYS = 7, KEPT = KEPT_DAYS * 864e5; // a removed course can still be brought back this long
 const LOG_LIMIT = 4000; // the newest lines of each history are kept
 export const FACULTY = 'Faculty of Artificial Intelligence';
 // How a person appears in the opening, picked as a face at sign-up. Only its owner is told.
 export const FIGURES = ['man', 'scarf', 'hair'];
-const DETAILS = ['courseCode', 'section', 'department', 'faculty', 'term']; // the course card of the sheet
+const DETAILS = ['courseCode', 'department', 'faculty']; // the course card of the sheet
 
-export const emptyState = secret => ({ v: 2, secret, seq: 0, users: [], courses: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
+export const emptyState = secret => ({ v: 3, secret, seq: 0, users: [], courses: [], bin: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
+// Brings a state kept by an earlier version up to date: a WhatsApp name belongs to a person now, not to a course, and nobody waits to be confirmed.
+export function upgrade(s) {
+  if (s.v >= 3) return s;
+  s.v = 3; s.bin = [];
+  for (const c of s.courses) {
+    for (const [id, name] of Object.entries(c.contacts || {})) { const u = person(s, id); if (u) u.whatsapp ||= name; }
+    for (const key of ['confirmed', 'requests', 'contacts', 'section', 'term']) delete c[key];
+    Object.assign(c, { gifts: {}, invites: [] }); touch(c);
+  }
+  return s;
+}
 const sign = (s, msg) => sha256(s.secret + '|' + msg + '|' + s.secret).slice(0, 16);
 const nid = (s, p) => p + (++s.seq);
 
@@ -114,15 +127,15 @@ export const approved = u => !u.state || u.state === 'new';
 const numberOf = u => u.role === 'ta' ? u.staffId : u.studentId;
 const holderOf = (s, role, number) => s.users.find(u => u.role === role && numberOf(u) === number && approved(u));
 const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
-export function signUp(s, { role, name, email, studentId, staffId, pass, lang, figure }, now = Date.now()) {
+export function signUp(s, { role, name, email, studentId, staffId, whatsapp, pass, lang, figure }, now = Date.now()) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
-  email = cleanEmail(email); name = english(name, 80);
+  email = cleanEmail(email); name = english(name, 80); whatsapp = cleanWhatsapp(whatsapp);
   if (!name.includes(' ')) fail('full_name');
   const number = cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
   if (before && before.state !== 'refused') fail('email_taken');
   if (holderOf(s, role, number)) fail('id_taken');
   if (before) dropAccount(s, before.id);
-  const u = { id: nid(s, 'u'), role, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, pass, state: 'pending', at: now, lang: knownLang(lang), figure: FIGURES.includes(figure) ? figure : '', notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
+  const u = { id: nid(s, 'u'), role, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, whatsapp, pass, state: 'pending', at: now, lang: knownLang(lang), figure: FIGURES.includes(figure) ? figure : '', notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   s.users.push(u);
   return u.id;
 }
@@ -131,8 +144,14 @@ export function adminAccount(s) {
   if (!person(s, 'admin')) s.users.push({ id: 'admin', role: 'admin', name: 'Admin', email: '', lang: knownLang(), figure: '', notify: false, periods: [], schedule: {}, push: [] });
   return 'admin';
 }
-function dropAccount(s, id) {
-  for (const c of s.courses) { c.confirmed = c.confirmed.filter(x => x !== id); dropRequests(c, r => r.user === id); }
+// Takes an account away, with its sessions. A student's marks stay on the lists they are on, under their ID; a course goes only with its last assistant.
+export function dropAccount(s, id) {
+  for (const c of s.courses) {
+    if (c.tas.includes(id)) { c.tas = c.tas.filter(x => x !== id); touch(c); }
+    c.invites = c.invites.filter(x => x.user !== id && x.by !== id);
+  }
+  s.courses = s.courses.filter(c => c.tas.length);
+  s.bin = s.bin.filter(x => x.by !== id);
   s.users = s.users.filter(u => u.id !== id);
   for (const [k, v] of Object.entries(s.logins)) if (v.user === id) delete s.logins[k];
 }
@@ -145,7 +164,9 @@ export function sameName(a, b) {
 }
 
 /* ---------- courses ---------- */
+// The ID is the one thing that ties a student's account to the lists: what is recorded for it shows to whoever holds it.
 const accountOf = (s, studentId) => holderOf(s, 'student', studentId);
+const lists = (c, u) => c.students.some(p => p.id === u.studentId);
 const person = (s, id) => s.users.find(u => u.id === id);
 const courseOf = (s, id) => s.courses.find(c => c.id === id) || fail('not_found');
 const need = (u, role) => { if (u.role !== role) fail('forbidden'); };
@@ -154,11 +175,7 @@ const mine = (s, u, id) => { const c = courseOf(s, id); if (u.role !== 'ta' || !
 const enrolled = (c, studentId) => c.students.find(x => x.id === studentId) || fail('not_in_course');
 const touch = c => { c.rev += 1; };
 const staffOf = (s, c) => c.tas.map(id => person(s, id)?.name).filter(Boolean);
-// The term a course starts in: autumn from September to January, spring from February to June, then summer.
-export function termOf(now) {
-  const [year, month] = wallClock(now).date.split('-').map(Number), first = month >= 9 ? year : year - 1;
-  return `${month >= 9 || month === 1 ? 'Fall' : month <= 6 ? 'Spring' : 'Summer'} ${first}/${first + 1}`;
-}
+const itemIn = (c, id) => c.items.find(i => i.id === id) || fail('not_found');
 const details = (given, old) => Object.fromEntries(DETAILS.map(k => [k, english(given[k] ?? old[k], k === 'faculty' || k === 'department' ? 80 : 30, true)]));
 // The two histories the sheet keeps beside the marks: who was given what, and when.
 function note(c, kind, line) {
@@ -166,24 +183,43 @@ function note(c, kind, line) {
   log[kind].push(line);
   if (log[kind].length > LOG_LIMIT) log[kind].shift();
 }
-const bonusBalance = (c, studentId) => totals(c.att[studentId]).bonus - taken(c.att[studentId]).bonus;
-// A mark as it stands, with the minuses taken from it.
-const net = (c, studentId, item) => { const v = c.scores[item]?.[studentId]; return v === undefined ? null : less(v, taken(c.att[studentId]).items[item] || 0); };
+const stands = (c, studentId) => standing(recordOf(c, studentId));
+const bonusLeft = (c, studentId) => stands(c, studentId).left;
+const net = (c, studentId, item) => stands(c, studentId).mark(item); // a mark as it counts
+// Bonus put on a mark: `n` of it from now on, none when it is 0.
+function putGift(c, studentId, item, n) {
+  const own = c.gifts[studentId] ||= {};
+  if (n > 0) own[item] = round(n); else delete own[item];
+  if (!Object.keys(own).length) delete c.gifts[studentId];
+}
+// After a mark, a minus or a maximum has changed: bonus that no longer fits under the maximum goes back to the student. Returns how much.
+function fit(c, studentId, item, now) {
+  const { max, name } = itemIn(c, item), gift = c.gifts[studentId]?.[item], v = c.scores[item]?.[studentId], minus = stands(c, studentId).off.items[item] || 0;
+  if (!gift) return 0;
+  const over = v === undefined ? gift : max === null ? 0 : Math.min(gift, Math.max(0, round(v + gift - minus - max)));
+  if (!over) return 0;
+  putGift(c, studentId, item, gift - over);
+  note(c, 'attendance', [now, studentId, '', over, bonusLeft(c, studentId), `Bonus back from ${name}`]);
+  return over;
+}
+// A mark as typed, checked against what the item is out of.
+const readMark = (c, item, typed) => { const v = toNumber(typed); return v <= (itemIn(c, item).max ?? 1000) ? v : fail('bad_score'); };
+// Writes one mark, or takes it away when it is null. Returns the bonus that went back.
+function setMark(c, studentId, item, v, now) {
+  const before = net(c, studentId, item), marks = c.scores[item] ||= {};
+  if (v === null) delete marks[studentId]; else marks[studentId] = v;
+  const back = fit(c, studentId, item, now), after = net(c, studentId, item);
+  if (before !== after) note(c, 'grades', [now, studentId, itemIn(c, item).name, before, after]);
+  return back;
+}
 export const joinCode = (s, c) => sign(s, `ta.${c.id}`).slice(0, 7).toUpperCase();
-// What a late student types to ask for a place. It opens nothing by itself, and is not the assistants' code.
-export const studentCode = (s, c) => sign(s, `st.${c.id}`).slice(0, 6).toUpperCase();
-const askedBy = (s, u) => s.courses.filter(c => c.requests?.some(r => r.user === u.id));
-const dropRequests = (c, gone) => { if (c.requests) c.requests = c.requests.filter(r => !gone(r)); };
 export const qrToken = (s, studentId) => `ERU.${studentId}.${sign(s, 'qr.' + studentId)}`;
 function readQr(s, token) {
   const [p, id, sig, extra] = String(token ?? '').trim().split('.');
   if (p !== 'ERU' || !id || extra !== undefined || sig !== sign(s, 'qr.' + id)) fail('bad_qr');
   return id;
 }
-const statusOf = (s, c, studentId) => { const a = accountOf(s, studentId); return !a ? 'none' : c.confirmed.includes(a.id) ? 'ok' : 'waiting'; };
-const confirmStudent = (s, c, studentId) => { const a = accountOf(s, studentId); if (a && !c.confirmed.includes(a.id)) c.confirmed.push(a.id); };
-export const totals = weeks => Object.values(weeks || {}).reduce((t, w) => ({ attended: t.attended + (w.present ? 1 : 0), bonus: t.bonus + w.bonus, minus: t.minus + w.minus }), { attended: 0, bonus: 0, minus: 0 });
-const recordOf = (c, studentId) => ({ weeks: structuredClone(c.att[studentId] || {}), scores: Object.fromEntries(c.items.flatMap(i => c.scores[i.id]?.[studentId] === undefined ? [] : [[i.id, c.scores[i.id][studentId]]])) });
+const told = (c, studentId) => ({ record: structuredClone(recordOf(c, studentId)) }); // what every entry answers with
 const weekNo = w => OPEN_WEEKS.includes(w) ? w : fail(w === MIDTERM ? 'midterm_week' : 'bad_input');
 const cell = (c, studentId, w) => ((c.att[studentId] ||= {})[w] ||= { present: false, bonus: 0, minus: 0 });
 function maxScore(v) {
@@ -194,7 +230,7 @@ function maxScore(v) {
 
 // Weeks counted since 1970. Each starts on a Friday, the eve of the timetable's Saturday, so on a Friday the coming week already shows.
 const weekIndex = now => Math.floor((Date.parse(wallClock(now).date) / 864e5 - 1) / 7);
-const teachersOf = (s, u) => s.courses.filter(c => c.confirmed.includes(u.id) && c.students.some(p => p.id === u.studentId)).flatMap(c => c.tas.map(id => person(s, id))).filter(Boolean);
+const teachersOf = (s, u) => s.courses.filter(c => lists(c, u)).flatMap(c => c.tas.map(id => person(s, id))).filter(Boolean);
 // The week of the term, from 1 to 12, or 0 when nobody has said. A student goes by the assistants who teach them.
 function termOfUser(s, u, now) {
   const at = x => { const n = x.firstWeek ? weekIndex(now) - x.firstWeek + 1 : 0; return n <= WEEKS ? Math.max(0, n) : 0; };
@@ -204,7 +240,7 @@ function termOfUser(s, u, now) {
 
 const actions = {
   // The admin's answer to new accounts. Of two that ask with one ID, one is wrong, so they are never approved together.
-  // It lets them into the site. Whose grades a student may see is still for an assistant to confirm: classmates know each other's names and IDs.
+  // This is the one check of who a student is: from here on they see what is recorded for their ID, and classmates know each other's names and IDs.
   decide(s, u, { ids, approve }, now) {
     need(u, 'admin');
     if (!Array.isArray(ids) || typeof approve !== 'boolean') fail('bad_input');
@@ -226,7 +262,8 @@ const actions = {
     u.firstWeek = weekIndex(now) - week + 1;
     return { ok: true };
   },
-  setPrefs(s, u, { notify, lang, figure, quotes, intro }) {
+  setPrefs(s, u, { notify, lang, figure, quotes, intro, whatsapp }) {
+    if (whatsapp !== undefined) u.whatsapp = cleanWhatsapp(whatsapp);
     // The quotations and the opening are on until someone turns them off.
     for (const [key, v] of Object.entries({ quotes, intro })) if (typeof v === 'boolean') { u.hide ||= {}; if (v) delete u.hide[key]; else u.hide[key] = true; }
     if (FIGURES.includes(figure)) u.figure = figure;
@@ -268,11 +305,10 @@ const actions = {
     return { ok: true };
   },
 
-  createCourse(s, u, given, now) {
+  createCourse(s, u, given) {
     need(u, 'ta');
-    const c = { id: nid(s, 'c'), name: english(given.name, 80), ...details(given, { faculty: FACULTY, term: termOf(now) }), tas: [u.id], students: [], items: [], att: {}, scores: {}, log: { grades: [], attendance: [] }, confirmed: [], groupLink: cleanGroup(given.groupLink), contacts: {}, sheet: null, rev: 1, syncedRev: 0 };
-    const contact = cleanWhatsapp(given.whatsapp);
-    if (contact) c.contacts[u.id] = contact;
+    const c = { id: nid(s, 'c'), name: english(given.name, 80), ...details(given, { faculty: FACULTY }), tas: [u.id], invites: [], students: [], items: [], att: {}, scores: {}, gifts: {}, log: { grades: [], attendance: [] }, groupLink: cleanGroup(given.groupLink), sheet: null, rev: 1, syncedRev: 0 };
+    if (given.whatsapp !== undefined) u.whatsapp = cleanWhatsapp(given.whatsapp); // one name for all of an assistant's courses
     s.courses.push(c);
     return { id: c.id };
   },
@@ -280,15 +316,63 @@ const actions = {
     need(u, 'ta');
     const wanted = digits(code).trim().toUpperCase();
     const c = s.courses.find(x => joinCode(s, x) === wanted) || fail('bad_code');
+    c.invites = c.invites.filter(x => x.user !== u.id);
     if (!c.tas.includes(u.id)) { c.tas.push(u.id); touch(c); }
+    return { id: c.id };
+  },
+  // The other way in: an assistant asks a colleague by their staff ID. Nothing opens until the colleague says yes.
+  inviteTa(s, u, { course, number }, now) {
+    const c = mine(s, u, course), other = holderOf(s, 'ta', cleanId(number)) || fail('no_ta');
+    if (c.tas.includes(other.id)) fail('already_ta');
+    const fresh = !c.invites.some(x => x.user === other.id);
+    if (fresh) {
+      if (c.invites.length >= MAX_INVITES) fail('too_many');
+      c.invites.push({ user: other.id, by: u.id, at: now });
+    }
+    return { user: other.id, name: other.name, fresh };
+  },
+  cancelInvite(s, u, { course, user }) {
+    const c = mine(s, u, course);
+    c.invites = c.invites.filter(x => x.user !== user);
+    return { ok: true };
+  },
+  answerInvite(s, u, { course, accept }) {
+    need(u, 'ta');
+    const c = s.courses.find(x => x.id === course && x.invites.some(i => i.user === u.id)) || fail('not_found');
+    c.invites = c.invites.filter(x => x.user !== u.id);
+    if (accept) { c.tas.push(u.id); touch(c); }
     return { id: c.id };
   },
   saveCourse(s, u, given) {
     const c = mine(s, u, given.course);
-    const next = { name: english(given.name, 80), ...details(given, c) }, groupLink = cleanGroup(given.groupLink), contact = cleanWhatsapp(given.whatsapp);
+    const next = { name: english(given.name, 80), ...details(given, c) }, groupLink = cleanGroup(given.groupLink ?? c.groupLink);
+    if (given.whatsapp !== undefined) u.whatsapp = cleanWhatsapp(given.whatsapp);
     if (Object.entries(next).some(([k, v]) => v !== (c[k] ?? ''))) touch(c);
     Object.assign(c, next, { groupLink });
-    if (contact) c.contacts[u.id] = contact; else delete c.contacts[u.id];
+    return { ok: true };
+  },
+  // Only whoever made the course, or has it since they left, removes it for everyone. It is kept for a week, for them to bring back.
+  dropCourse(s, u, { course }, now) {
+    const c = mine(s, u, course);
+    if (c.tas[0] !== u.id) fail('not_owner');
+    s.courses = s.courses.filter(x => x !== c);
+    c.invites = [];
+    s.bin.push({ at: now, by: u.id, course: c });
+    s.audit.push({ at: now, by: u.id, what: 'drop_course', course: c.id });
+    return { ok: true };
+  },
+  restoreCourse(s, u, { course }, now) {
+    const kept = binOf(s, u, now).find(x => x.course.id === course) || fail('not_found'), c = kept.course;
+    s.bin = s.bin.filter(x => x !== kept);
+    c.tas = c.tas.filter(id => person(s, id)); touch(c);
+    s.courses.push(c);
+    return { id: c.id };
+  },
+  leaveCourse(s, u, { course }) {
+    const c = mine(s, u, course);
+    if (c.tas.length < 2) fail('last_ta');
+    c.tas = c.tas.filter(id => id !== u.id);
+    c.invites = c.invites.filter(x => x.by !== u.id); touch(c);
     return { ok: true };
   },
   addStudents(s, u, { course, text: raw }) {
@@ -300,58 +384,28 @@ const actions = {
       if (!old) { if (c.students.length >= MAX_STUDENTS) fail('too_many_students'); c.students.push(p); added++; }
       else if (old.name !== p.name) { old.name = p.name; changed++; }
     }
-    dropRequests(c, r => c.students.some(p => p.id === r.id)); // on the list now
     if (added || changed) touch(c);
     return { added, changed, bad: bad.slice(0, 20), foreign: foreign.slice(0, 20) };
-  },
-  // A student who joined late asks for a place with the course's student code; one of its assistants decides.
-  requestJoin(s, u, { code }, now) {
-    need(u, 'student');
-    const wanted = digits(code).trim().toUpperCase();
-    const c = s.courses.find(x => studentCode(s, x) === wanted) || fail('bad_code');
-    if (c.students.some(p => p.id === u.studentId)) return { id: c.id, listed: true };
-    c.requests ||= [];
-    const fresh = !c.requests.some(r => r.user === u.id);
-    if (fresh) {
-      if (c.requests.length >= MAX_REQUESTS) fail('too_many');
-      c.requests.push({ user: u.id, id: u.studentId, name: u.name, at: now });
-    }
-    return { id: c.id, listed: false, fresh };
-  },
-  answerRequest(s, u, { course, student, accept }) {
-    const c = mine(s, u, course);
-    const asked = c.requests?.find(r => r.id === student) || fail('not_found');
-    if (accept) {
-      if (!c.students.some(p => p.id === asked.id)) {
-        if (c.students.length >= MAX_STUDENTS) fail('too_many_students');
-        c.students.push({ id: asked.id, name: asked.name });
-        touch(c);
-      }
-      confirmStudent(s, c, asked.id);
-    }
-    dropRequests(c, r => r === asked);
-    return { ok: true };
   },
   removeStudent(s, u, { course, student }) {
     const c = mine(s, u, course);
     enrolled(c, student);
     c.students = c.students.filter(x => x.id !== student);
-    delete c.att[student];
+    delete c.att[student]; delete c.gifts[student];
     for (const scores of Object.values(c.scores)) delete scores[student];
     if (c.log) for (const kind of ['grades', 'attendance']) c.log[kind] = c.log[kind].filter(line => line[1] !== student);
-    const a = accountOf(s, student);
-    if (a) c.confirmed = c.confirmed.filter(id => id !== a.id);
     s.audit.push({ at: Date.now(), by: u.id, what: 'remove_student', course: c.id, student });
     touch(c);
     return { ok: true };
   },
-  saveItem(s, u, { course, item, name, max }) {
+  saveItem(s, u, { course, item, name, max }, now) {
     const c = mine(s, u, course), label = english(name, 40), top = maxScore(max);
     if (c.items.some(i => i.id !== item && i.name.toLowerCase() === label.toLowerCase())) fail('item_exists');
     if (item) {
-      const found = c.items.find(i => i.id === item) || fail('not_found');
+      const found = itemIn(c, item);
       if (top !== null && Object.values(c.scores[item] || {}).some(v => v > top)) fail('max_low');
       found.name = label; found.max = top;
+      for (const id of Object.keys(c.gifts)) fit(c, id, item, now);
     } else {
       if (c.items.length >= 40) fail('bad_input');
       c.items.push({ id: nid(s, 'i'), name: label, max: top });
@@ -359,110 +413,129 @@ const actions = {
     touch(c);
     return { ok: true };
   },
-  removeItem(s, u, { course, item }) {
+  removeItem(s, u, { course, item }, now) {
     const c = mine(s, u, course);
-    c.items.some(i => i.id === item) || fail('not_found');
-    c.items = c.items.filter(i => i.id !== item);
+    itemIn(c, item);
     delete c.scores[item];
+    for (const id of Object.keys(c.gifts)) fit(c, id, item, now); // the bonus that was put on it is the student's again
+    c.items = c.items.filter(i => i.id !== item);
     // The minuses that were taken from it go with it.
     for (const box of Object.values(c.att).flatMap(Object.values)) if (box.from?.[item]) { box.minus -= box.from[item]; delete box.from[item]; }
-    s.audit.push({ at: Date.now(), by: u.id, what: 'remove_item', course: c.id, item });
+    s.audit.push({ at: now, by: u.id, what: 'remove_item', course: c.id, item });
     touch(c);
     return { ok: true };
   },
 
-  // via 'qr' means the student stood there with their own code, which also confirms their account.
-  attend(s, u, { course, week, student, present = true, via }, now) {
+  attend(s, u, { course, week, student, present = true }, now) {
     const c = mine(s, u, course), w = weekNo(week);
     enrolled(c, student);
     const box = cell(c, student, w);
     if (box.present !== !!present) {
       box.present = !!present;
-      note(c, 'attendance', [now, student, w, 0, bonusBalance(c, student), present ? 'Attendance' : 'Attendance cancelled']);
+      note(c, 'attendance', [now, student, w, 0, bonusLeft(c, student), present ? 'Attendance' : 'Attendance cancelled']);
     }
-    if (via === 'qr') confirmStudent(s, c, student);
     touch(c);
-    return { record: recordOf(c, student), status: statusOf(s, c, student) };
+    return told(c, student);
   },
   // A minus is taken from the bonus, the attendance or any grade item except the midterm. A negative amount takes it back.
-  adjust(s, u, { course, week, student, kind, amount = 1, from = 'bonus', via }, now) {
+  adjust(s, u, { course, week, student, kind, amount = 1, from = 'bonus' }, now) {
     const c = mine(s, u, course), w = weekNo(week);
     enrolled(c, student);
     if (!['bonus', 'minus'].includes(kind) || !Number.isInteger(amount) || !amount || Math.abs(amount) > 20) fail('bad_input');
     const moving = before => Math.max(0, Math.min(100, before + amount)) - before;
+    let back = 0; // bonus that a minus taken back leaves no room for
     if (kind === 'bonus') {
       const box = cell(c, student, w), moved = moving(box.bonus);
+      if (moved < 0 && c.gifts[student] && bonusLeft(c, student) + moved < 0) fail('bonus_spent'); // it is on a mark: it comes off that first
       box.bonus += moved;
-      if (moved) note(c, 'attendance', [now, student, w, moved, bonusBalance(c, student), `Bonus${moved < 0 ? ' taken back' : ''}`]);
+      if (moved) note(c, 'attendance', [now, student, w, moved, bonusLeft(c, student), `Bonus${moved < 0 ? ' taken back' : ''}`]);
     } else {
-      const item = ['bonus', 'attendance'].includes(from) ? null : c.items.find(i => i.id === from) || fail('not_found');
+      const item = ['bonus', 'attendance'].includes(from) ? null : itemIn(c, from);
       if (item && itemGroup(item.name) === 'mid') fail('minus_midterm');
-      const had = item ? net(c, student, from) : less(totals(c.att[student]).attended, taken(c.att[student]).attendance);
+      const had = item ? net(c, student, from) : stands(c, student).attended;
       if (amount > 0 && from !== 'bonus' && had < amount) fail('minus_none'); // only what is there can be taken
       const box = cell(c, student, w), places = box.from ||= box.minus ? { bonus: box.minus } : {};
-      const moved = moving(places[from] || 0), back = moved < 0 ? ' taken back' : '';
+      const moved = moving(places[from] || 0), undone = moved < 0 ? ' taken back' : '';
       places[from] = (places[from] || 0) + moved;
       if (!places[from]) delete places[from];
       box.minus += moved;
-      if (moved && item) note(c, 'grades', [now, student, item.name, had, net(c, student, from), `Minus${back}`]);
-      else if (moved) note(c, 'attendance', [now, student, w, from === 'bonus' ? -moved : 0, bonusBalance(c, student), from === 'bonus' ? `Minus${back}` : `Minus ${Math.abs(moved)} from attendance${back}`]);
+      if (item && moved < 0) back = fit(c, student, from, now);
+      if (moved && item) note(c, 'grades', [now, student, item.name, had, net(c, student, from), `Minus${undone}`]);
+      else if (moved) note(c, 'attendance', [now, student, w, from === 'bonus' ? -moved : 0, bonusLeft(c, student), from === 'bonus' ? `Minus${undone}` : `Minus ${Math.abs(moved)} from attendance${undone}`]);
     }
-    if (via === 'qr') confirmStudent(s, c, student);
     touch(c);
-    return { record: recordOf(c, student), status: statusOf(s, c, student) };
+    return { ...told(c, student), back };
   },
   score(s, u, { course, item, student, score }, now) {
-    const c = mine(s, u, course), found = c.items.find(i => i.id === item) || fail('not_found');
+    const c = mine(s, u, course);
     enrolled(c, student);
-    const v = toNumber(score);
-    if (!Number.isFinite(v) || v > (found.max ?? 1000)) fail('bad_score');
-    const before = net(c, student, item);
-    (c.scores[item] ||= {})[student] = v;
-    const after = net(c, student, item);
-    if (before !== after) note(c, 'grades', [now, student, found.name, before, after]);
+    const back = setMark(c, student, item, readMark(c, item, score), now);
     touch(c);
-    return { record: recordOf(c, student), status: statusOf(s, c, student) };
+    return { ...told(c, student), back };
+  },
+  // Several marks of one student at once, from the students page. An empty box takes a mark away. One wrong mark, and none is saved.
+  saveScores(s, u, { course, student, scores }, now) {
+    const c = mine(s, u, course), given = Object.entries(scores && typeof scores === 'object' ? scores : {});
+    enrolled(c, student);
+    if (!given.length) fail('bad_input');
+    const marks = given.map(([item, v]) => [itemIn(c, item).id, String(v ?? '').trim() ? readMark(c, item, v) : null]);
+    const back = marks.reduce((sum, [item, v]) => sum + setMark(c, student, item, v, now), 0);
+    touch(c);
+    return { ...told(c, student), back };
+  },
+  // Bonus goes on a mark for as long as the mark stays within what the item is out of. What is not put anywhere stays bonus. A negative amount takes it back.
+  give(s, u, { course, student, item, amount }, now) {
+    const c = mine(s, u, course), { name, max } = itemIn(c, item), n = typeof amount === 'number' ? round(amount) : NaN;
+    enrolled(c, student);
+    const before = net(c, student, item), had = c.gifts[student]?.[item] || 0;
+    if (!Number.isFinite(n) || !n || had + n < 0) fail('bad_input');
+    if (before === null) fail('not_marked');
+    if (n > bonusLeft(c, student) && n > 0) fail('bonus_short');
+    if (n > 0 && max !== null && round(before + n) > max) fail('bonus_room');
+    putGift(c, student, item, had + n);
+    note(c, 'grades', [now, student, name, before, net(c, student, item), n > 0 ? 'Bonus added' : 'Bonus taken back']);
+    note(c, 'attendance', [now, student, '', -n, bonusLeft(c, student), `Bonus ${n > 0 ? 'put on' : 'back from'} ${name}`]);
+    touch(c);
+    return told(c, student);
   },
 
-  confirm(s, u, { course, student }) {
-    const c = mine(s, u, course);
-    for (const p of student === 'all' ? c.students : [enrolled(c, student)]) confirmStudent(s, c, p.id);
-    return { ok: true };
-  },
-  // Frees a student ID that the wrong person registered, or one whose owner is locked out.
+  // Frees a student ID that the wrong person signed up with, or one whose owner is locked out. What is recorded for the ID stays.
   unlink(s, u, { course, student }) {
     const c = mine(s, u, course);
     enrolled(c, student);
     const a = accountOf(s, student) || fail('not_found');
-    c.confirmed = c.confirmed.filter(id => id !== a.id);
-    // Someone another assistant has already confirmed keeps their account.
-    if (s.courses.some(x => x.confirmed.includes(a.id) && !x.tas.includes(u.id))) return { kept: true };
     dropAccount(s, a.id);
     s.audit.push({ at: Date.now(), by: u.id, what: 'unlink', course: c.id, student });
-    return { kept: false };
+    return { ok: true };
   },
 };
+// The courses someone removed and may still bring back.
+const binOf = (s, u, now) => s.bin.filter(x => x.by === u.id && now - x.at < KEPT);
 
 const queries = {
   me(s, u, _, now) {
-    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, notify: u.notify, lang: u.lang, figure: u.figure || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
-      term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined };
+    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, whatsapp: u.whatsapp || '', notify: u.notify, lang: u.lang, figure: u.figure || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
+      term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined,
+      ...(u.role === 'ta' ? {
+        invites: s.courses.flatMap(c => c.invites.filter(x => x.user === u.id).map(x => ({ id: c.id, name: c.name, from: person(s, x.by)?.name || '' }))),
+        bin: binOf(s, u, now).map(x => ({ id: x.course.id, name: x.course.name, days: Math.ceil((x.at + KEPT - now) / 864e5) })),
+      } : {}) };
   },
   // New accounts that wait for the admin, oldest first, with what the courses' lists and the other accounts say about each ID.
   accounts(s, u) {
     need(u, 'admin');
-    const lists = new Map(s.courses.flatMap(c => c.students.map(p => [p.id, p.name]))), waiting = s.users.filter(x => x.state === 'pending'), times = {};
+    const names = new Map(s.courses.flatMap(c => c.students.map(p => [p.id, p.name]))), waiting = s.users.filter(x => x.state === 'pending'), times = {};
     for (const x of waiting) { const key = `${x.role} ${numberOf(x)}`; times[key] = (times[key] || 0) + 1; }
     return waiting.map(x => {
-      const listed = x.role === 'student' ? lists.get(x.studentId) : undefined;
+      const listed = x.role === 'student' ? names.get(x.studentId) : undefined;
       return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: holderOf(s, x.role, numberOf(x)) ? 'used' : times[`${x.role} ${numberOf(x)}`] > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
     });
   },
-  // The weeks of the assistants who teach a student, once an assistant of the course has confirmed the account.
+  // The weeks of the assistants who teach a student.
   taSchedules(s, u, _, now) {
     need(u, 'student');
-    const enrolledIn = s.courses.filter(c => c.students.some(p => p.id === u.studentId)), tas = new Map();
-    for (const c of enrolledIn.filter(c => c.confirmed.includes(u.id))) {
+    const tas = new Map();
+    for (const c of s.courses.filter(c => lists(c, u))) {
       for (const ta of c.tas.map(id => person(s, id)).filter(Boolean)) {
         const days = ta.days || {}, open = Object.entries(ta.schedule).filter(([key]) => !days[key.split(':')[0]]);
         const row = tas.get(ta.id) || { id: ta.id, name: ta.name, courses: [], periods: ta.periods, days, term: termOfUser(s, ta, now), schedule: Object.fromEntries(open) };
@@ -470,37 +543,42 @@ const queries = {
         tas.set(ta.id, row);
       }
     }
-    return { tas: [...tas.values()], waiting: askedBy(s, u).length > 0 || enrolledIn.some(c => !c.confirmed.includes(u.id)) };
+    return { tas: [...tas.values()] };
   },
   courses(s, u) {
-    if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, students: c.students.length, tas: c.tas.length, waiting: c.students.filter(p => statusOf(s, c, p.id) === 'waiting').length + (c.requests?.length || 0) }));
-    const listed = s.courses.filter(c => c.students.some(p => p.id === u.studentId)).map(c => ({ id: c.id, name: c.name, tas: staffOf(s, c), confirmed: c.confirmed.includes(u.id) }));
-    return [...listed, ...askedBy(s, u).map(c => ({ id: c.id, name: c.name, tas: staffOf(s, c), confirmed: false, requested: true }))];
+    if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, students: c.students.length, tas: c.tas.length }));
+    return s.courses.filter(c => lists(c, u)).map(c => ({ id: c.id, name: c.name, tas: staffOf(s, c) }));
+  },
+  // Who has a staff ID, for an assistant about to ask them in.
+  findTa(s, u, { number }) {
+    need(u, 'ta');
+    const other = holderOf(s, 'ta', cleanId(number)) || fail('no_ta');
+    return { id: other.id, name: other.name };
   },
   course(s, u, { course }) {
     if (u.role === 'ta') {
       const c = mine(s, u, course);
       return {
-        id: c.id, name: c.name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), studentCode: studentCode(s, c), groupLink: c.groupLink, whatsapp: c.contacts[u.id] || '', sheet: c.sheet, synced: c.syncedRev === c.rev,
-        requests: (c.requests || []).map(r => ({ id: r.id, name: r.name, email: person(s, r.user)?.email || '' })),
+        id: c.id, name: c.name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, whatsapp: u.whatsapp || '', sheet: c.sheet, synced: c.syncedRev === c.rev, owner: c.tas[0] === u.id,
         tas: c.tas.map(id => ({ id, name: person(s, id)?.name || '', email: person(s, id)?.email || '', me: id === u.id })),
-        students: [...c.students].sort(byId).map(p => { const status = statusOf(s, c, p.id); return { id: p.id, name: p.name, status, ...(status === 'waiting' ? { email: accountOf(s, p.id).email, registered: accountOf(s, p.id).name } : {}), ...recordOf(c, p.id) }; }),
+        invites: c.invites.map(x => ({ user: x.user, name: person(s, x.user)?.name || '' })),
+        students: [...c.students].sort(byId).map(p => { const a = accountOf(s, p.id); return { id: p.id, name: p.name, member: !!a, whatsapp: a?.whatsapp || '', ...structuredClone(recordOf(c, p.id)) }; }),
         items: c.items,
       };
     }
-    // A student sees their own line, and only once an assistant of this course has confirmed who they are.
+    // A student sees the line of their own ID, and nothing of anyone else's.
     const c = courseOf(s, course);
-    if (!c.students.some(p => p.id === u.studentId)) fail('forbidden');
-    const confirmed = c.confirmed.includes(u.id);
-    const base = { id: c.id, name: c.name, confirmed, groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', whatsapp: c.contacts[id] || '' })) };
-    if (!confirmed) return base;
-    const own = recordOf(c, u.studentId), off = taken(own.weeks);
-    return { ...base, items: c.items.map(i => ({ id: i.id, name: i.name, max: i.max, score: net(c, u.studentId, i.id), minus: off.items[i.id] || 0 })), weeks: own.weeks, ...totals(own.weeks) };
+    if (!lists(c, u)) fail('forbidden');
+    const own = structuredClone(recordOf(c, u.studentId)), now = standing(own);
+    return {
+      id: c.id, name: c.name, groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', whatsapp: person(s, id)?.whatsapp || '' })),
+      items: c.items.map(i => ({ id: i.id, name: i.name, max: i.max, score: now.mark(i.id), minus: now.off.items[i.id] || 0, plus: own.gifts[i.id] || 0 })), weeks: own.weeks, ...totals(own.weeks), left: now.left,
+    };
   },
   // Everything the course workbook is made of, for its assistants only.
   gradebook(s, u, { course }) {
-    const c = mine(s, u, course), { name, students, items, att, scores, log } = c;
-    return { course: structuredClone({ name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), students, items, att, scores, log }), staff: staffOf(s, c) };
+    const c = mine(s, u, course), { name, students, items, att, scores, gifts, log } = c;
+    return { course: structuredClone({ name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), students, items, att, scores, gifts, log }), staff: staffOf(s, c) };
   },
   scan(s, u, { course, token }) {
     const c = mine(s, u, course), id = readQr(s, token), found = c.students.find(p => p.id === id);

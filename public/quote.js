@@ -1,7 +1,7 @@
 // A line that is new each time the site is opened: a quotation, a hard moment in the life of someone well known, or a lesson from one.
 // Its words come in one after another; nothing else moves.
 // The lines are in quotes.json and moments.json, the people in people.json: all three can grow without touching the code.
-import { S, t, h, esc, bdi, icon, store, still, slideAway, $ } from './ui.js';
+import { S, t, h, esc, bdi, icon, store, still, slideAway, call, toast, $ } from './ui.js';
 import { pickLine, personOf, speaker } from './util.js';
 import { introOver } from './intro.js';
 
@@ -12,15 +12,15 @@ const READING = 280;   // milliseconds to read a word: a story's name waits unti
 const GUESSING = 1700; // and a moment more to guess
 let library = null, people = {}, chosen = null, played = false, leftAt = 0;
 
-// The next line nobody has seen on this device.
-export async function nextLine() {
+// The next line nobody has seen on this device: of any kind, or only a quotation, or only a story.
+export async function nextLine(kind) {
   library ||= S.api.library();
   let all;
   try { all = await library; } catch { library = null; return null; }
   people = all.people;
   let seen = [];
   try { seen = JSON.parse(store.get('eru-quotes')) || []; } catch {}
-  const next = pickLine([...all.quotes, ...all.moments], seen);
+  const next = pickLine([...all.quotes, ...all.moments].filter(x => !kind || lineKind(x) === kind), seen);
   store.set('eru-quotes', JSON.stringify(next.seen));
   return next.line;
 }
@@ -64,7 +64,8 @@ export function keepSecret(el, line, wait = 0) {
 
 const card = line => `<section class="quote" aria-label="${h(lineKind(line))}" style="--size:${lineSize(line)}px;--tone:${tone(line)}">
     <button class="q-close" data-tip="close_line" aria-label="${h('close')}">${icon('x')}</button>
-    ${lineHtml(line)}</section>`;
+    ${lineHtml(line)}
+    <div class="q-acts"><button data-tip="another_quote" data-kind="quote">${icon('quote', true)}${h('another_quote')}</button><button data-tip="a_story" data-kind="moment">${icon('moment', true)}${h('a_story')}</button><button data-tip="quotes_stop">${icon('eye_off')}${h('quotes_stop')}</button></div></section>`;
 // The line standing on the home page, for whoever holds it.
 export const standing = () => chosen;
 
@@ -73,10 +74,7 @@ export async function showQuote() {
   if (!S.me.quotes) return;   // turned off on the account page
   const line = await (chosen ||= nextLine()), slot = $('#quote');
   if (!line || !slot) return;
-  slot.innerHTML = card(line);
-  const el = slot.firstElementChild;
-  slideAway(el, () => dismiss(slot));
-  el.querySelector('.q-close').onclick = () => { el.classList.add('leaving'); setTimeout(() => dismiss(slot), still() ? 0 : 200); };
+  const el = draw(slot, line);
   if (played || still()) return;
   el.classList.add('waiting');
   await introOver();
@@ -84,13 +82,34 @@ export async function showQuote() {
   await new Promise(done => setTimeout(done, 220));   // the page has settled
   if (played || !el.isConnected) return;
   played = true;
+  el.classList.remove('waiting');
+  play(el, line);
+}
+// Puts a line in its place, with what can be done with it: another one, a story, or none at all from now on.
+function draw(slot, line) {
+  slot.innerHTML = card(line);
+  const el = slot.firstElementChild, leave = () => { el.classList.add('leaving'); setTimeout(() => dismiss(slot), still() ? 0 : 200); };
+  slideAway(el, () => dismiss(slot));
+  el.querySelector('.q-close').onclick = leave;
+  for (const b of el.querySelectorAll('[data-kind]')) b.onclick = () => change(slot, b.dataset.kind);
+  el.querySelector('[data-tip=quotes_stop]').onclick = async () => { if (!await call('setPrefs', { quotes: false })) return; S.me.quotes = false; leave(); toast(t('quotes_stopped')); };
+  return el;
+}
+function play(el, line) {
+  if (still()) return;
   const words = el.querySelectorAll('.q-main span').length, beat = Math.min(BEAT, SPREAD / words);
   el.style.setProperty('--beat', `${beat}ms`); el.style.setProperty('--end', `${Math.round(beat * words)}ms`);
-  el.classList.replace('waiting', 'playing');
+  el.classList.add('playing');
   keepSecret(el, line, 700);
 }
+async function change(slot, kind) {
+  const line = await nextLine(kind);
+  if (!line || !slot.isConnected) return;   // without internet the one that stands there stays
+  chosen = line; played = true;
+  play(draw(slot, line), line);
+}
 
-// Gone until the next opening; what is below moves up.
+// Gone until the next opening, or until it is wanted again; what is below moves up.
 function dismiss(slot) {
   chosen = Promise.resolve(null);
   slot.style.height = `${slot.offsetHeight}px`;

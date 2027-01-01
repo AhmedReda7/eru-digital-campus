@@ -1,5 +1,22 @@
 # سجل التغييرات
 
+## 1.15.0 — One ID for everything, bonus where it is wanted, and a PDF of marks
+- The student ID is the only link. An assistant adds a name and an ID, early or late, and the student is on the sheet in order of ID. Whoever has an account with that ID sees the course and their grades by themselves. Asking for a place with a code and confirming students are gone. So is the students' course code.
+- Grades: the student stays when the assistant goes to another item, and the box empties only for the next one on the same item. The attendance page says why recording by ID is faster and surer than scanning.
+- Phones no longer offer a saved password over the ID box. Only the sign-in boxes are boxes a password manager reads.
+- Bonus can be put on marks: the site asks which mark and how much, and never passes what the mark is out of. It says why an amount does not fit. What is not used stays bonus, and what was put on a mark can be taken back. If a mark, a minus or a maximum changes, bonus that no longer fits goes back by itself. The total does not change.
+- The students page opens every mark of a student to be changed or cleared, with their bonus, and WhatsApp if they gave it.
+- A PDF of marks: one item or more, with attendance if wanted, by name and ID or by ID alone. It is saved or sent from the phone, and one tap opens the course's WhatsApp group.
+- A course can be deleted by whoever made it, after a warning that says what goes with it, and brought back within seven days. Other assistants can leave it. An assistant is asked into a course by their ID and accepts, or still joins with the code.
+- Section number and term are gone from the course and its sheet.
+- A long press on a grade item says what it is out of and offers to change it.
+- WhatsApp, optional, when signing up and on the account page. An assistant's shows to their students, a student's only to their assistants.
+- The account page links to Moodle and the SIS, and for students to the faculty's two Telegram bots. An account can be deleted for good, with its password.
+- The other language is one tap away at the top of every page, and what is being typed stays.
+- The quotation card has three buttons: another quotation, a story, and off.
+- The admin's "approve all" leaves out a student whose name is not the one on a course's list.
+- Fixed: an assistant who leaves a course loses its Google Sheet too. Long messages at the top are no longer squeezed into a narrow column. A long English name on an Arabic page is cut at its end, not at its beginning.
+
 ## 1.14.0 — A new look, flat and without blue
 - Black on white, or white on black, with one accent: the red of the university's logo. The blue-violet-red gradients, the tinted cards and the glows are gone from every page, the opening and the app icon.
 - All icons are new, from one family (MingCute): an outline at rest, solid when chosen or on. None of them stands in a coloured tile any more.

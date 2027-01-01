@@ -15,8 +15,7 @@ test('every icon a screen asks for is drawn, and what is chosen has a solid one'
     const code = read(file);
     for (const [, args] of code.matchAll(/\b(?:icon|ring|empty)\(([^()]*)/g)) {
       const names = [...args.replace(/=== '\w+'/g, '').matchAll(/'(\w+)'/g)].map(m => m[1]);
-      names.forEach(n => asked.add(n));
-      if (/, true$/.test(args.trim())) names.forEach(n => solid.add(n));
+      names.forEach(n => (/, true$/.test(args.trim()) ? solid : asked).add(n));
     }
     for (const [, name] of code.matchAll(/\bic(?:on)?: '(\w+)'/g)) asked.add(name);
   }
@@ -26,7 +25,7 @@ test('every icon a screen asks for is drawn, and what is chosen has a solid one'
   for (const [, name] of read('views/account.js').matchAll(/\['\w*', '(\w+)', '\w+'\]/g)) asked.add(name);
   assert.ok(asked.size > 35, `only ${asked.size} icons found: has the way they are written changed?`);
   assert.deepEqual([...asked].filter(n => !drawn(n)), []);
-  assert.deepEqual([...solid].filter(n => icon(n, true) === icon(n)), []);
+  assert.deepEqual([...solid].filter(n => !drawn(n, true) || icon(n, true) === icon(n)), []);
 });
 
 test('colours are flat, and none is blue or violet', () => {

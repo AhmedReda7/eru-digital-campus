@@ -44,7 +44,7 @@ function google() {
   const context = {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
     SpreadsheetApp: { create: makeBook, openById: id => books.get(id) || (() => { throw new Error('gone'); })(), ProtectionType: { SHEET: 'SHEET' }, BorderStyle: { SOLID: 'SOLID', SOLID_MEDIUM: 'SOLID_MEDIUM' } },
-    DriveApp: { getFileById: id => ({ addEditor(email) { if (email.includes('nogoogle')) throw new Error('no account'); books.get(id).editors.push(email); } }) },
+    DriveApp: { getFileById: id => ({ addEditor(email) { if (email.includes('nogoogle')) throw new Error('no account'); books.get(id).editors.push(email); }, removeEditor(email) { const { editors } = books.get(id); editors.splice(editors.indexOf(email), 1); } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ setMimeType: () => ({ text }) }) },
     MailApp: { sendEmail: (to, subject, body) => mails.push({ to, subject, body }), getRemainingDailyQuota: () => 100 },
@@ -121,15 +121,15 @@ test('one sheet per course, shared with its assistants, rewritten on change, nev
   const book = g.books.get([...g.books.keys()][0]);
   assert.deepEqual(book.editors, ['ta@eru.test']);
   assert.deepEqual(book.sheets.map(x => x.name), ['Sheet1', 'GradeLog', 'AttendanceLog']);
-  const [marks, grades] = book.sheets, heading = marks.rows[11], col = title => heading.indexOf(title);
+  const [marks, grades] = book.sheets, heading = marks.rows[10], col = title => heading.indexOf(title);
   assert.equal(marks.rows[0][3], 'Student Course Attendance');
-  assert.deepEqual([marks.rows[13][col('Code')], marks.rows[13][col('Student Name')], marks.rows[13][col('Quiz 1 (10)')]], ['0012345', 'Ali', '']);
-  assert.match(marks.rows[13][col('Attendance')], /^=SUM\(D14:N14\)$/);
-  assert.match(marks.rows[13].at(-1), /^=SUM\(/);
-  assert.equal(marks.rows[14][col('Student Name')], "'=cmd"); // typed text never becomes a formula
-  assert.ok(marks.formats.some(f => f.at(-1) === '@' && f[0] === 14 && f[1] === 2)); // IDs keep their leading zeros
-  assert.ok(marks.merges.length > 40);
-  assert.deepEqual(marks.frozen, [13, 3]);
+  assert.deepEqual([marks.rows[12][col('Code')], marks.rows[12][col('Student Name')], marks.rows[12][col('Quiz 1 (10)')]], ['0012345', 'Ali', '']);
+  assert.match(marks.rows[12][col('Attendance')], /^=SUM\(D13:N13\)$/);
+  assert.match(marks.rows[12].at(-1), /^=SUM\(/);
+  assert.equal(marks.rows[13][col('Student Name')], "'=cmd"); // typed text never becomes a formula
+  assert.ok(marks.formats.some(f => f.at(-1) === '@' && f[0] === 13 && f[1] === 2)); // IDs keep their leading zeros
+  assert.ok(marks.merges.length > 30);
+  assert.deepEqual(marks.frozen, [12, 3]);
   assert.equal(marks.gridlines, false);
   assert.equal(marks.stacked.length, 1); // "Total", written downwards
   assert.equal(marks.protections[0].warning, true);
@@ -146,12 +146,19 @@ test('one sheet per course, shared with its assistants, rewritten on change, nev
   assert.equal(g.books.size, 1);
   assert.deepEqual(again.failed, ['b@nogoogle.test']);
   assert.deepEqual(book.editors, ['ta@eru.test', 'c@eru.test']);
-  assert.equal(marks.rows[13][col('Quiz 1 (10)')], 9);
+  assert.equal(marks.rows[12][col('Quiz 1 (10)')], 9);
   assert.deepEqual(here(grades.rows[1].slice(1)), ['0012345', 'Ali', 'Quiz 1', '', 9, 'Added']);
   assert.equal(marks.rows[6].find(v => String(v).startsWith('Eng.')), 'Eng. A One, Eng. B Two, Eng. C Three');
   g.post({ action: 'sync', key, ...old }); // arrives late
-  assert.equal(marks.rows[13][col('Quiz 1 (10)')], 9);
+  assert.equal(marks.rows[12][col('Quiz 1 (10)')], 9);
+  assert.deepEqual(book.editors, ['ta@eru.test', 'c@eru.test']);
   assert.equal(marks.protections.length, 1);
+
+  // Whoever leaves the course loses its sheet. Someone the owner added by hand does not.
+  book.editors.push('byhand@eru.test');
+  run(s, third, 'leaveCourse', { course });
+  sync();
+  assert.deepEqual(book.editors, ['ta@eru.test', 'byhand@eru.test']);
 });
 
 test('the reset code goes out by mail', () => {

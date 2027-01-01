@@ -1,5 +1,5 @@
 // What a student sees: their own code, and their own grades.
-import { S, tell, tip, t, h, esc, icon, bdi, listed, call, topbar, empty, ring, avatar, colorOf, qrSvg } from '../ui.js';
+import { S, tell, tip, t, h, esc, icon, bdi, named, listed, call, topbar, empty, avatar, colorOf, qrSvg } from '../ui.js';
 import { WEEKS, MIDTERM } from '../core.js';
 
 export async function qr() {
@@ -18,10 +18,9 @@ const contact = c => {
 
 export async function studentCourse(id) {
   const c = await call('course', { course: id }); if (!c) return '';
-  const head = `${topbar(bdi(c.name), { back: '#/courses' })}<section class="hero">${avatar(c.name, 'xl')}<p>${listed(c.tas.map(x => bdi(x.name)))}</p></section>${contact(c)}`;
-  if (!c.confirmed) return `${head}<div class="locked">${ring('lock')}<h2>${h('waiting_title')}</h2><p>${h('waiting_text')}</p><a class="btn primary" href="#/qr">${icon('qr')}${h('my_qr')}</a></div>`;
+  const head = `${topbar(named(c.name), { back: '#/courses' })}<section class="hero">${avatar(c.name, 'xl')}<p>${listed(c.tas.map(x => bdi(x.name)))}</p></section>${contact(c)}`;
   const placeName = from => ({ bonus: t('place_bonus'), attendance: t('place_attendance') })[from] || c.items.find(i => i.id === from)?.name || '';
-  tell.grade = el => { const x = c.items[el.dataset.n]; return { title: x.name, text: x.score === null ? '' : `${x.score}${x.max ? ` / ${x.max} · ${Math.round(100 * x.score / x.max)}%` : ''}`, note: x.score === null ? tip('no_score') : x.minus ? `${t('minus')} −${x.minus}` : '' }; };
+  tell.grade = el => { const x = c.items[el.dataset.n]; return { title: x.name, text: x.score === null ? '' : `${x.score}${x.max ? ` / ${x.max} · ${Math.round(100 * x.score / x.max)}%` : ''}`, note: x.score === null ? tip('no_score') : [x.plus && `${t('bonus')} +${x.plus}`, x.minus && `${t('minus')} −${x.minus}`].filter(Boolean) }; };
   tell.weekday = el => {
     const n = Number(el.dataset.n), w = c.weeks[n] || {}, title = t('week_n', { n });
     if (n === MIDTERM) return { title, note: tip('midterm_week') };
@@ -29,7 +28,7 @@ export async function studentCourse(id) {
   };
   const grades = c.items.length ? `<ul class="grades">${c.items.map((x, i) => {
     const done = x.score !== null, pct = done && x.max ? Math.round(100 * x.score / x.max) : done ? 100 : 0;
-    return `<li class="grade ${done ? '' : 'pending'}" data-tip="grade" data-n="${i}" style="--i:${i};--p:${pct}"><span>${bdi(x.name)}</span><b dir="ltr">${done ? x.score : '—'}${x.max ? `<small>/${x.max}</small>` : ''}${x.minus ? `<em class="down">−${x.minus}</em>` : ''}</b></li>`;
+    return `<li class="grade ${done ? '' : 'pending'}" data-tip="grade" data-n="${i}" style="--i:${i};--p:${pct}"><span>${bdi(x.name)}</span><b dir="ltr">${done ? x.score : '—'}${x.max ? `<small>/${x.max}</small>` : ''}${x.plus ? `<em class="up">+${x.plus}</em>` : ''}${x.minus ? `<em class="down">−${x.minus}</em>` : ''}</b></li>`;
   }).join('')}</ul>` : empty('chart', '', `<p>${h('no_grades_yet')}</p>`);
   const dots = Array.from({ length: WEEKS }, (_, i) => {
     const w = c.weeks[i + 1], mid = i + 1 === MIDTERM, minus = (w?.from ? (w.from.bonus || 0) + (w.from.attendance || 0) : w?.minus) || 0;   // one taken from a mark is written on that mark
@@ -37,6 +36,6 @@ export async function studentCourse(id) {
   }).join('');
   return `${head}<h2 class="section">${h('grades')}</h2>${grades}
     <h2 class="section">${h('attendance')}</h2>
-    <div class="att-summary"><p data-tip="attended"><b>${c.attended}</b><span>${h('attended')}</span></p><p class="up" data-tip="bonus_sum"><b dir="ltr">+${c.bonus}</b><span>${h('bonus')}</span></p><p class="down" data-tip="minus_sum"><b dir="ltr">−${c.minus}</b><span>${h('minus')}</span></p></div>
+    <div class="att-summary"><p data-tip="attended"><b>${c.attended}</b><span>${h('attended')}</span></p><p class="up" data-tip="bonus_sum"><b dir="ltr">+${c.bonus}</b><span>${h('bonus')}${c.items.some(x => x.plus) ? ` · ${h('bonus_left_n', { n: c.left })}` : ''}</span></p><p class="down" data-tip="minus_sum"><b dir="ltr">−${c.minus}</b><span>${h('minus')}</span></p></div>
     <ol class="weeks" aria-label="${h('attendance')}">${dots}</ol>`;
 }

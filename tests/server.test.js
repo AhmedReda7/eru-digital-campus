@@ -71,7 +71,7 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
 
   const course = (await rpc(made.cookie, 'createCourse', { name: 'DS' })).body.result.id;
   await rpc(made.cookie, 'addStudents', { course, text: '900001 Mariam Fathy' });
-  assert.equal((await rpc(stu.cookie, 'course', { course })).body.result.confirmed, false);
+  assert.deepEqual((await rpc(stu.cookie, 'course', { course })).body.result.items, []); // on the list by ID, so it opens
   assert.equal((await rpc(stu.cookie, 'createCourse', { name: 'x' })).status, 403);
   assert.equal((await rpc(stu.cookie, 'attend', { course, week: 1, student: '900001' })).status, 403);
   assert.equal((await rpc(stu.cookie, 'constructor')).status, 400);
@@ -191,7 +191,7 @@ test('course sheets follow changes, and a failure is reported and caught up late
   assert.equal((await post('tick', { key: 'bridge-key' })).body.synced, 1);
   assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.synced, true);
   const marks = bridge.calls.at(-1).tabs[0].rows;
-  assert.deepEqual([marks[13][1].v, marks[13][3].v], ['900001', 1]); // the first student attended week 1
+  assert.deepEqual([marks[12][1].v, marks[12][3].v], ['900001', 1]); // the first student attended week 1
 });
 
 test('a forgotten password is reset with a mailed code, inside the site', async t => {
@@ -314,20 +314,48 @@ test('only the push services of browsers are accepted', () => {
   for (const bad of ['http://fcm.googleapis.com/x', 'https://fcm.googleapis.com:8443/x', 'https://fcm.googleapis.com.evil.test/x', 'https://127.0.0.1/x', 'https://metadata.google.internal/x', 'nonsense']) assert.equal(pushTarget({ endpoint: bad, keys }), null, bad);
 });
 
-test('a join request rings the assistant once, and course codes cannot be guessed at speed', async t => {
+test('an invitation rings the colleague once, and neither codes nor staff IDs can be guessed at speed', async t => {
   const sent = [];
-  const push = () => async (sub, payload) => { sent.push(JSON.parse(payload)); };
+  const push = () => async (sub, payload) => { sent.push([sub.endpoint, JSON.parse(payload)]); };
   const { post, rpc, join } = await start(t, { store: fileStore(null), push });
-  const ta = await join({ role: 'ta', email: 'ta@eru.test', lang: 'en' });
-  await post('push-key', {}, ta.cookie);
-  await post('push', { sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/phone', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } } }, ta.cookie);
+  const ta = await join({ role: 'ta', email: 'ta@eru.test' }), mona = await join({ role: 'ta', name: 'Mona Adel', email: 'mona@eru.test', lang: 'en' });
+  for (const [who, phone] of [[ta, 'mine'], [mona, 'hers']]) {
+    await post('push-key', {}, who.cookie);
+    await post('push', { sub: { endpoint: `https://fcm.googleapis.com/fcm/send/${phone}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } } }, who.cookie);
+  }
   const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
-  const code = (await rpc(ta.cookie, 'course', { course })).body.result.studentCode;
-  const stu = await join({ role: 'student', name: 'Late One', studentId: '900000', email: 'late@eru.test' });
-  assert.equal((await rpc(stu.cookie, 'requestJoin', { code })).body.result.listed, false);
-  assert.equal((await rpc(stu.cookie, 'requestJoin', { code })).status, 200);
-  assert.deepEqual(sent, [{ title: 'Join request: Late One', body: '900000 · DS', tag: 'eru-join-900000' }]);
-  assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.requests.length, 1);
-  for (let i = 0; i < 8; i++) assert.equal((await rpc(stu.cookie, 'requestJoin', { code: 'ZZZZZZ' })).body.error, 'bad_code');
-  assert.equal((await rpc(stu.cookie, 'requestJoin', { code })).status, 429);
+  assert.equal((await rpc(ta.cookie, 'findTa', { number: '700002' })).body.result.name, 'Mona Adel');
+  for (let i = 0; i < 2; i++) assert.equal((await rpc(ta.cookie, 'inviteTa', { course, number: '700002' })).status, 200);
+  assert.deepEqual(sent, [['https://fcm.googleapis.com/fcm/send/hers', { title: 'Ahmed Samy adds you to DS', body: 'Open Courses to accept', tag: `eru-invite-${course}` }]]);
+  assert.equal((await rpc(mona.cookie, 'answerInvite', { course, accept: true })).body.result.id, course);
+
+  for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, 'findTa', { number: '799999' })).body.error, 'no_ta');
+  for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, 'joinCourse', { code: 'ZZZZZZZ' })).body.error, 'bad_code');
+  for (const [name, args] of [['findTa', { number: '700002' }], ['inviteTa', { course, number: '700002' }], ['joinCourse', { code: 'x' }]]) assert.equal((await rpc(ta.cookie, name, args)).status, 429, name);
+  assert.equal((await rpc(mona.cookie, 'findTa', { number: '700001' })).status, 200); // hers are counted apart
+});
+
+for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglite]]) test(`${label}: an account is deleted by its owner only, with the password, and its ID is free again`, async t => {
+  const { post, rpc, join } = await start(t, { store: make() }), pw = password();
+  const ta = await join({ role: 'ta', email: 'ta@eru.test' }), stu = await join({ role: 'student', name: 'Mariam Adel', studentId: '900001', email: 'm@eru.test', password: pw });
+  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
+  await rpc(ta.cookie, 'addStudents', { course, text: '900001 Mariam Adel' });
+  await rpc(ta.cookie, 'saveItem', { course, name: 'Quiz 1', max: 10 });
+  const item = (await rpc(ta.cookie, 'course', { course })).body.result.items[0].id;
+  await rpc(ta.cookie, 'score', { course, item, student: '900001', score: 8 });
+
+  assert.equal((await post('erase', { password: pw })).status, 401);
+  assert.equal((await post('erase', { password: BOSS.password }, (await post('login', BOSS)).cookie)).status, 403);
+  assert.deepEqual([(await post('erase', {}, stu.cookie)).body.error, (await post('erase', { password: 'wrong-pass' }, stu.cookie)).body.error], ['wrong_password', 'wrong_password']);
+  const elsewhere = await post('login', { email: 'm@eru.test', password: pw });
+  const done = await post('erase', { password: pw }, stu.cookie);
+  assert.equal(done.status, 200);
+  assert.match(done.raw, /Max-Age=0/);
+  for (const { cookie } of [stu, elsewhere]) assert.equal((await rpc(cookie, 'me')).status, 401);
+  assert.equal((await post('login', { email: 'm@eru.test', password: pw })).status, 401);
+  assert.equal((await rpc(ta.cookie, 'course', { course })).body.result.students[0].scores[item], 8);
+  const again = await join({ role: 'student', name: 'Mariam Adel', studentId: '900001', email: 'm@eru.test' });
+  assert.equal((await rpc(again.cookie, 'course', { course })).body.result.items[0].score, 8);
+  for (let i = 0; i < 5; i++) assert.equal((await post('erase', { password: 'wrong-pass' }, ta.cookie)).status, 400);
+  assert.equal((await post('erase', { password: 'wrong-pass' }, ta.cookie)).status, 429);
 });

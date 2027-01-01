@@ -5,11 +5,9 @@ const UNIVERSITY = ['Egyptian Russian University', 'الجامعة المصري�
 // How each kind of cell looks, and the colours of the lines. The Google script and the .xlsx writer read the same list.
 export const STYLES = {
   title: { bold: true, size: 18, align: 'center' },
-  subtitle: { size: 12, align: 'center' },
   university: { bold: true, size: 12, align: 'center' },
   label: { bold: true },
   value: {},
-  season: { bold: true },
   group: { bold: true, size: 11, align: 'center' },
   subgroup: { align: 'center' },
   total: { bold: true, align: 'center', stack: true },
@@ -37,6 +35,8 @@ export function itemGroup(name) {
   return /\bquiz/i.test(name) && !/\b(lab|practical)/i.test(name) ? 'quiz' : 'work';
 }
 
+export const round = n => Math.round(n * 100) / 100; // halves and quarters of a mark add up exactly
+export const totals = weeks => Object.values(weeks || {}).reduce((t, w) => ({ attended: t.attended + (w.present ? 1 : 0), bonus: t.bonus + w.bonus, minus: t.minus + w.minus }), { attended: 0, bonus: 0, minus: 0 });
 // What the minuses of a student were taken from. One given without a place comes off the bonus.
 export function taken(weeks) {
   const off = { bonus: 0, attendance: 0, items: {} };
@@ -47,7 +47,18 @@ export function taken(weeks) {
   return off;
 }
 // A mark, or the weeks attended, with its minuses off it. Neither goes below zero.
-export const less = (mark, minus) => Math.max(0, mark - minus);
+export const less = (mark, minus) => Math.max(0, round(mark - minus));
+// All that a course holds about one student.
+export const recordOf = (course, id) => ({ weeks: course.att[id] || {}, scores: Object.fromEntries(course.items.filter(i => course.scores[i.id]?.[id] !== undefined).map(i => [i.id, course.scores[i.id][id]])), gifts: course.gifts?.[id] || {} });
+// One student as the sheet counts them: every mark with the bonus put on it and the minuses off it, and the bonus that is still on nothing.
+export function standing({ weeks, scores = {}, gifts = {} }) {
+  const all = totals(weeks), off = taken(weeks);
+  return {
+    attended: less(all.attended, off.attendance), bonus: all.bonus, minus: all.minus, off,
+    left: round(all.bonus - off.bonus - Object.values(gifts).reduce((t, n) => t + n, 0)),
+    mark: id => scores[id] === undefined ? null : less(scores[id] + (gifts[id] || 0), off.items[id] || 0),
+  };
+}
 
 const titled = name => /^(eng|dr|prof|mr|mrs|ms|miss)\b\.?/i.test(name) ? name : `Eng. ${name}`;
 const two = n => String(n).padStart(2, '0');
@@ -76,6 +87,8 @@ function grid(name, cols) {
   return tab;
 }
 
+// Where the sheet's parts begin: the course card, the group headings, the column headings and the first student.
+const CARD = 5, GROUPS = 9, HEADS = 11, FIRST = 13;
 function marksSheet(course, { staff, weeks }) {
   const of = group => course.items.filter(i => itemGroup(i.name) === group);
   // Wide enough for the longest word of the name, so headings never break inside a word.
@@ -95,52 +108,45 @@ function marksSheet(course, { staff, weeks }) {
 
   // The heading: what the sheet is on the left, whose it is on the right, a rule under both.
   const split = weekFirst + 7;
-  tab.span(1, weekFirst, 1, split, 'Student Course Attendance', 'title');
-  tab.span(2, weekFirst, 2, split, [course.term.season, course.term.year].filter(Boolean).join(' - '), 'subtitle');
+  tab.span(1, weekFirst, 3, split, 'Student Course Attendance', 'title');
   [...UNIVERSITY, course.faculty].forEach((line, i) => tab.span(i + 1, split + 1, i + 1, last, line, 'university'));
   tab.boxes.push([3, 2, 3, last, 'rule']); // under the third line: row 5 has lines of its own
   tab.heights = { 1: 26, 2: 20, 3: 20, 4: 8, 8: 8 };
 
-  // The course card: two pairs of label and value on each of three lines.
+  // The course card: two pairs of label and value on a line, then its assistants on a line of their own.
   const valueEnd = weekFirst + 6, label = valueEnd + 1, labelEnd = label + 2, value = labelEnd + 1;
-  [['College', course.faculty, 'Department', course.department], ['Course Code', course.courseCode, 'Course Name', course.name],
-    ['Section No', course.section, 'Staff Member', staff.map(titled).join(', ')]].forEach(([a, va, b, vb], i) => {
-    const r = 5 + i;
+  [['College', course.faculty, 'Department', course.department], ['Course Code', course.courseCode, 'Course Name', course.name]].forEach(([a, va, b, vb], i) => {
+    const r = CARD + i;
     tab.span(r, 2, r, 3, a, 'label'); tab.span(r, weekFirst, r, valueEnd, va, 'value');
     tab.span(r, label, r, labelEnd, b, 'label'); tab.span(r, value, r, last, vb, 'value');
   });
-  tab.boxes.push([5, 2, 7, last, 'light']);
+  tab.span(CARD + 2, 2, CARD + 2, 3, 'Staff Member', 'label'); tab.span(CARD + 2, weekFirst, CARD + 2, last, staff.map(titled).join(', '), 'value');
+  tab.boxes.push([CARD, 2, CARD + 2, last, 'light']);
 
-  tab.span(9, 2, 9, 3, course.term.season, 'season');
-  tab.span(9, weekFirst, 9, last, '', 'season');
-
-  // Group headings (rows 10 and 11), then one heading per column (rows 12 and 13).
-  tab.span(10, 2, 11, 3, '', 'group');
-  tab.span(10, weekFirst, 10, last, 'Class Work', 'group');
-  tab.span(11, weekFirst, 11, workFirst - 1, 'Attendance', 'subgroup');
-  tab.span(11, workFirst, 11, workLast, 'Class Work', 'subgroup');
-  if (mids.length) tab.span(11, midFirst, 11, midLast, 'Mi-T', 'group');
-  finals.forEach((_, i) => tab.span(11, midLast + 1 + i, 11, midLast + 1 + i, 'Final', 'group'));
-  tab.span(11, last, 13, last, 'Total', 'total');
+  // Group headings on two rows, then one heading per column, two rows high.
+  const under = GROUPS + 1;
+  tab.span(GROUPS, 2, under, 3, '', 'group');
+  tab.span(GROUPS, weekFirst, GROUPS, last, 'Class Work', 'group');
+  tab.span(under, weekFirst, under, workFirst - 1, 'Attendance', 'subgroup');
+  tab.span(under, workFirst, under, workLast, 'Class Work', 'subgroup');
+  if (mids.length) tab.span(under, midFirst, under, midLast, 'Mi-T', 'group');
+  finals.forEach((_, i) => tab.span(under, midLast + 1 + i, under, midLast + 1 + i, 'Final', 'group'));
+  tab.span(under, last, HEADS + 1, last, 'Total', 'total');
   columns.forEach((col, i) => {
     const c = i + 1;
     if (c < 2 || c === last) return;
-    tab.span(12, c, 13, c, col.title, 'head');
+    tab.span(HEADS, c, HEADS + 1, c, col.title, 'head');
   });
-  tab.heights[12] = 24; tab.heights[13] = 24;
+  tab.heights[HEADS] = 24; tab.heights[HEADS + 1] = 24;
 
   // One line per student. Totals are formulas, so they follow anything typed into the file later.
-  const FIRST = 14;
   course.students.forEach((p, n) => {
-    const r = FIRST + n, own = course.att[p.id] || {}, off = taken(own);
+    const r = FIRST + n, own = course.att[p.id] || {};
     tab.heights[r] = 30;
-    // Each mark is written with its own minuses already off it.
-    const given = Object.values(own).reduce((t, w) => t + w.bonus, 0), bonus = given - off.bonus;
-    const score = item => { const v = course.scores[item.id]?.[p.id]; return v === undefined ? undefined : less(v, off.items[item.id] || 0); };
-    const sum = list => list.reduce((t, x) => t + (typeof x === 'number' ? x : 0), 0);
-    const attended = less(Object.values(own).filter(w => w.present).length, off.attendance);
+    const now = standing(recordOf(course, p.id)), { off, attended, left } = now, score = item => now.mark(item.id) ?? undefined;
+    const sum = list => round(list.reduce((t, x) => t + (typeof x === 'number' ? x : 0), 0));
     const quizScores = quizzes.map(q => score(q.item)).filter(v => v !== undefined);
-    const total = sum(course.items.map(score)) + attended + bonus;
+    const total = round(sum(course.items.map(score)) + attended + left);
     const at = c => columnName(c) + r;
     const summed = [];
     columns.forEach((col, i) => {
@@ -155,7 +161,7 @@ function marksSheet(course, { staff, weeks }) {
         return tab.put(r, c, quizScores.length ? sum(quizScores) : '', 'sum', { f: `IF(COUNT(${range})=0,"",SUM(${range}))` });
       }
       if (col.key === 'attended') { summed.push(at(c)); return tab.put(r, c, attended, 'sum', { f: (all => off.attendance ? `MAX(0,${all}-${off.attendance})` : all)(`SUM(${at(weekFirst)}:${at(workFirst - 1)})`) }); }
-      if (col.key === 'bonus') { summed.push(at(c)); return tab.put(r, c, given || off.bonus ? bonus : '', 'cell'); }
+      if (col.key === 'bonus') { summed.push(at(c)); return tab.put(r, c, now.bonus || off.bonus ? left : '', 'cell'); } // what was put on a mark is in that mark
       if (col.key === 'item') {
         if (itemGroup(col.item.name) !== 'quiz') summed.push(at(c)); // quizzes count once, through their total
         return tab.put(r, c, score(col.item) ?? '', 'cell');
@@ -164,12 +170,12 @@ function marksSheet(course, { staff, weeks }) {
     });
   });
   const bottom = FIRST + course.students.length - 1;
-  tab.boxes.push([9, 2, Math.max(13, bottom), last, 'dark']);
+  tab.boxes.push([GROUPS, 2, Math.max(HEADS + 1, bottom), last, 'dark']);
   if (course.students.length) tab.formats.push([FIRST, 2, bottom, 2, '@']); // IDs stay as typed
-  tab.freeze = [13, 3];
-  tab.repeat = { rows: [12, 13], cols: [2, 3] };
+  tab.freeze = [HEADS + 1, 3];
+  tab.repeat = { rows: [HEADS, HEADS + 1], cols: [2, 3] };
   // For the table on screen: how many rows are headings, how many columns are margin, and the column names.
-  Object.assign(tab, { head: 13, skip: 1, titles: columns.slice(1).map(c => c.title) });
+  Object.assign(tab, { head: HEADS + 1, skip: 1, titles: columns.slice(1).map(c => c.title) });
   return tab;
 }
 
@@ -191,11 +197,10 @@ function logSheet(name, headings, widths, rows) {
 
 // course: the stored course; staff: the assistants' names; weeks: the weeks that hold attendance.
 export function gradeBook(stored, { staff, weeks }) {
-  const [season, ...year] = String(stored.term || '').split(' ');
-  const course = { ...stored, students: [...stored.students].sort(byId), term: { season, year: year.join(' ') }, faculty: stored.faculty || '', department: stored.department || '', courseCode: stored.courseCode || '', section: stored.section || '' };
+  const course = { ...stored, students: [...stored.students].sort(byId), faculty: stored.faculty || '', department: stored.department || '', courseCode: stored.courseCode || '' };
   const names = new Map(course.students.map(p => [p.id, p.name]));
   const log = course.log || { grades: [], attendance: [] };
-  const grades = log.grades.map(([at, id, item, before, after, action]) => [at, id, names.get(id) || '', item, before ?? '', after, action || (before === null ? 'Added' : 'Updated')]);
+  const grades = log.grades.map(([at, id, item, before, after, action]) => [at, id, names.get(id) || '', item, before ?? '', after ?? '', action || (before === null ? 'Added' : after === null ? 'Removed' : 'Updated')]);
   const attendance = log.attendance.map(([at, id, week, added, balance, action]) => [at, id, names.get(id) || '', week, added, balance, action]);
   return [
     marksSheet(course, { staff, weeks }),

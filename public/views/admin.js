@@ -42,10 +42,11 @@ export async function approvals() {
   on.approve = b => answer([b.closest('.applicant')], true, b);
   on.refuse = async b => { const a = find(b); if (a && await confirmSheet(t('refuse_ask', { name: a.name }), t('refuse'), true) && b.isConnected) answer([b.closest('.applicant')], false, b); };
   on.all = async () => {
-    const sure = within(box).filter(a => !a.clash), left = within(box).length - sure.length;   // two with one ID are left for a closer look
+    // An approved student sees the marks of their ID at once. So two with one ID, and a name unlike the one on the list, are left for a closer look.
+    const sure = within(box).filter(a => !a.clash && (!a.listed || a.same)), left = within(box).length - sure.length;
     if (sure.length && !await confirmSheet(t(ROLES[box].all, { n: sure.length }), t('approve_all'))) return;
     const ids = new Set(sure.map(a => a.id));
-    if (left) toast(t('left_same_id', { n: left }));
+    if (left) toast(t('left_to_check', { n: left }));
     answer($$('.applicant').filter(el => ids.has(el.dataset.id)), true);
   };
   on.after = () => { S.timers.push(setInterval(() => { if (!document.hidden) refresh(); }, LOOK)); };

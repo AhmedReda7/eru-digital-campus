@@ -18,7 +18,7 @@ const pageKey = () => { const page = S.me?.role === 'admin' ? 'admin' : location
 // A button, or anything marked with a tip.
 function control(el) {
   const d = el.dataset ?? {};
-  if (el.tagName === 'FORM') return null;
+  if (el.tagName === 'FORM' || el.matches(TYPED)) return null;
   let key = d.tip || d.do;
   if (!key && el.matches('form button:not([type=button])')) { const form = el.closest('form'); key = form.dataset.tip || form.dataset.do; }
   if (!key && 'close' in d) key = 'close';
@@ -44,7 +44,7 @@ function box(el) {
   if (!input) return null;
   return {
     typed: true, title: input.getAttribute('aria-label') || plain(input.parentElement.querySelector('span')) || input.placeholder,
-    note: input.readOnly ? t('copy_manual') : tip('field_' + (input.id || input.name || input.dataset.on)) || tip('field'),
+    note: input.readOnly ? t('copy_manual') : tip(input.dataset.tip) || tip('field_' + (input.id || input.name || input.dataset.on)) || tip('field'),
     copy: input.value && input.name !== 'password' ? [[t('copy'), input.value]] : [],
   };
 }
