@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { FIGURES_OF, NAME } from './core.js';
 import { TIPS } from './tips.js';
 import { portrait } from './scene.js';
+import { READER } from './assets.js';
 export { esc, icon };
 
 export const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -204,7 +205,7 @@ function complete(form) {
   return !wrong.length;
 }
 // What the server would not take, and the box that is about.
-const ABOUT = { bad_email: 'email', email_taken: 'email', weak: 'password', wrong_password: 'password', login: 'password', full_name: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_group: 'groupLink', bad_telegram: 'telegram', bad_teams: 'teams', bad_discord: 'discord', bad_mail: 'mail', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
+const ABOUT = { bad_email: 'email', email_taken: 'email', weak: 'password', twin_password: 'password', admin_password: 'password', wrong_password: 'password', login: 'password', full_name: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_group: 'groupLink', bad_telegram: 'telegram', bad_teams: 'teams', bad_discord: 'discord', bad_mail: 'mail', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
 function blame(form, code) {
   const name = ABOUT[code]?.split(' ').find(n => form.elements[n]);
   if (!name) return false;
@@ -328,8 +329,16 @@ export function celebrate(text = t('all_done')) {
 }
 
 /* ---------- camera and codes ---------- */
+// What reads a code out of a picture is large, so it comes with the first camera and not before. If the internet drops it is fetched again.
+let coming = false;
+export function fetchReader() {
+  if (coming || window.jsQR) return;
+  const s = Object.assign(document.createElement('script'), { src: READER, onerror: () => setTimeout(() => { s.remove(); coming = false; }, 1500) });
+  coming = true; document.head.append(s);
+}
 export function stopCamera() { S.camera?.getTracks().forEach(x => x.stop()); S.camera = null; }
 export async function scanner(box, onToken) {
+  fetchReader();
   try { S.camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); }
   catch { return false; }
   box.innerHTML = '<video playsinline muted></video><i class="corners"></i><i class="beam"></i>';
@@ -339,6 +348,7 @@ export async function scanner(box, onToken) {
   const loop = setInterval(async () => {
     if (!S.camera || !video.isConnected) return clearInterval(loop);
     if (busy || !video.videoWidth) return;
+    if (!window.jsQR) return fetchReader();
     canvas.width = video.videoWidth; canvas.height = video.videoHeight; ctx.drawImage(video, 0, 0);
     const found = window.jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
     if (!found?.data || (found.data === last && Date.now() - lastAt < 4000)) return;

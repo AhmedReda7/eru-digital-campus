@@ -2,6 +2,7 @@
 import { boot } from './app.js';
 import { reach } from './net.js';
 import { onApple, installed } from './util.js';
+import { library } from './assets.js';
 
 const fail = code => { throw Object.assign(new Error(code), { code }); };
 async function post(path, body = {}) {
@@ -39,15 +40,23 @@ const push = {
     await post('push-test', { endpoint }).catch(e => { if (e.code !== 'network' || Date.now() - began < 4000) throw e; });
   },
   async disable() { await (await current())?.unsubscribe(); },
-  async refresh() { if (supported && Notification.permission === 'granted') await subscribe(); },
+  // The site hears about this phone once a day, and at once when the phone or whoever is signed in on it is another.
+  async refresh(id) {
+    if (!supported || Notification.permission !== 'granted') return;
+    const who = async () => `${id} ${(await current())?.endpoint}`, [told, at] = (localStorage.getItem('eru-phone') || '').split('|');
+    if (told === await who() && Date.now() - at < 864e5) return;
+    await subscribe();
+    localStorage.setItem('eru-phone', `${await who()}|${Date.now()}`);
+  },
 };
 
 boot({
   push,
   status: () => post('status'),
-  library: async () => { const [quotes, moments, people] = await Promise.all(['quotes', 'moments', 'people'].map(name => fetch(name + '.json').then(r => r.json()))); return { quotes, moments, people }; },
+  library,
   signup: v => post('signup', v),
   login: v => post('login', v),
+  claim: v => post('claim', v),
   forgot: v => post('forgot', v),
   reset: v => post('reset', v),
   erase: v => post('erase', v),

@@ -1,6 +1,6 @@
 // The frame and the router. Each screen lives in views/.
 import { S, on, tell, app, h, ring, store, call, closeSheets, stopCamera, tabbar, foot, langButton, switchLang, wear, LOST } from './ui.js';
-import { NAME } from './core.js';
+import { NAME, isAction } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
 import { schedule, tas } from './views/schedule.js';
@@ -32,6 +32,7 @@ const frame = (html, tab, motion) => `${tab ? tabbar(tab) : ''}<main class="scre
 // In place of a page that could not be read.
 const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; return `<header class="bare-top">${langButton('pill')}</header><section class="lost">${ring(k === 'lost' ? 'wifi_off' : 'wifi')}<h1>${h(k)}</h1><p>${h(k + '_text')}</p><button class="primary wide" data-do="reopen">${h('retry')}</button></section>`; };
 
+const FRESH = 10_000;   // how long what the site knows of its visitor is good for, if nothing was changed here
 let turn = 0, last = null, tries = 0;
 S.render = async function render() {
   const mine = ++turn;
@@ -49,14 +50,14 @@ S.render = async function render() {
     app.className = 'signed-in'; app.innerHTML = frame(lost(), '', ''); last = null;
     return;
   }
-  if (!S.me) {
+  if (!S.me || (name === 'owner' && arg && S.api.claim)) {   // the admin's link opens for anyone, whoever is signed in on this phone
     const html = auth(name, arg), id = `${name}/${arg || ''}`;
     app.className = 'signed-out'; app.innerHTML = html; app.classList.toggle('still', last?.id === id);
     last = { id, depth: -1 };
     return;
   }
   S.drawing = true;
-  S.me = await call('me') || S.me;
+  if (Date.now() - S.meAt > FRESH) S.me = await call('me') || S.me;
   if (mine !== turn) return;
   if (!S.me) { S.drawing = false; return; }
   const only = S.me.role === 'admin' ? 'admin' : S.me.state ? 'review' : '';
@@ -90,21 +91,25 @@ function again() {
 }
 
 async function start() {
-  const [status, me] = await Promise.all([S.api.status().catch(() => ({})), S.api.call('me').catch(e => e)]);
-  S.status = status;
+  const me = await S.api.call('me').catch(e => e);
   S.unsure = me instanceof Error && LOST.includes(me.code) ? me.code : '';
   S.me = me instanceof Error ? null : me;
-  if (S.me) {
+  if (!S.me) S.status = await S.api.status().catch(() => ({}));
+  else {
     remember(S.me); wear(S.me);
     if (!store.get('lang')) S.lang = knownLang(S.me.lang);
     else if (S.me.lang !== S.lang) S.api.call('setPrefs', { lang: S.lang }).catch(() => {});
   }
   await S.render();
-  if (S.me?.notify) S.api.push?.refresh?.().catch(() => {});
+  if (S.me?.notify) S.api.push?.refresh?.(S.me.id).catch(() => {});
 }
 
 export async function boot(backend) {
-  S.api = backend;
+  S.api = backend; S.meAt = 0;
+  // `meAt`: when the visitor was last read about. Whatever changes something makes that old at once.
+  const { call: ask } = backend, old = fn => fn && (async (...given) => { try { return await fn(...given); } finally { S.meAt = 0; } });
+  backend.call = async (name, args) => { const answer = await (isAction(name) ? old(ask) : ask)(name, args); if (name === 'me') S.meAt = Date.now(); return answer; };
+  for (const key of ['login', 'signup', 'claim', 'reset', 'picture', 'turn']) backend[key] = old(backend[key]);
   intro();
   watch(again);
   await start();

@@ -48,7 +48,7 @@ async function look() {
   try {
     const me = await S.api.call('me');
     if (S.me?.id !== id) return;
-    if (me.state !== 'pending') { looks = 0; navigator.vibrate?.(60); return S.render(); }
+    if (me.state !== 'pending') { S.me = me; looks = 0; navigator.vibrate?.(60); return S.render(); }
   } catch (e) { if (e.code === 'auth') { S.me = null; return restart(); } }
   wait();
 }

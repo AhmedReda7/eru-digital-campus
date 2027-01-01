@@ -1,17 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PGlite } from '@electric-sql/pglite';
 import { createServer } from 'node:http';
 import { createECDH, randomBytes } from 'node:crypto';
 import webpush from 'web-push';
-import { createApp, fileStore, pgStore, cleanJpeg, pushTarget, pushOptions, fromEnv } from '../server.js';
+import { createApp, adminLink, cleanJpeg, pushTarget, pushOptions } from '../server.js';
+import { fileStore } from '../store.js';
+import { pglite } from './pg.js';
 
-const pglite = () => { const db = new PGlite(); let q = Promise.resolve(); return pgStore(async () => { let release; const prev = q; q = new Promise(r => release = r); await prev; return { query: (s, p) => db.query(s, p), release }; }); };
+const memory = () => fileStore(null, { strict: true });
 const password = () => 'pw-' + Math.random().toString(36).slice(2);
 const BOSS = { email: 'boss@eru.test', password: password() };
 
-async function start(t, options) {
-  const server = createApp({ admin: BOSS, ...options }), { tick } = server; await new Promise(r => server.listen(0, '127.0.0.1', r));
+// boss: who opens the admin's link, unless the site has an admin already.
+async function start(t, { boss = BOSS, ...options }) {
+  const server = createApp(options), { tick } = server; await new Promise(r => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
   const post = async (path, body = {}, cookie = '', type = 'application/json') => {
@@ -19,6 +21,8 @@ async function start(t, options) {
     return { status: r.status, body: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0], raw: r.headers.get('set-cookie') };
   };
   const rpc = (cookie, name, args) => post('rpc', { name, args }, cookie);
+  const claim = async who => post('claim', { token: (await adminLink(options.store, base, options.now?.())).split('/').at(-1), ...who });
+  if (boss && !await options.store.read({}, s => s.admin)) assert.equal((await claim(boss)).status, 200);
   // Signs someone up, and has the admin let them in.
   let n = 0;
   const join = async who => {
@@ -27,11 +31,11 @@ async function start(t, options) {
     await rpc(made.cookie, 'begin');
     return made;
   };
-  return { base, post, rpc, join, tick };
+  return { base, post, rpc, join, claim, tick };
 }
 
-for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglite]]) test(`${label}: accounts, permissions and sessions`, async t => {
-  const { base, post, rpc } = await start(t, { store: make() });
+for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${label}: accounts, permissions and sessions`, async t => {
+  const { base, post, rpc } = await start(t, { store: await make() });
   assert.deepEqual((await post('status')).body, { closed: false });
   const taPw = password(), stPw = password();
   const ta = { role: 'ta', gender: 'female', figure: 'scarf', first: 'منى', name: 'Mona Samy', staffId: '700001', email: 'ta@eru.test', password: taPw };
@@ -95,8 +99,8 @@ test('a picture is kept small, and without what a camera writes beside it', () =
   for (const bad of [Buffer.from('<svg onload=alert(1)>'.repeat(20)), jpeg({ w: 5000 }), jpeg({ h: 0 }), jpeg({ size: 140_000 }), jpeg().subarray(0, 40), Buffer.alloc(400, 0xff), Buffer.alloc(0)]) assert.equal(cleanJpeg(bad), null);
 });
 
-for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglite]]) test(`${label}: a picture is shown to those who may see it, and goes with its owner`, async t => {
-  const store = make(), { base, post, rpc, join } = await start(t, { store });
+for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${label}: a picture is shown to those who may see it, and goes with its owner`, async t => {
+  const store = await make(), { base, post, rpc, join } = await start(t, { store });
   const see = async (id, cookie = '') => { const r = await fetch(`${base}/api/pic-${id}`, { headers: { cookie } }); return r.status === 200 ? Buffer.from(await r.arrayBuffer()) : r.status; };
   const ta = (await join({ role: 'ta', email: 'ta@eru.test' })).cookie, pw = password(), stu = (await join({ role: 'student', email: 's@eru.test', password: pw })).cookie, stranger = (await join({ role: 'student', email: 'x@eru.test' })).cookie;
   const course = (await rpc(ta, 'createCourse', { name: 'DS' })).body.result.id;
@@ -117,7 +121,7 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   assert.equal((await rpc(stu, 'me')).body.result.photo, face);
 
   // Another one takes its place, and what nobody has any more is gone for good.
-  const kept = ids => store.read(async (_, pics) => Promise.all(ids.map(async id => !!await pics.get(id))));
+  const kept = ids => Promise.all(ids.map(async id => !!await store.picture(id)));
   const next = (await put(stu, sent(jpeg({ w: 100 })))).result;
   assert.deepEqual([next === face, await see(face, stu), await kept([face, next, cover])], [false, 404, [false, true, true]]);
   await put(ta, '', { course });
@@ -127,7 +131,7 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
 });
 
 test('the pages and the opening are served with their types', async t => {
-  const { base } = await start(t, { store: fileStore(null) });
+  const { base } = await start(t, { store: memory() });
   for (const [path, type] of [['/', 'text/html'], ['/theme.js', 'text/javascript'], ['/brand.js', 'text/javascript'], ['/intro.js', 'text/javascript'], ['/scene.js', 'text/javascript'], ['/quote.js', 'text/javascript'], ['/quotes.json', 'application/json'], ['/icon-192.png', 'image/png'], ['/fonts/reddit-sans-latin-wght-normal.woff2', 'font/woff2'], ['/licenses/mingcute.txt', 'text/plain'], ['/badge.png', 'image/png'], ['/manifest.webmanifest', 'application/manifest+json']]) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
@@ -140,46 +144,61 @@ test('the pages and the opening are served with their types', async t => {
 });
 
 test('nobody can sign up while there is no admin to let them in', async t => {
-  assert.equal(fromEnv({}).admin, null);
-  assert.equal(fromEnv({ ADMIN_EMAIL: 'a@eru.test' }).admin, null);
-  assert.deepEqual(fromEnv({ ADMIN_EMAIL: 'a@eru.test', ADMIN_PASSWORD: 'long enough' }).admin, { email: 'a@eru.test', password: 'long enough' });
-  for (const admin of [null, { email: 'a@eru.test', password: 'short' }, { email: '', password: 'long enough' }]) {
-    const { post } = await start(t, { store: fileStore(null), admin });
-    assert.equal((await post('status')).body.closed, true);
-    for (const role of ['ta', 'student']) assert.equal((await post('signup', { role, gender: 'male', first: 'أحمد', name: 'X Y', staffId: '700001', studentId: '900001', email: 's@eru.test', password: password() })).body.error, 'closed');
-    if (admin) assert.equal((await post('login', admin)).status, 401);
-  }
+  const { post, claim } = await start(t, { store: memory(), boss: null }), who = role => ({ role, gender: 'male', first: 'أحمد', name: 'X Y', staffId: '700001', studentId: '900001', email: 's@eru.test', password: password() });
+  assert.equal((await post('status')).body.closed, true);
+  for (const role of ['ta', 'student']) assert.equal((await post('signup', who(role))).body.error, 'closed');
+  assert.equal((await post('login', BOSS)).status, 401);
+  await claim(BOSS);
+  assert.equal((await post('status')).body.closed, false);
+  assert.equal((await post('signup', who('ta'))).status, 200);
 });
 
-test('the admin is whoever knows the password set for the site, and a new password ends the old sessions', async t => {
-  const store = fileStore(null), before = await start(t, { store });
-  const old = await before.post('login', BOSS), other = await before.post('login', BOSS);
-  assert.deepEqual([(await before.rpc(old.cookie, 'accounts')).status, (await before.rpc(other.cookie, 'accounts')).status], [200, 200]);
-  const NEXT = { email: 'boss@eru.test', password: password() }, after = await start(t, { store, admin: NEXT });
-  assert.equal((await after.rpc(old.cookie, 'accounts')).status, 401);
-  assert.equal((await after.post('login', BOSS)).status, 401);
-  const now = await after.post('login', NEXT);
-  assert.equal((await after.rpc(now.cookie, 'accounts')).status, 200);
-  assert.equal((await after.rpc(old.cookie, 'accounts')).status, 401); // and it stays over
-  assert.equal((await (await start(t, { store, admin: null })).rpc(now.cookie, 'accounts')).status, 401);
+for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${label}: the admin is whoever opens the link, once, and a new link ends the old sessions`, async t => {
+  let now = Date.now();
+  const store = await make(), { post, rpc, claim } = await start(t, { store, boss: null, now: () => now }), link = async () => (await adminLink(store, '', now)).split('/').at(-1);
+  const token = await link(), who = { email: ' Boss@eru.test ', password: BOSS.password };
+  assert.deepEqual((await post('claim', { token })).body, { ok: true });   // it can be looked at without being used
+  for (const bad of ['', 'x', token.slice(1), undefined]) assert.equal((await post('claim', { token: bad, ...who })).body.error, 'bad_link');
+  assert.deepEqual([(await post('claim', { token, email: 'boss', password: BOSS.password })).body.error, (await post('claim', { token, email: who.email, password: 'short' })).body.error], ['bad_email', 'weak']);
+  const first = await post('claim', { token, ...who });
+  assert.match(first.raw, /HttpOnly; SameSite=Strict/);
+  assert.equal((await rpc(first.cookie, 'me')).body.result.role, 'admin');
+  assert.equal((await post('claim', { token, ...who })).body.error, 'bad_link');   // used
+  assert.equal(JSON.stringify(await store.read({}, s => s)).includes(BOSS.password), false);
+  const other = await post('login', BOSS);
+  assert.equal((await rpc(other.cookie, 'accounts')).status, 200);
 
-  // An account with the admin's address is an account like any other, and its password cannot be used to become the admin.
-  const own = { email: NEXT.email, password: password() }, made = await after.post('signup', { role: 'ta', gender: 'male', first: 'أحمد', name: 'The Boss', staffId: '700001', ...own });
-  assert.equal((await after.rpc(made.cookie, 'accounts')).body.error, 'pending');
-  assert.equal((await after.rpc((await after.post('login', own)).cookie, 'me')).body.result.role, 'ta');
-  assert.equal((await after.rpc((await after.post('login', NEXT)).cookie, 'me')).body.result.role, 'admin');
-  for (const email of ['', 'admin']) for (const pw of ['', NEXT.password]) assert.equal((await after.post('login', { email, password: pw })).status, 401);
+  const late = await link(); now += 8 * 864e5;
+  assert.equal((await post('claim', { token: late })).body.error, 'bad_link');
+  // A new link, for an admin who forgot: another email or password, and nobody who was signed in before stays in.
+  const NEXT = { email: 'next@eru.test', password: password() }, again = await claim(NEXT);
+  for (const { cookie } of [first, other]) assert.equal((await rpc(cookie, 'accounts')).status, 401);
+  assert.deepEqual([(await post('login', BOSS)).status, (await rpc(again.cookie, 'accounts')).status, (await rpc((await post('login', NEXT)).cookie, 'accounts')).status], [401, 200, 200]);
+
+  // An account with the admin's address is an account like any other. Its password is its own, so that it is clear which of the two is signing in.
+  const own = { email: NEXT.email, password: password() }, ta = { role: 'ta', gender: 'male', first: 'أحمد', name: 'The Boss', staffId: '700001', ...own };
+  assert.equal((await post('signup', { ...ta, password: NEXT.password })).body.error, 'admin_password');
+  const made = await post('signup', ta);
+  assert.equal((await rpc(made.cookie, 'accounts')).body.error, 'pending');
+  // Signing up is no way around the limit on guesses either.
+  for (let i = 0; i < 3; i++) await post('signup', { ...ta, password: 'guess-number-' + i });
+  assert.deepEqual([(await post('signup', { ...ta, password: NEXT.password })).status, (await post('login', NEXT)).status], [429, 429]);
+  now += 16 * 60_000;
+  assert.deepEqual([(await rpc((await post('login', own)).cookie, 'me')).body.result.role, (await rpc((await post('login', NEXT)).cookie, 'me')).body.result.role], ['ta', 'admin']);
+  assert.equal((await claim(own)).body.error, 'twin_password');
+  for (const email of ['', 'admin']) for (const pw of ['', NEXT.password]) assert.equal((await post('login', { email, password: pw })).status, 401);
 });
 
-test('guessing the admin password is slowed down like any other', async t => {
-  const { post } = await start(t, { store: fileStore(null) });
+for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${label}: guessing the admin password is slowed down like any other`, async t => {
+  const { post } = await start(t, { store: await make() });
   for (let i = 0; i < 5; i++) assert.equal((await post('login', { ...BOSS, password: 'guess-' + i })).status, 401);
+  assert.equal((await post('login', { email: 'x'.repeat(9000) + '@eru.test', password: 'guess' })).status, 401);
   assert.equal((await post('login', BOSS)).status, 429);
 });
 
 test('a refused account can be corrected at once, and is forgotten after a month', async t => {
   let now = Date.UTC(2026, 11, 31, 8, 0);
-  const { post, rpc } = await start(t, { store: fileStore(null), now: () => now });
+  const { post, rpc } = await start(t, { store: memory(), now: () => now });
   const who = { role: 'student', gender: 'female', first: 'مريم', name: 'Mariam Adel', studentId: '900001', email: 'm@eru.test', password: password() }, first = await post('signup', who), boss = await post('login', BOSS);
   const refuse = async () => rpc(boss.cookie, 'decide', { ids: (await rpc(boss.cookie, 'accounts')).body.result.map(a => a.id), approve: false });
   await refuse();
@@ -197,7 +216,7 @@ test('a refused account can be corrected at once, and is forgotten after a month
 });
 
 test('a forgotten password is changed with a code from the admin, inside the site', async t => {
-  const { post, rpc, join } = await start(t, { store: fileStore(null) });
+  const { post, rpc, join } = await start(t, { store: memory() });
   const old = password(), fresh = password(), email = 'ta@eru.test';
   const me = await join({ role: 'ta', email, password: old, whatsapp: 'eru.ta', telegram: '@eru_ta' }), boss = (await post('login', BOSS)).cookie;
   for (const who of ['nobody@eru.test', email]) assert.deepEqual((await post('forgot', { email: who })).body, { ok: true }); // the same answer
@@ -215,7 +234,7 @@ test('a forgotten password is changed with a code from the admin, inside the sit
   assert.equal((await post('login', { email, password: fresh })).status, 200);
   assert.equal((await post('reset', { email, code, password: fresh })).body.error, 'bad_code'); // used once
   assert.deepEqual((await rpc(boss, 'resets')).body.result, []);
-  for (let i = 0; i < 30; i++) await post('forgot', { email: 'nobody@eru.test' });
+  for (let i = 0; i < 200; i++) await post('forgot', { email: 'nobody@eru.test' });
   assert.equal((await post('forgot', { email })).status, 429);
 });
 
@@ -230,7 +249,7 @@ test('timetable reminders are pushed to the phone, and dead phones are forgotten
     if (sub.endpoint.includes('dead')) throw Object.assign(new Error('gone'), { statusCode: 410 });
     sent.push({ key: vapid.publicKey, endpoint: sub.endpoint, note: JSON.parse(payload) });
   };
-  const { post, rpc, join, tick } = await start(t, { store: fileStore(null), clock, push, now: () => now });
+  const { post, rpc, join, tick } = await start(t, { store: memory(), clock, push, now: () => now });
   const ta = await join({ role: 'ta', email: 'ta@eru.test', lang: 'en' });
   const key = (await post('push-key', {}, ta.cookie)).body.result;
   assert.ok(key.length > 60);
@@ -257,7 +276,7 @@ test('timetable reminders are pushed to the phone, and dead phones are forgotten
 });
 
 test('the site is called at the next reminder, sooner if an edit needs it, and by its newest copy only', async t => {
-  const clock = fakeClock(), store = fileStore(null), at = (h, m, day = 31) => Date.UTC(2026, 11, day, h - 2, m);
+  const clock = fakeClock(), store = memory(), at = (h, m, day = 31) => Date.UTC(2026, 11, day, h - 2, m);
   let now = at(8, 0); // Thursday in Cairo
   const options = { store, push: () => async () => {}, now: () => now };
   const { post, rpc, join, tick } = await start(t, { ...options, clock });
@@ -296,7 +315,7 @@ test('a phone can be tried: only your own, not without end, and urgently', async
   const sent = [];
   let gone = false;
   const push = () => async (sub, payload, ttl) => { if (gone) throw Object.assign(new Error('gone'), { statusCode: 410 }); sent.push([sub.endpoint, JSON.parse(payload).title, ttl]); };
-  const { post, join } = await start(t, { store: fileStore(null), push, testWait: 0 });
+  const { post, join } = await start(t, { store: memory(), push, testWait: 0 });
   const sub = name => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } });
   const people = [];
   for (const name of ['mine', 'theirs']) {
@@ -323,7 +342,7 @@ test('a phone can be tried: only your own, not without end, and urgently', async
 });
 
 test('until the database is connected, the hosted site says it is being set up', async t => {
-  assert.equal(process.env.DATABASE_URL, undefined);
+  assert.equal(process.env.VERCEL_ENV, undefined);
   const server = createServer((await import('../api/index.js')).default);
   await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => server.close());
   const r = await fetch(`http://127.0.0.1:${server.address().port}/api?p=login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
@@ -339,7 +358,7 @@ test('only the push services of browsers are accepted', () => {
 test('an invitation rings the colleague once, and neither codes nor staff IDs can be guessed at speed', async t => {
   const sent = [];
   const push = () => async (sub, payload) => { sent.push([sub.endpoint, JSON.parse(payload)]); };
-  const { post, rpc, join } = await start(t, { store: fileStore(null), push });
+  const { post, rpc, join } = await start(t, { store: memory(), push });
   const ta = await join({ role: 'ta', email: 'ta@eru.test' }), mona = await join({ role: 'ta', name: 'Mona Adel', email: 'mona@eru.test', lang: 'en' });
   for (const [who, phone] of [[ta, 'mine'], [mona, 'hers']]) {
     await post('push-key', {}, who.cookie);
@@ -351,14 +370,14 @@ test('an invitation rings the colleague once, and neither codes nor staff IDs ca
   assert.deepEqual(sent, [['https://fcm.googleapis.com/fcm/send/hers', { title: 'Ahmed Samy adds you to DS', body: 'Open Courses to accept, Mona', tag: `eru-invite-${course}` }]]);
   assert.equal((await rpc(mona.cookie, 'answerInvite', { course, accept: true })).body.result.id, course);
 
-  for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, 'findTa', { number: '799999' })).body.error, 'no_ta');
+  for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, i % 2 ? 'findTa' : ['findTa'], { number: '799999' })).body.error, 'no_ta');   // however the name is dressed
   for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, 'joinCourse', { code: 'ZZZZZZZ' })).body.error, 'bad_code');
   for (const [name, args] of [['findTa', { number: '700002' }], ['inviteTa', { course, number: '700002' }], ['joinCourse', { code: 'x' }]]) assert.equal((await rpc(ta.cookie, name, args)).status, 429, name);
   assert.equal((await rpc(mona.cookie, 'findTa', { number: '700001' })).status, 200); // hers are counted apart
 });
 
-for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglite]]) test(`${label}: an account is deleted by its owner only, with the password, and its ID is free again`, async t => {
-  const { post, rpc, join } = await start(t, { store: make() }), pw = password();
+for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${label}: an account is deleted by its owner only, with the password, and its ID is free again`, async t => {
+  const { post, rpc, join } = await start(t, { store: await make() }), pw = password();
   const ta = await join({ role: 'ta', email: 'ta@eru.test' }), stu = await join({ role: 'student', name: 'Mariam Adel', studentId: '900001', email: 'm@eru.test', password: pw });
   const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
   await rpc(ta.cookie, 'addStudents', { course, text: '900001 Mariam Adel' });
