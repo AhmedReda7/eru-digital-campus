@@ -2,7 +2,7 @@
 import { S, on, tell, t, h, esc, icon, bdi, named, isolate, call, pick, sheet, confirmSheet, celebrate, toast, topbar, empty, avatar, searchBox, renderTab, renderKeeping, scanner, stopCamera, still, QUIET, $, $$ } from '../ui.js';
 import { WEEKS, MIDTERM, OPEN_WEEKS, digits } from '../core.js';
 import { itemGroup, standing } from '../workbook.js';
-import { bonusButton, bonusSheet } from './bonus.js';
+import { bonusAsk, bonusSheet } from './bonus.js';
 import { detailsSheet } from './details.js';
 import { editItem, itemFacts } from './courses.js';
 
@@ -61,7 +61,7 @@ export async function attend(id) {
     return `<div class="who-card">${head(current.name, current.id)}${mode === 'qr' && !w.present ? `<p class="sure">${icon('eye')}<span>${h('make_sure')}</span></p>` : ''}<div class="chips center">${chips}</div>
       <button class="wide submit ${w.present ? 'done' : ''}" data-do="present" data-tip="${w.present ? 'present_done' : 'present'}">${icon('check')}<span>${h(w.present ? 'submitted' : 'submit_attendance')} · ${h('week_n', { n: week() })}</span></button>
       <div class="two"><button class="adjust minus" data-do="minus">${icon('minus')}${h('minus')}</button><button class="adjust bonus" data-do="bonus">${icon('plus')}${h('bonus')}</button></div>
-      <button class="wide soft" data-do="details">${icon('chart')}${h('all_marks')}</button>${bonusButton(c, current)}${mode === 'qr' ? onward() : ''}</div>`;
+      <button class="wide soft" data-do="details">${icon('chart')}${h('all_marks')}</button>${bonusAsk(c, current)}${mode === 'qr' ? onward() : ''}</div>`;
   };
   const show = (animate = false) => {
     if (desk) return desk.set(card());
@@ -120,7 +120,7 @@ export async function attend(id) {
   const acts = {
     present: async () => { await flip(current, true); $('#lookup')?.select(); },
     bonus: b => adjust('bonus', 1, b),
-    bonus_put: () => { const p = current; return bonusSheet(c, p, () => changed(p)); },
+    bonus_put: b => { const p = current; return bonusSheet(c, p, () => changed(p), b.dataset.id); },
     details: () => { const p = current; return detailsSheet(c, p, { changed: () => changed(p) }); },
     // A minus asks where it comes from: the bonus, the attendance or a marked item, but never the midterm.
     minus: async b => {
@@ -203,7 +203,7 @@ export async function grade(id) {
     return `<div class="who-card">${head(current.name, current.id)}
       <form data-do="save" data-tip="save_score"><label class="scorebox"><textarea name="score" inputmode="decimal" enterkeyhint="done" dir="ltr" maxlength="6" required aria-label="${h('score')}" placeholder="—" ${QUIET}></textarea>${item().max ? `<span dir="ltr">/ ${item().max}</span>` : ''}</label>
       ${have !== undefined ? `<p class="note">${h('already', { score: have })}</p>${sum()}` : ''}<button class="wide submit">${icon('check')}${h('submit_score')}</button></form>
-      ${have !== undefined ? bonusButton(c, current) : ''}</div>`;
+      ${have !== undefined ? bonusAsk(c, current) : ''}</div>`;
   };
   const scoreBox = () => $('#student textarea[name=score]');
   const show = animate => { $('#student').innerHTML = card(); if (animate) $('#student').firstElementChild.classList.add('pop-in'); };
@@ -243,7 +243,7 @@ export async function grade(id) {
     if (current && !scoreBox().value && before !== JSON.stringify([current.scores, current.gifts])) { show(); scoreBox().focus({ preventScroll: true }); }
   };
   tell.item = b => itemFacts(c, c.items.find(i => i.id === b.dataset.id), renderKeeping);
-  on.bonus_put = () => bonusSheet(c, current, () => show(), item().id);
+  on.bonus_put = b => bonusSheet(c, current, () => show(), b.dataset.id);
   on.save = async f => {
     const p = current, x = item(), r = await call('score', { course: id, item: x.id, student: p.id, score: f.elements.score.value }, f);
     if (!r) return;

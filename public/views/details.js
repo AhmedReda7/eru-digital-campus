@@ -2,7 +2,7 @@
 import { S, on, t, h, esc, icon, bdi, listed, sheet, confirmSheet, call, avatar, toast, QUIET } from '../ui.js';
 import { WEEKS, MIDTERM } from '../core.js';
 import { standing } from '../workbook.js';
-import { bonusButton, bonusSheet } from './bonus.js';
+import { bonusAsk, bonusSheet } from './bonus.js';
 
 // A week was held if anyone came. Whoever did not come to it missed it, except in the week that is still going on.
 function missedBy(c, p) {
@@ -39,13 +39,13 @@ export function detailsSheet(c, p, { changed = () => {}, manage } = {}) {
   };
   const absences = () => { const list = missedBy(c, p); return list.length ? h('missed_weeks', { list: listed(list) }) : h('missed_none'); };
 
-  const parts = { facts, marks, bonus: () => bonusButton(c, p), absences, weeks };
+  const parts = { facts, marks, bonus: () => bonusAsk(c, p), absences, weeks };
   const s = sheet(`<section class="hero small">${avatar(p.name, 'xl')}<h2>${bdi(p.name)}</h2><p dir="ltr">${esc(p.id)}</p></section>
     <div class="chips center" data-part="facts">${facts()}</div>
     ${manage ? `<p class="hint center">${h(p.member ? 'is_member' : 'not_member')}</p>` : ''}
     ${p.whatsapp ? `<a class="wa wide" href="https://wa.me/${esc(p.whatsapp)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('message_student')}</span></a>` : ''}
     <h3 class="section">${h('grades')}</h3>
-    ${c.items.length ? `<div class="marks" data-part="marks">${marks()}</div><div data-part="bonus">${bonusButton(c, p)}</div>` : `<p class="muted center">${h('no_items')}</p><a class="wide soft" href="#/items/${c.id}">${h('step_items')}</a>`}
+    ${c.items.length ? `<div class="marks" data-part="marks">${marks()}</div><div data-part="bonus">${bonusAsk(c, p)}</div>` : `<p class="muted center">${h('no_items')}</p><a class="wide soft" href="#/items/${c.id}">${h('step_items')}</a>`}
     <h3 class="section">${h('attendance')}</h3>
     <p class="absences" data-tip="fact_missed" data-part="absences">${absences()}</p>
     <ol class="weeks" data-part="weeks" aria-label="${h('attendance')}">${weeks()}</ol>
@@ -71,7 +71,7 @@ export function detailsSheet(c, p, { changed = () => {}, manage } = {}) {
       const r = await call('attend', { course: c.id, week: n, student: p.id, present: !was });
       if (r) { take(r, n); draw(); }
     },
-    bonus_put: () => bonusSheet(c, p, () => { draw(); changed(); }),
+    bonus_put: b => bonusSheet(c, p, () => { draw(); changed(); }, b.dataset.id),
     unlink: async () => {
       if (!await confirmSheet(t('reset_ask', { name: p.name }), t('reset_account'), true)) return;
       if (await call('unlink', { course: c.id, student: p.id })) { s.close(); toast(t('reset_done')); manage(); }

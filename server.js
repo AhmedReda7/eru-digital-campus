@@ -5,7 +5,7 @@ import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypt
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webpush from 'web-push';
-import { run, isAction, emptyState, upgrade, signUp, adminAccount, dropAccount, approved, askReset, codeFits, resetStale, dueReminders, nextWake, KEPT, AppError } from './public/core.js';
+import { run, isAction, emptyState, upgrade, signUp, adminAccount, dropAccount, approved, askReset, codeFits, resetStale, dueReminders, nextWake, KEPT, CONTACTS, AppError } from './public/core.js';
 import { reminder, inviteNote, testNote, spokenTo } from './public/i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
@@ -164,7 +164,7 @@ export function createHandler({ store, clock = null, admin = null, now = () => D
       hit(s, key);
       if (!boss) return reply(400, { error: 'closed' }, { dirty: true });
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
-      try { return signIn(s, signUp(s, { role: body.role, gender: body.gender, first: body.first, name: body.name, email: body.email, studentId: body.studentId, staffId: body.staffId, whatsapp: body.whatsapp, lang: body.lang, figure: body.figure, pass: scrypt(body.password) }, now()), secure); }
+      try { return signIn(s, signUp(s, { role: body.role, gender: body.gender, first: body.first, name: body.name, email: body.email, studentId: body.studentId, staffId: body.staffId, lang: body.lang, figure: body.figure, ...Object.fromEntries(CONTACTS.map(k => [k, body[k]])), pass: scrypt(body.password) }, now()), secure); }
       catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
     }
     const email = String(body.email ?? '').trim().toLowerCase();

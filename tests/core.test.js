@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import * as core from '../public/core.js';
 import { STRINGS, LANGS, knownLang, reminder, translate, speak, spokenTo, inviteNote, testNote } from '../public/i18n.js';
 import { TIPS } from '../public/tips.js';
-import { codeIn } from '../public/util.js';
+import { codeIn, eng } from '../public/util.js';
 import { gradeBook, standing, recordOf } from '../public/workbook.js';
 
 const { run, emptyState, signUp, adminAccount, sameName, sha256, qrToken, joinCode, parseStudents, cleanWhatsapp, dueReminders, nextWake, wallClock } = core;
@@ -60,6 +60,36 @@ test('WhatsApp accepts a username or a number, and only real group links', () =>
   const { at, ta, course, view } = setup();
   assert.equal(view().groupLink, 'https://chat.whatsapp.com/Abc123');
   for (const link of ['https://evil.example/x', 'javascript:alert(1)', 'https://chat.whatsapp.com.evil.test/a']) assert.throws(() => at(ta, 'saveCourse', { course, name: 'DS', groupLink: link }), code('bad_group'), link);
+});
+
+test('an assistant may be reached in five ways, each of them optional, and only by the students of their courses', () => {
+  const { at, ask, ta, other, stu, course, person, view } = setup(), seen = () => at(stu, 'course', { course }).tas[0].contacts;
+  const given = { whatsapp: '', telegram: 'https://t.me/Ahmed_TA', teams: ' Ahmed.Samy@ERU.edu.eg ', discord: '@Ahmed.Samy', mail: 'ahmed@gmail.com' };
+  at(ta, 'setPrefs', given);
+  assert.deepEqual(seen(), { telegram: 'Ahmed_TA', teams: 'ahmed.samy@eru.edu.eg', discord: 'ahmed.samy', mail: 'ahmed@gmail.com' });
+  at(ta, 'setPrefs', { telegram: '010 1234 5678', teams: '' });   // what is not mentioned stays
+  assert.deepEqual(seen(), { telegram: '+201012345678', discord: 'ahmed.samy', mail: 'ahmed@gmail.com' });
+  // What would not open anyone is refused, and nothing of it is kept.
+  for (const [way, bad] of Object.entries({ telegram: ['abc', '1ahmed', 'https://t.me/+AbCdEfGh12', 'https://t.me/joinchat/AbC', 'a b'], teams: ['ahmed', 'a@b'], discord: ['a', 'ahmed samy', 'a..b', 'ahmed#1234', 'أحمد'], mail: ['ahmed.eru.edu.eg'] })) {
+    for (const v of bad) assert.throws(() => at(ta, 'setPrefs', { [way]: v }), code('bad_' + way), `${way}: ${v}`);
+  }
+  // They can be given with the account, or with a course, and a student gives WhatsApp alone.
+  const fresh = ask('ta', 'Karim Wael', 'karim@eru.test', '700003', { discord: 'karim_w', mail: 'k@eru.test' }), late = person('student', 'Lina Omar', 'lina@eru.test', '900044', { whatsapp: 'lina.o', telegram: 'lina_o', mail: 'lina@x.test' });
+  assert.deepEqual([at(fresh, 'me').contacts, at(late, 'me').contacts], [{ discord: 'karim_w', mail: 'k@eru.test' }, { whatsapp: 'lina.o' }]);
+  at(late, 'setPrefs', { telegram: 'lina_o' });
+  assert.deepEqual(at(late, 'me').contacts, { whatsapp: 'lina.o' });
+  at(ta, 'saveCourse', { course, name: 'DS', discord: '' });
+  assert.deepEqual(seen(), { telegram: '+201012345678', mail: 'ahmed@gmail.com' });
+  // Nobody else hears of them: not a colleague in the course, and not a student who is not on its list.
+  at(other, 'joinCourse', { code: view().code });
+  for (const text of [JSON.stringify(at(other, 'course', { course })), JSON.stringify(at(stu, 'taSchedules'))]) assert.ok(!text.includes('201012345678') && !text.includes('ahmed@gmail.com'));
+  assert.throws(() => at(late, 'course', { course }), code('forbidden'));
+});
+
+test('a student reads an assistant with their title, once', () => {
+  assert.equal(eng('Ahmed Samy'), 'Eng. Ahmed Samy');
+  assert.equal(eng('Engy Adel'), 'Eng. Engy Adel');
+  for (const own of ['Eng. Ahmed Samy', 'eng Ahmed Samy', 'Dr. Mona Adel']) assert.equal(eng(own), own);
 });
 
 test('accounts: a full name, one per email and one per ID, for students and assistants apart', () => {
@@ -183,7 +213,7 @@ test('a course is reached only by its assistants; a colleague joins with the cod
   assert.throws(() => at(other, 'joinCourse', { code: 'nope' }), code('bad_code'));
   at(other, 'joinCourse', { code: view().code.toLowerCase() });
   assert.equal(view().tas.length, 2);
-  assert.equal(at(other, 'course', { course }).whatsapp, ''); // each assistant has their own
+  assert.deepEqual(at(other, 'me').contacts, {}); // each assistant has their own
   assert.equal(joinCode(s, s.courses[0]), view().code);
   assert.throws(() => at(ta, 'constructor', {}), code('bad_input'));
 });
@@ -195,7 +225,7 @@ test('the ID on the list is all it takes: whoever holds it sees their own marks,
   const mine = at(stu, 'course', { course });
   assert.deepEqual(mine.items, [{ id: item, name: 'Quiz 1', max: 10, score: 8.5, minus: 0, plus: 0 }]);
   assert.equal(JSON.stringify(mine).includes('Youssef'), false);
-  assert.equal(mine.tas[0].whatsapp, '201012345678');
+  assert.deepEqual(mine.tas[0].contacts, { whatsapp: '201012345678' });
 
   // Someone who is on no list sees nothing. Added late, under a name written otherwise, they see everything at once, and the sheet has them in order.
   const late = person('student', 'Nour Tarek', 'n@eru.test', '900000');
@@ -219,13 +249,14 @@ test('the ID on the list is all it takes: whoever holds it sees their own marks,
 
 test('a WhatsApp name belongs to the person, and may be given, changed or left out', () => {
   const { at, ask, ta, stu, course, view } = setup();
-  assert.deepEqual([at(ta, 'me').whatsapp, at(stu, 'me').whatsapp, view().whatsapp], ['201012345678', '', '201012345678']);
+  const seen = () => at(stu, 'course', { course }).tas[0].contacts;
+  assert.deepEqual([at(ta, 'me').contacts, at(stu, 'me').contacts, seen()], [{ whatsapp: '201012345678' }, {}, { whatsapp: '201012345678' }]);
   at(ta, 'setPrefs', { whatsapp: '@Eru.TA' });
-  assert.deepEqual([view().whatsapp, at(stu, 'course', { course }).tas[0].whatsapp], ['eru.ta', 'eru.ta']);
+  assert.deepEqual([at(ta, 'me').contacts, seen()], [{ whatsapp: 'eru.ta' }, { whatsapp: 'eru.ta' }]);
   at(ta, 'saveCourse', { course, name: 'DS' }); // what is not sent stays
-  assert.deepEqual([view().whatsapp, view().groupLink], ['eru.ta', 'https://chat.whatsapp.com/Abc123']);
+  assert.deepEqual([seen(), view().groupLink], [{ whatsapp: 'eru.ta' }, 'https://chat.whatsapp.com/Abc123']);
   at(ta, 'saveCourse', { course, name: 'DS', groupLink: '', whatsapp: '' });
-  assert.deepEqual([view().whatsapp, view().groupLink], ['', '']);
+  assert.deepEqual([seen(), view().groupLink], [{}, '']);
   assert.throws(() => at(stu, 'setPrefs', { whatsapp: 'a b' }), code('bad_whatsapp'));
   assert.throws(() => ask('student', 'Nour Tarek', 'n@eru.test', '900009', { whatsapp: 'x' }), code('bad_whatsapp'));
 });
@@ -607,7 +638,7 @@ test('a state kept by an earlier version is brought up to date', () => {
   for (const u of old.users) delete u.whatsapp;
   for (const c of old.courses) { delete c.gifts; delete c.invites; Object.assign(c, { confirmed: [], requests: [{ user: stu, id: '900001', name: 'M', at: T }], contacts: { [ta]: 'eru.ta', u999: 'nobody' }, section: '2', term: 'Fall 2026/2027', sheet: null, rev: 3, syncedRev: 0 }); }
   const middle = structuredClone(old), now = core.upgrade(old), as = (who, name, args) => run(now, who, name, args, T);
-  assert.deepEqual([now.v, now.bin, now.resets, 'wake' in now, as(ta, 'me').whatsapp, as(stu, 'me').whatsapp], [5, [], {}, false, 'eru.ta', '']);
+  assert.deepEqual([now.v, now.bin, now.resets, 'wake' in now, as(ta, 'me').contacts, as(stu, 'me').contacts], [5, [], {}, false, { whatsapp: 'eru.ta' }, {}]);
   assert.deepEqual(Object.keys(now.courses[0]).sort(), Object.keys(s.courses[0]).sort());
   assert.deepEqual([as(ta, 'me').schedule, as(stu, 'me').schedule], [at(ta, 'me').schedule, at(stu, 'me').schedule]); // the one place became a list
   assert.equal(as(stu, 'course', { course }).items.length, 1);
@@ -628,8 +659,8 @@ test('a forgotten password: the owner asks, the admin makes a code, and it works
   at(ta, 'setPrefs', { whatsapp: 'eru.ta' });
   core.askReset(s, ' TA@eru.test', T); core.askReset(s, 'm@eru.test', T + 1000);
   const [first, second] = at(admin, 'resets');
-  assert.deepEqual(first, { id: ta, role: 'ta', name: 'Ahmed Samy', number: '700001', email, whatsapp: 'eru.ta', first: 'أحمد', gender: 'male', at: T, given: false });
-  assert.deepEqual([second.id, second.whatsapp], [stu, '']);
+  assert.deepEqual(first, { id: ta, role: 'ta', name: 'Ahmed Samy', number: '700001', email, contacts: { whatsapp: 'eru.ta' }, first: 'أحمد', gender: 'male', at: T, given: false });
+  assert.deepEqual([second.id, second.contacts], [stu, {}]);
   for (const who of [ta, stu]) for (const name of ['resets', 'giveCode', 'dropReset']) assert.throws(() => at(who, name, { user: stu }), code('forbidden'));
 
   const made = at(admin, 'giveCode', { user: ta }).code;

@@ -2,7 +2,8 @@
 import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, line, empty, row, avatar, searchBox, ENGLISH_INPUT } from '../ui.js';
 import { downloadExcel } from '../files.js';
 import { joinLink } from '../join.js';
-import { codeIn } from '../util.js';
+import { codeIn, eng } from '../util.js';
+import { contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
 import { FACULTY, KEPT_DAYS } from '../core.js';
 import { standing } from '../workbook.js';
 import { studentCourse } from './student.js';
@@ -13,7 +14,7 @@ export async function courses() {
   const list = await call('courses'); if (!list) return '';
   if (S.me.role === 'student') {
     return `${topbar(h('courses'))}${list.length
-      ? `<div class="list">${list.map((c, i) => row({ lead: avatar(c.name), title: named(c.name), sub: listed(c.tas.map(bdi)), end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div>`
+      ? `<div class="list">${list.map((c, i) => row({ lead: avatar(c.name), title: named(c.name), sub: listed(c.tas.map(x => bdi(eng(x)))), end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div>`
       : empty('courses', t('no_courses_student', { id: S.me.studentId }))}`;
   }
 
@@ -42,14 +43,15 @@ export async function courses() {
 const CODE_BOX = 'required maxlength="400" dir="ltr" autocapitalize="characters" class="codebox"';   // room for the whole message the code came in
 const courseFields = (c = {}) => `${line('name', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, c.name)}
   ${line('groupLink', t('group_link'), 'maxlength="200" dir="ltr" inputmode="url"', c.groupLink)}
-  ${line('whatsapp', t('whatsapp_user'), 'maxlength="40" dir="ltr"', S.me.whatsapp)}
+  <details class="more" ${Object.keys(S.me.contacts).length ? '' : 'open'}><summary data-tip="reach_ta"><span>${h('reach')}${Object.keys(S.me.contacts).length ? `<small><bdi dir="ltr">${esc(waysNamed(S.me.contacts))}</bdi></small>` : ''}</span>${icon('down')}</summary>
+    ${contactPicker(S.me.contacts)}</details>
   <p class="hint">${h('optional_for_students')}</p>
-  <details class="more"><summary>${h('sheet_details')}${icon('down')}</summary>
+  <details class="more" data-sheet><summary>${h('sheet_details')}${icon('down')}</summary>
     ${line('courseCode', t('course_code'), `maxlength="30" ${ENGLISH_INPUT}`, c.courseCode)}
     ${line('department', t('department'), `maxlength="80" ${ENGLISH_INPUT}`, c.department)}
     ${line('faculty', t('faculty'), `maxlength="80" ${ENGLISH_INPUT}`, c.faculty ?? FACULTY)}
   </details>`;
-const values = f => Object.fromEntries(['name', 'groupLink', 'whatsapp', 'courseCode', 'department', 'faculty'].map(k => [k, f.elements[k].value]));
+const values = f => ({ ...Object.fromEntries(['name', 'groupLink', 'courseCode', 'department', 'faculty'].map(k => [k, f.elements[k].value])), ...waysIn(f) });
 
 function addCourse() {
   const s = sheet(`<h2>${h('add_course')}</h2>
@@ -57,6 +59,7 @@ function addCourse() {
     <button class="choice" data-do="join">${icon('people')}<span><strong>${h('join_course')}</strong><small>${h('join_course_hint')}</small></span></button>`, {
     fresh: () => s.set(`<h2>${h('new_course')}</h2><form data-do="create">${courseFields()}<button class="primary wide">${h('create')}</button></form>`),
     join: () => s.set(`<h2>${h('join_course')}</h2><p class="muted">${h('join_course_hint')}</p><form data-do="enter">${line('code', t('code'), CODE_BOX)}<button class="primary wide">${h('join')}</button></form>`),
+    way: toggleWay,
     create: async f => { const r = await call('createCourse', values(f), f); if (r) { s.close(); celebrate(); go(`#/course/${r.id}`); } },
     // Whoever pastes the link, or the message around it, gets the code out of it.
     input: el => { const code = el.name === 'code' && codeIn(el.value); if (code) el.value = code; },
@@ -131,14 +134,15 @@ export async function course(id) {
   on.team = () => teamSheet(c);
   const info = (details = false) => {
     const s = sheet(`<h2>${h('course_info')}</h2><form data-do="save" data-tip="save_course">${courseFields(c)}<button class="primary wide">${h('save')}</button></form>`, {
+      way: toggleWay,
       save: async f => { if (await call('saveCourse', { course: id, ...values(f) }, f)) { s.close(); celebrate(); S.render(); } },
     });
-    s.$('details').open = details;
+    s.$('[data-sheet]').open = details;
   };
   on.info = () => info();
   on.drop_course = () => dropCourse(c);
 
-  const card = (what, name, title, hint) => `<button class="sheet-card ${what}" data-do="${what}">${icon(name)}<span class="grow"><strong>${h(title)}</strong><small>${h(hint)}</small></span>${icon('next')}</button>`;
+  const card = (what, name, title, hint) => `<button class="sheet-card ${what}" data-do="${what}">${icon(name)}<span class="grow"><strong>${h(title)}</strong>${hint ? `<small>${h(hint)}</small>` : ''}</span>${icon('next')}</button>`;
 
   const step = (n, title, href) => `<a class="step" href="${href}"><b>${n}</b><strong class="grow">${h(title)}</strong>${icon('next')}</a>`;
   const action = (href, iconName, label) => `<a class="action" href="${href}">${icon(iconName, true)}<span>${h(label)}</span></a>`;
@@ -147,7 +151,7 @@ export async function course(id) {
     ${!c.students.length ? step(1, 'step_students', `#/students/${id}`) : ''}
     ${!c.items.length ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
     <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance')}${action(`#/grade/${id}`, 'mark', 'grades')}</div>
-    ${c.students.length ? `<div class="group">${card('excel', 'download', 'excel_title', 'excel_hint')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
+    ${c.students.length ? `<div class="group">${card('excel', 'download', 'excel_title')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
     <div class="list">
       ${row({ ic: 'people', title: h('students'), end: `<em>${c.students.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/students/${id}"`, i: 0 })}
       ${row({ ic: 'chart', title: h('items'), end: `<em>${c.items.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/items/${id}"`, i: 1 })}

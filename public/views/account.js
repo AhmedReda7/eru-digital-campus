@@ -7,6 +7,7 @@ import { LANGS, spokenTo } from '../i18n.js';
 import { welcome, remember } from '../intro.js';
 import { freshLine } from '../quote.js';
 import { downloadExcel } from '../files.js';
+import { contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
 import { looksSection, paintPhones, modes, setMode } from './looks.js';
 
 // Signs out on this device, after a question unless `ask` is false.
@@ -17,13 +18,15 @@ export async function signOut(ask = true) {
   if (ask) restart();
 }
 
-// The WhatsApp name, or number, others may write to. It can be left out.
-function whatsappSheet() {
-  const s = sheet(`<h2>${h('whatsapp')}</h2><p class="muted">${h(`whatsapp_why_${S.me.role}`)}</p>
-    <form data-do="save" data-tip="save_whatsapp">${line('whatsapp', t('whatsapp_user'), 'maxlength="40" dir="ltr"', S.me.whatsapp)}<button class="primary wide">${h('save')}</button></form>`, {
-    save: async f => { if (await call('setPrefs', { whatsapp: f.elements.whatsapp.value }, f)) { s.close(); celebrate(); S.render(); } },
+// How others may write to them: an assistant picks from five ways, a student has WhatsApp. All of it can be left out.
+function reachSheet() {
+  const ta = S.me.role === 'ta', { contacts } = S.me;
+  const s = sheet(`<h2>${h(ta ? 'reach' : 'whatsapp')}</h2><p class="muted">${h(ta ? 'reach_hint' : 'whatsapp_why')}</p>
+    <form data-do="save" data-tip="save_reach">${ta ? contactPicker(contacts) : line('whatsapp', t('whatsapp_user'), 'maxlength="60" dir="ltr"', contacts.whatsapp)}<button class="primary wide">${h('save')}</button></form>`, {
+    way: toggleWay,
+    save: async f => { if (await call('setPrefs', ta ? waysIn(f) : { whatsapp: f.elements.whatsapp.value }, f)) { s.close(); celebrate(); S.render(); } },
   });
-  s.$('textarea').focus();
+  if (!ta) s.$('textarea').focus();
 }
 
 // What the site calls someone, and whether it speaks to a man or to a woman. Settles once the sheet is closed.
@@ -55,7 +58,7 @@ async function eraseSheet() {
     <form data-do="erase" data-tip="erase_yes">${secret(t('erase_password'), 'current-password', '')}
     <button type="button" class="link" data-do="erase_forgot">${h('forgot')}</button>
     <button class="wide soft red">${icon('trash')}${h('erase_yes')}</button></form><button class="wide soft" data-close>${h('cancel')}</button>`;
-  // The same way back in as on the sign-in page: the admin makes a code and sends it to the WhatsApp of the account.
+  // The same way back in as on the sign-in page: the admin makes a code and sends it to what the account gives.
   const reset = code => `<h2>${h('forgot_title')}</h2><p class="muted">${h('erase_code')}</p>${code ? `<p class="note center">${h('preview_code', { code })}</p>` : ''}
     <form data-do="erase_reset">${field('code', t('code'), 'required maxlength="6" inputmode="numeric" autocomplete="one-time-code" dir="ltr" class="codebox"')}${secret(t('password_new'), 'new-password')}
     <button class="wide primary">${h('change_password')}</button></form><button class="wide soft" data-do="erase_back" data-tip="back">${h('back')}</button>`;
@@ -85,12 +88,12 @@ const LINKS = [
 ];
 
 export async function account() {
-  const me = S.me, { name } = spokenTo(me, S.lang);
+  const me = S.me, ta = me.role === 'ta', { name } = spokenTo(me, S.lang);
   const bell = ringing();
   on.notify = async b => { if (await setNotify(!bell)) S.render(); else b.blur(); };
   on.try = async b => { b.disabled = true; await tryOne(); b.disabled = false; };
   on.steps = () => installSteps();
-  on.whatsapp = whatsappSheet;
+  on.reach = reachSheet;
   on.call_me = callSheet;
   on.erase = eraseSheet;
   on.figure = async input => {
@@ -116,7 +119,7 @@ export async function account() {
       ${row({ ic: 'bell', title: h('notifications'), sub: h('notify_hint'), end: lever(bell), attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}
       ${bell ? row({ ic: 'send', title: h('try_note'), sub: h('try_hint'), end: icon('next'), attrs: 'data-do="try"', i: 1 }) : ''}
       ${steps ? row({ ic: 'device', title: h('ios_title'), sub: h('ios_row'), end: icon('next'), attrs: 'data-do="steps"', i: 1 }) : ''}
-      ${row({ ic: 'chat', title: h('whatsapp'), sub: me.whatsapp ? `<bdi dir="ltr">${esc(me.whatsapp)}</bdi>` : h(`whatsapp_add_${me.role}`), end: icon('next'), attrs: 'data-do="whatsapp" data-tip="whatsapp_mine"', i: 2 })}
+      ${row({ ic: 'chat', title: h(ta ? 'reach_mine' : 'whatsapp'), sub: Object.keys(me.contacts).length ? `<bdi dir="ltr">${esc(ta ? waysNamed(me.contacts) : me.contacts.whatsapp)}</bdi>` : h(ta ? 'reach_add' : 'whatsapp_add'), end: icon('next'), attrs: `data-do="reach" data-tip="reach_${me.role}"`, i: 2 })}
       ${row({ ic: 'globe', title: h('language'), end: `<em>${esc(LANGS.find(l => l[0] === S.lang)[1])}</em>`, attrs: 'data-do="lang"', i: 2 })}
       ${row({ ic: 'quote', title: h('show_quotes'), sub: h('show_quotes_hint'), end: lever(me.quotes), attrs: `data-do="quotes" data-tip="${me.quotes ? 'quotes_on' : 'quotes_off'}" role="switch" aria-checked="${me.quotes}"`, i: 3 })}
       ${row({ ic: 'play', title: h('show_intro'), sub: h('show_intro_hint'), end: lever(me.intro), attrs: `data-do="intro" data-tip="${me.intro ? 'intro_on' : 'intro_off'}" role="switch" aria-checked="${me.intro}"`, i: 4 })}

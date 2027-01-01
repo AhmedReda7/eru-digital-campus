@@ -25,7 +25,7 @@ function control(el) {
   return key ? { title: label(el), note: tip(key), ...tell[d.do || d.tip]?.(el) } : null;
 }
 
-const HOSTS = { 'wa.me': 'whatsapp', 'chat.whatsapp.com': 'group', 'www.google.com': 'pictures' };
+const HOSTS = { 'wa.me': 'whatsapp', 't.me': 'telegram', 'teams.microsoft.com': 'teams', '': 'mail', 'discord.com': 'discord_open', 'chat.whatsapp.com': 'group', 'www.google.com': 'pictures' };
 function link(el) {
   if (!el.matches('a[href]')) return null;
   const href = el.getAttribute('href'), title = label(el);
@@ -33,8 +33,8 @@ function link(el) {
     const [, page, arg] = href.split('/');
     return { title, note: tip(el.classList.contains('back') ? 'back' : page === 'courses' ? `go_courses_${S.me?.role}` : `go_${page || 'home'}_${arg}`) || tip(`go_${page || 'home'}`) };
   }
-  const host = el.hostname;
-  return { title, note: tip(host.endsWith('.wikipedia.org') ? 'article' : HOSTS[host] || 'out_link'), copy: [[t('copy_link'), el.href]] };
+  const host = el.hostname, { copy } = el.dataset;   // a way to reach someone says what to copy: a username is more use than its link
+  return { title, text: copy, note: tip(host.endsWith('.wikipedia.org') ? 'article' : HOSTS[host] || 'out_link'), copy: [copy ? [t('copy'), copy] : [t('copy_link'), el.href]] };
 }
 
 // A box to type in. The phone's own menu, with Paste, stays; what a password says is never shown.

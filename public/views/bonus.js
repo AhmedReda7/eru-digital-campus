@@ -3,11 +3,16 @@ import { h, icon, bdi, isolate, sheet, call } from '../ui.js';
 import { standing, itemGroup, round } from '../workbook.js';
 
 const num = v => `<bdi dir="ltr">${v}</bdi>`;
-// The button that opens it: for bonus that is on no mark yet, and for moving what is on one.
-export const bonusButton = (course, student) => {
-  const { left } = standing(student);
-  if (!course.items.length || (left <= 0 && !Object.keys(student.gifts).length)) return '';
-  return `<button type="button" class="wide soft bonus-put" data-do="bonus_put">${icon('gift')}<span>${h(left > 0 ? 'bonus_put' : 'bonus_move')}</span>${left > 0 ? `<b>${num(left)}</b>` : ''}</button>`;
+// The question at the very foot of a student's card, for bonus that is on no mark yet: what does it go on? A tap on a mark goes straight to how much.
+// The ones that cannot take any are paler, and a tap on them says why. Below is the way to move what is on a mark already.
+export const bonusAsk = (course, student) => {
+  const { left, mark } = standing(student), given = Object.keys(student.gifts).length;
+  if (!course.items.length || (left <= 0 && !given)) return '';
+  const takes = x => mark(x.id) !== null && (x.max === null || x.max > mark(x.id));
+  const choice = x => `<button type="button" class="chip-btn ${takes(x) ? '' : 'pale'}" data-do="bonus_put" data-tip="${takes(x) ? 'bonus_on' : 'bonus_off'}" data-id="${takes(x) ? x.id : ''}">${bdi(x.name)}<small dir="ltr">${mark(x.id) ?? '—'}${x.max === null ? '' : `/${x.max}`}</small></button>`;
+  return `<section class="bonus-ask">${left > 0 ? `<h3>${icon('gift')}<span>${h('bonus_where')}</span><b>${num(left)}</b></h3>
+    <div class="chips center">${course.items.map(choice).join('')}</div>${course.items.some(takes) ? '' : `<p class="hint">${h('bonus_nowhere')}</p>`}` : ''}
+    ${given ? `<button type="button" class="link" data-do="bonus_put" data-tip="bonus_move">${h('bonus_move')}</button>` : ''}</section>`;
 };
 
 // `item` opens it at that mark. `changed` runs after every change, with the student already up to date.

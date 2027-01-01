@@ -16,7 +16,7 @@ export async function review() {
   const me = S.me, says = SAYS[me.state], number = me.studentId || me.staffId;
   on.logout = () => signOut();
   on.begin = async () => { if (await call('begin')) { S.render(); welcome(me); } };
-  on.again = async () => { S.draft = { role: me.role, gender: me.gender, first: me.first, name: me.name, number, email: me.email, whatsapp: me.whatsapp, figure: me.figure }; await signOut(false); go(`#/new/${me.role}`); };
+  on.again = async () => { S.draft = { role: me.role, gender: me.gender, first: me.first, name: me.name, number, email: me.email, contacts: me.contacts, figure: me.figure }; await signOut(false); go(`#/new/${me.role}`); };
   on.try_admin = async () => { await S.api.turn(); restart(); };
   if (me.state === 'pending') on.after = wait;
 

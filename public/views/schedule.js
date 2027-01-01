@@ -4,6 +4,7 @@ import { DAYS, DAY_TYPES, KINDS, CLASSES, WEEKS, MIDTERM, MAX_PLACES, defaultPer
 import { placeWords, spokenTo } from '../i18n.js';
 import { setNotify, ringing } from '../notify.js';
 import { showQuote } from '../quote.js';
+import { eng } from '../util.js';
 
 const ICONS = { section: 'board', lecture: 'cap', office: 'office', quality: 'quality' };
 // A day that holds nothing: its picture, its name on the choice, and its title.
@@ -27,11 +28,13 @@ const lead = (slot, own) => slot?.kind === 'free' ? `<span class="lead none">${i
 
 // One person's week: the days, and what one of them holds. Only your own week can be changed.
 function week(who, day, own, now = new Date()) {
+  // A day off or a research day is hatched, in the row of days and when it is open.
+  const shut = d => !!who.days?.[d] && !inMidterms(who);
   const names = t('days_short').split(','), minutes = now.getHours() * 60 + now.getMinutes();
   const days = DAYS.map((d, n) => {
     const away = AWAY[typeOf(who, d)], isToday = d === now.getDay();
     const count = away ? 0 : who.periods.filter(p => held(who.schedule[`${d}:${p.id}`])).length;
-    return `<button class="day ${d === day ? 'on' : ''} ${isToday ? 'today' : ''}" style="--n:${Math.min(count, 4)}" data-do="day" data-d="${d}" aria-pressed="${d === day}" aria-label="${esc(dayName(d))}${isToday ? ` (${h('today')})` : ''}${away ? ` - ${h(away.name)}` : ''}"><b>${esc(names[n])}</b><small aria-hidden="true">${!away ? '<i></i>'.repeat(Math.min(count, 4)) : inMidterms(who) ? '' : icon(away.icon)}</small></button>`;
+    return `<button class="day ${d === day ? 'on' : ''} ${isToday ? 'today' : ''} ${shut(d) ? 'shut' : ''}" style="--n:${Math.min(count, 4)}" data-do="day" data-d="${d}" aria-pressed="${d === day}" aria-label="${esc(dayName(d))}${isToday ? ` (${h('today')})` : ''}${away ? ` - ${h(away.name)}` : ''}"><b>${esc(names[n])}</b><small aria-hidden="true">${!away ? '<i></i>'.repeat(Math.min(count, 4)) : inMidterms(who) ? '' : icon(away.icon)}</small></button>`;
   }).join('');
   const type = typeOf(who, day), away = AWAY[type];
   // Holding a day lists what is in it; holding a period says what, where and when.
@@ -54,7 +57,7 @@ function week(who, day, own, now = new Date()) {
   }).join('');
   return {
     days: `<div class="days">${days}</div>`,
-    body: away ? `<div class="away">${ring(away.icon)}<strong>${h(away.title)}</strong><span>${h(own ? away.own || 'away_mine' : away.theirs || 'away_theirs')}</span></div>` : `<ol class="slots">${periods()}</ol>`,
+    body: away ? `<div class="away ${shut(day) ? 'shut' : ''}"><div>${ring(away.icon)}<strong>${h(away.title)}</strong><span>${h(own ? away.own || 'away_mine' : away.theirs || 'away_theirs')}</span></div></div>` : `<ol class="slots">${periods()}</ol>`,
   };
 }
 
@@ -140,9 +143,9 @@ export async function tas() {
   const written = Object.keys(ta.schedule).length || Object.keys(ta.days).length;
 
   on.ta = b => { S.ta = b.dataset.id; S.render(); };
-  tell.ta = b => { const x = r.tas.find(y => y.id === b.dataset.id); return { title: x.name, text: x.courses }; };
+  tell.ta = b => { const x = r.tas.find(y => y.id === b.dataset.id); return { title: eng(x.name), text: x.courses }; };
   return `${top}
-    <div class="tas">${r.tas.map(x => `<button class="ta ${x.id === ta.id ? 'on' : ''}" data-do="ta" data-id="${x.id}" aria-pressed="${x.id === ta.id}">${avatar(x.name)}<span>${bdi(x.name)}</span></button>`).join('')}</div>
+    <div class="tas">${r.tas.map(x => `<button class="ta ${x.id === ta.id ? 'on' : ''}" data-do="ta" data-id="${x.id}" aria-pressed="${x.id === ta.id}">${avatar(x.name)}<span>${bdi(eng(x.name))}</span></button>`).join('')}</div>
     <p class="ta-courses">${ta.courses.map(bdi).join(' · ')}</p>
     ${written ? `${days}${body}` : empty('clock', t('ta_no_schedule'))}`;
 }

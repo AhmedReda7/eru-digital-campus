@@ -123,19 +123,38 @@ function cleanGroup(v) {
   if (link.length > 200 || !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]+(\?[A-Za-z0-9=&_.%-]*)?$/.test(link)) fail('bad_group');
   return link;
 }
+// What is typed as a phone number, in the digits an international link takes; nothing if it is not one.
+const phone = raw => {
+  if (!/^\+?[\d ()-]{8,20}$/.test(raw)) return '';
+  const n = raw.replace(/\D/g, '').replace(/^00/, '');
+  return /^01\d{9}$/.test(n) ? '2' + n : n; // an Egyptian mobile typed the local way
+};
 // A WhatsApp username, or a phone number for those who have no username yet. Both open as wa.me/<value>.
 export function cleanWhatsapp(v) {
-  const raw = digits(v).trim().replace(/^https:\/\/wa\.me\//i, '').replace(/^@/, '');
-  if (!raw) return '';
-  if (/^\+?[\d ()-]{8,20}$/.test(raw)) {
-    let n = raw.replace(/\D/g, '').replace(/^00/, '');
-    if (/^01\d{9}$/.test(n)) n = '2' + n; // an Egyptian mobile typed the local way
-    return n;
-  }
-  const name = raw.toLowerCase();
-  if (!/^(?=.*[a-z])[a-z0-9._]{3,35}$/.test(name)) fail('bad_whatsapp');
+  const raw = digits(v).trim().replace(/^https:\/\/wa\.me\//i, '').replace(/^@/, '').toLowerCase(), number = phone(raw);
+  if (raw && !number && !/^(?=.*[a-z])[a-z0-9._]{3,35}$/.test(raw)) fail('bad_whatsapp');
+  return number || raw;
+}
+// The same for Telegram: t.me/<username>, or t.me/+<number>.
+export function cleanTelegram(v) {
+  const raw = digits(plain(v)).trim().replace(/^(?:https?:\/\/)?(?:t|telegram)\.me\//i, '').replace(/^@/, ''), number = phone(raw);
+  if (raw && !number && !/^[a-z]\w{3,31}$/i.test(raw)) fail('bad_telegram');
+  return number ? '+' + number : raw;
+}
+// A Discord username: small letters, digits, dots and underscores, with no # and number after it any more.
+export function cleanDiscord(v) {
+  const name = digits(plain(v)).trim().replace(/^@/, '').toLowerCase();
+  if (name && (!/^[a-z0-9._]{2,32}$/.test(name) || name.includes('..'))) fail('bad_discord');
   return name;
 }
+const address = code => v => { const email = plain(v).trim(); if (!email) return ''; try { return cleanEmail(email); } catch { return fail(code); } };
+// The ways an assistant may give their students to reach them, every one optional. A student gives WhatsApp alone, to their assistants.
+const WAYS = { whatsapp: cleanWhatsapp, telegram: cleanTelegram, teams: address('bad_teams'), discord: cleanDiscord, mail: address('bad_mail') };
+export const CONTACTS = Object.keys(WAYS);
+// What was given of them, cleaned. What was not mentioned stays as it is.
+const reach = (role, given) => Object.fromEntries(CONTACTS.filter(k => given[k] !== undefined && (role === 'ta' || k === 'whatsapp')).map(k => [k, WAYS[k](given[k])]));
+// The ones that are filled in, for whoever may use them.
+const contactsOf = u => Object.fromEntries(CONTACTS.filter(k => u?.[k]).map(k => [k, u[k]]));
 // One student per line, in either order: "900001 Ahmed Ali", "Ahmed Ali<tab>900001", "1, 900001, Ahmed".
 export function parseStudents(raw) {
   const found = new Map(), bad = [], foreign = [];
@@ -158,16 +177,17 @@ export const approved = u => !u.state || u.state === 'new';
 const numberOf = u => u.role === 'ta' ? u.staffId : u.studentId;
 const holderOf = (s, role, number) => s.users.find(u => u.role === role && numberOf(u) === number && approved(u));
 export const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
-export function signUp(s, { role, gender, first, name, email, studentId, staffId, whatsapp, pass, lang, figure }, now = Date.now()) {
+export function signUp(s, { role, gender, first, name, email, studentId, staffId, pass, lang, figure, ...given }, now = Date.now()) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
   figure = figureOf(gender, figure); first = arabicName(first); name = english(name, 80);
   if (!name.includes(' ')) fail('full_name');
-  email = cleanEmail(email); whatsapp = cleanWhatsapp(whatsapp);
+  email = cleanEmail(email);
+  const contacts = reach(role, given);
   const number = cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
   if (before && before.state !== 'refused') fail('email_taken');
   if (holderOf(s, role, number)) fail('id_taken');
   if (before) dropAccount(s, before.id);
-  const u = { id: nid(s, 'u'), role, gender, first, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, whatsapp, pass, state: 'pending', at: now, lang: knownLang(lang), figure, notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
+  const u = { id: nid(s, 'u'), role, gender, first, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, ...contacts, pass, state: 'pending', at: now, lang: knownLang(lang), figure, notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   s.users.push(u);
   return u.id;
 }
@@ -329,8 +349,8 @@ const actions = {
     u.firstWeek = weekIndex(now) - week + 1;
     return { ok: true };
   },
-  setPrefs(s, u, { notify, lang, gender, first, figure, look, quotes, intro, whatsapp }) {
-    if (whatsapp !== undefined) u.whatsapp = cleanWhatsapp(whatsapp);
+  setPrefs(s, u, { notify, lang, gender, first, figure, look, quotes, intro, ...given }) {
+    Object.assign(u, reach(u.role, given));
     // How they are spoken to. The figure goes with it, so changing one can change the other.
     if (first !== undefined) u.first = arabicName(first);
     if (gender !== undefined || figure !== undefined) { const g = gender ?? u.gender; u.figure = figureOf(g, figure ?? u.figure); u.gender = g; }
@@ -382,7 +402,7 @@ const actions = {
   createCourse(s, u, given) {
     need(u, 'ta');
     const c = { id: nid(s, 'c'), name: english(given.name, 80), ...details(given, { faculty: FACULTY }), tas: [u.id], invites: [], students: [], items: [], att: {}, scores: {}, gifts: {}, log: { grades: [], attendance: [] }, groupLink: cleanGroup(given.groupLink) };
-    if (given.whatsapp !== undefined) u.whatsapp = cleanWhatsapp(given.whatsapp); // one name for all of an assistant's courses
+    Object.assign(u, reach(u.role, given)); // the same for all of an assistant's courses
     s.courses.push(c);
     return { id: c.id };
   },
@@ -420,7 +440,7 @@ const actions = {
   saveCourse(s, u, given) {
     const c = mine(s, u, given.course);
     const next = { name: english(given.name, 80), ...details(given, c) }, groupLink = cleanGroup(given.groupLink ?? c.groupLink);
-    if (given.whatsapp !== undefined) u.whatsapp = cleanWhatsapp(given.whatsapp);
+    Object.assign(u, reach(u.role, given));
     Object.assign(c, next, { groupLink });
     return { ok: true };
   },
@@ -578,7 +598,7 @@ const binOf = (s, u, now) => s.bin.filter(x => x.by === u.id && now - x.at < KEP
 
 const queries = {
   me(s, u, _, now) {
-    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, whatsapp: u.whatsapp || '', notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: u.figure || '', look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
+    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: u.figure || '', look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
       term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined,
       ...(u.role === 'ta' ? {
         invites: s.courses.flatMap(c => c.invites.filter(x => x.user === u.id).map(x => ({ id: c.id, name: c.name, from: person(s, x.by)?.name || '' }))),
@@ -600,7 +620,7 @@ const queries = {
     need(u, 'admin');
     return s.users.filter(x => s.resets[x.email] && !resetStale(s.resets[x.email], now)).map(x => {
       const r = s.resets[x.email];
-      return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, whatsapp: x.whatsapp || '', first: x.first || '', gender: x.gender || '', at: r.at, given: r.until > now && r.tries < CODE_TRIES };
+      return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, contacts: contactsOf(x), first: x.first || '', gender: x.gender || '', at: r.at, given: r.until > now && r.tries < CODE_TRIES };
     }).sort((a, b) => a.at - b.at);
   },
   // The weeks of the assistants who teach a student.
@@ -632,7 +652,7 @@ const queries = {
     if (u.role === 'ta') {
       const c = mine(s, u, course);
       return {
-        id: c.id, name: c.name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, whatsapp: u.whatsapp || '', owner: c.tas[0] === u.id,
+        id: c.id, name: c.name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, owner: c.tas[0] === u.id,
         tas: c.tas.map(id => ({ id, name: person(s, id)?.name || '', email: person(s, id)?.email || '', me: id === u.id })),
         invites: c.invites.map(x => ({ user: x.user, name: person(s, x.user)?.name || '' })),
         students: [...c.students].sort(byId).map(p => { const a = accountOf(s, p.id); return { id: p.id, name: p.name, member: !!a, whatsapp: a?.whatsapp || '', ...structuredClone(recordOf(c, p.id)) }; }),
@@ -644,7 +664,7 @@ const queries = {
     if (!lists(c, u)) fail('forbidden');
     const own = structuredClone(recordOf(c, u.studentId)), now = standing(own);
     return {
-      id: c.id, name: c.name, groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', whatsapp: person(s, id)?.whatsapp || '' })),
+      id: c.id, name: c.name, groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', contacts: contactsOf(person(s, id)) })),
       items: c.items.map(i => ({ id: i.id, name: i.name, max: i.max, score: now.mark(i.id), minus: now.off.items[i.id] || 0, plus: own.gifts[i.id] || 0 })), weeks: own.weeks, ...totals(own.weeks), left: now.left,
     };
   },

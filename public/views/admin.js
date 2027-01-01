@@ -2,6 +2,7 @@
 // Above them, while there are any, stand the people who forgot their password and wait for a code.
 import { S, on, tell, t, h, esc, icon, bdi, avatar, topbar, call, confirmSheet, copyText, toast, empty, still, locale, restart, $, $$ } from '../ui.js';
 import { spokenTo } from '../i18n.js';
+import { wayTo, discordSheet } from '../contact.js';
 import { signOut } from './account.js';
 
 const LOOK = 15_000;   // how often new requests are looked for while the page is on screen
@@ -25,13 +26,13 @@ const nobody = () => empty('checks', t('none_asking'));
 /* ---------- forgotten passwords ---------- */
 let forgot = [];
 const codes = new Map();   // codes made on this page: each is shown here only, until the admin is done with it
-// The code goes to the WhatsApp in the account, which whoever asked cannot change. Without one the admin finds the person.
+// The code goes out only by what the account itself gives, which whoever asked cannot change. Without any of it the admin finds the person.
 function resetCard(r) {
-  const code = codes.get(r.id), message = t('reset_message', { code, link: S.api.preview ? '' : `${location.origin}/#/forgot/code` }, spokenTo(r, S.lang)).trim();   // it is read by the owner of the account
+  const code = codes.get(r.id), ways = Object.entries(r.contacts), message = t('reset_message', { code, link: S.api.preview ? '' : `${location.origin}/#/forgot/code` }, spokenTo(r, S.lang)).trim();   // it is read by the owner of the account
   return `<article class="applicant" data-tip="reset_card" data-id="${r.id}">
     <div class="who-head">${avatar(r.name)}<div class="grow"><h2>${bdi(r.name)}</h2><p class="id"><bdi dir="ltr">${esc(r.number)}</bdi></p><div class="says-hint"><span class="chip">${h(r.role)}</span></div></div></div>
-    ${code ? `<button class="code-chip" data-do="copy_code" dir="ltr">${code}${icon('copy')}</button><p class="hint center">${h(r.whatsapp ? 'reset_to_owner' : 'reset_no_wa')}</p>
-      ${r.whatsapp ? `<a class="wa wide next-step" href="https://wa.me/${esc(r.whatsapp)}?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('send_code_on')}</span></a>` : ''}
+    ${code ? `<button class="code-chip" data-do="copy_code" dir="ltr">${code}${icon('copy')}</button><p class="hint center">${h(ways.length ? 'reset_to_owner' : 'reset_no_way')}</p>
+      ${ways.map(([k, to], i) => wayTo(k, to, r.name, { say: message, big: 'send_code_on', first: !i })).join('')}
       <button class="wide soft" data-do="code_done">${h('done')}</button>`
     : `<div class="two"><button class="wide soft" data-do="drop_reset">${h('ignore')}</button><button class="wide primary" data-do="give_code">${h(r.given ? 'another_code' : 'make_code')}</button></div>`}</article>`;
 }
@@ -60,9 +61,10 @@ export async function approvals() {
   const asker = el => forgot.find(r => r.id === el.closest('.applicant').dataset.id);
   on.give_code = async b => { const r = asker(b), made = await call('giveCode', { user: r.id }); if (made) { codes.set(r.id, made.code); r.given = true; showResets(); } };
   on.copy_code = b => copyText(codes.get(asker(b).id));
+  on.discord = discordSheet;
   on.code_done = b => { codes.delete(asker(b).id); showResets(); };
   on.drop_reset = async b => { const r = asker(b); if (await call('dropReset', { user: r.id })) { forgot = forgot.filter(x => x !== r); showResets(); } };
-  tell.reset_card = el => { const r = asker(el); return r && { title: r.name, text: [r.number, r.email, r.whatsapp].filter(Boolean), list: [[t('asked_at'), when(r.at)]] }; };
+  tell.reset_card = el => { const r = asker(el); return r && { title: r.name, text: [r.number, r.email, ...Object.values(r.contacts)], list: [[t('asked_at'), when(r.at)]] }; };
   tell.ask_card = el => { const a = find(el); return a && { title: a.name, text: [a.number, a.email], list: [[t('signed_up'), when(a.at)]], copy: [[t('copy_id'), a.number], [t('copy_name'), a.name]] }; };
   on.approve = b => answer([b.closest('.applicant')], true, b);
   on.refuse = async b => { const a = find(b); if (a && await confirmSheet(t('refuse_ask', { name: a.name }), t('refuse'), true) && b.isConnected) answer([b.closest('.applicant')], false, b); };

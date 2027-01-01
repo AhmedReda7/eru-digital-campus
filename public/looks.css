@@ -40,6 +40,9 @@
 [data-look=moscow] .day.on::after { display: none; }
 [data-look=moscow] .day small i { width: 5px; height: 5px; background: var(--blue); opacity: 1; }
 [data-look=moscow] .day small .ic { color: var(--muted); }
+[data-look=moscow] .day.shut::before { display: none; }
+[data-look=moscow] .day.shut:not(.on) b { background: repeating-linear-gradient(-45deg, var(--fill-2) 0 3px, var(--fill) 0 8px); color: var(--muted); }
+[data-look=moscow] .day.shut.on b { background: repeating-linear-gradient(-45deg, #0000004a 0 3px, #0000 0 8px), var(--accent); }
 /* the term: twelve boxes on a card */
 [data-look=moscow] .term { margin-block: 4px 2px; padding: 12px 14px 14px; border-radius: 18px; background: var(--fill); }
 [data-look=moscow] .bars { gap: 5px; margin-top: 11px; padding-inline: 2px; }
@@ -90,9 +93,9 @@
 [data-look=moscow] .action + .action { background: var(--bad); }
 [data-look=moscow] .action .ic { color: inherit; }
 [data-look=moscow] :is(.step, .code-chip, .who-card, .applicant, .box:not(.on)) { background: var(--fill); box-shadow: none; border: 0; }
-[data-look=moscow] .who-card :is(.soft, .adjust:not(.go-next), .chip:not(.solid), .wa) { background: var(--bg); box-shadow: none; }
+[data-look=moscow] .who-card :is(.soft, .adjust:not(.go-next), .chip:not(.solid), .chip-btn, .wa) { background: var(--bg); box-shadow: none; }
 [data-look=moscow] .sheet-body > .who-card { background: none; }
-[data-look=moscow] .sheet-body > .who-card :is(.soft, .adjust) { background: var(--fill); }
+[data-look=moscow] .sheet-body > .who-card :is(.soft, .adjust, .chip-btn) { background: var(--fill); }
 [data-look=moscow] .applicant :is(.soft, .chip, .code-chip) { background: var(--bg); }
 [data-look=moscow] .week-bar { border-radius: 20px; background: var(--tint); color: var(--on-tint); }
 [data-look=moscow] .idbox textarea, [data-look=moscow] .scorebox textarea { border-width: 2px; }
@@ -148,6 +151,9 @@
 [data-look=badr] .day small { order: -1; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--shade); box-shadow: inset calc(var(--n) * -10px) 0 var(--moon); transition: box-shadow .5s var(--out); }
 [data-look=badr] .day small i { display: none; }
 [data-look=badr] .day small .ic { width: 21px; height: 21px; color: var(--muted); }
+[data-look=badr] .day.shut::before { display: none; }
+[data-look=badr] .day.shut:not(.today) b { color: var(--muted); }
+[data-look=badr] .day.shut small { background: repeating-linear-gradient(-45deg, var(--edge) 0 2px, var(--shade) 0 7px); }
 [data-look=badr] .day.on { background: var(--fill); font-weight: 700; }
 [data-look=badr] .day.on::after { display: none; }
 [data-look=badr] .day.today b { padding-inline: 8px; border-radius: 99px; background: var(--hot); color: var(--on-hot); }
@@ -186,9 +192,9 @@
 [data-look=badr] .glyph .ic { width: 22px; height: 22px; }
 [data-look=badr] .group { border: 0; border-radius: 24px; background: var(--fill); }
 [data-look=badr] :is(.who-card, .applicant, .step, .code-chip, .box:not(.on)) { background: var(--fill); box-shadow: none; border: 0; border-radius: 24px; }
-[data-look=badr] .who-card :is(.soft, .adjust:not(.go-next), .chip:not(.solid), .wa) { background: var(--bg); box-shadow: none; }
+[data-look=badr] .who-card :is(.soft, .adjust:not(.go-next), .chip:not(.solid), .chip-btn, .wa) { background: var(--bg); box-shadow: none; }
 [data-look=badr] .sheet-body > .who-card { background: none; }
-[data-look=badr] .sheet-body > .who-card :is(.soft, .adjust) { background: var(--fill); }
+[data-look=badr] .sheet-body > .who-card :is(.soft, .adjust, .chip-btn) { background: var(--fill); }
 [data-look=badr] .applicant :is(.soft, .chip, .code-chip) { background: var(--bg); }
 [data-look=badr] .names { padding: 2px 12px; border-radius: 24px; background: var(--fill); }
 [data-look=badr] .names li:last-child { border: 0; }

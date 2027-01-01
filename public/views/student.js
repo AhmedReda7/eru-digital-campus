@@ -1,7 +1,8 @@
 // What a student sees: their own code, and their own grades.
 import { S, on, tell, tip, t, h, esc, icon, bdi, named, listed, call, topbar, empty, avatar, colorOf, qrCode, qrSvg } from '../ui.js';
 import { WEEKS, MIDTERM, NAME } from '../core.js';
-import { onApple } from '../util.js';
+import { onApple, eng } from '../util.js';
+import { reachable, discordSheet } from '../contact.js';
 import { saveFile, fileName, canShare } from '../files.js';
 
 const PNG = 'image/png';
@@ -39,20 +40,22 @@ export async function qr() {
     <div class="qr-card ${colorOf(S.me.name)}"><div class="qr-frame" role="img" aria-label="${h('my_qr')}">${qrSvg(S.me.qr)}</div>
       <h2>${bdi(S.me.name)}</h2><p dir="ltr">${esc(S.me.studentId)}</p></div>
     <p class="hint center">${h('qr_hint')}</p>
+    <p class="note warn center">${h('qr_warn')}</p>
     <button class="wide primary" data-do="save_qr">${icon('download')}${h('save_qr')}</button>
     <p class="hint center">${h('save_qr_hint')}</p>`;
 }
 
+// The course's group, and every assistant with the ways they gave.
 const contact = c => {
-  const people = c.tas.filter(x => x.whatsapp);
-  if (!c.groupLink && !people.length) return '';
-  return `<div class="contacts">${c.groupLink ? `<a class="wa" href="${esc(c.groupLink)}" target="_blank" rel="noopener">${icon('people')}<span>${h('course_group')}</span></a>` : ''}
-    ${people.map(x => `<a class="wa" href="https://wa.me/${esc(x.whatsapp)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('message_person', { name: x.name })}</span></a>`).join('')}</div>`;
+  const people = reachable(c.tas), group = c.groupLink ? `<a class="wa" href="${esc(c.groupLink)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('course_group')}</span></a>` : '';
+  return group || people ? `<div class="contacts">${group}${people}</div>` : '';
 };
 
 export async function studentCourse(id) {
   const c = await call('course', { course: id }); if (!c) return '';
-  const head = `${topbar(named(c.name), { back: '#/courses' })}<section class="hero">${avatar(c.name, 'xl')}<p>${listed(c.tas.map(x => bdi(x.name)))}</p></section>${contact(c)}`;
+  on.discord = discordSheet;
+  const silent = c.tas.filter(x => !Object.keys(x.contacts).length);   // the others stand below, each with their ways
+  const head = `${topbar(named(c.name), { back: '#/courses' })}<section class="hero">${avatar(c.name, 'xl')}${silent.length ? `<p>${listed(silent.map(x => bdi(eng(x.name))))}</p>` : ''}</section>${contact(c)}`;
   const placeName = from => ({ bonus: t('place_bonus'), attendance: t('place_attendance') })[from] || c.items.find(i => i.id === from)?.name || '';
   tell.grade = el => { const x = c.items[el.dataset.n]; return { title: x.name, text: x.score === null ? '' : `${x.score}${x.max ? ` / ${x.max} · ${Math.round(100 * x.score / x.max)}%` : ''}`, note: x.score === null ? tip('no_score') : [x.plus && `${t('bonus')} +${x.plus}`, x.minus && `${t('minus')} −${x.minus}`].filter(Boolean) }; };
   tell.weekday = el => {

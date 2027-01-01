@@ -205,7 +205,7 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .tas::-webkit-scrollbar { display: none; }
 .ta { display: grid; justify-items: center; gap: 7px; flex: none; width: 76px; font-size: 12.5px; color: var(--muted); }
 .ta .avatar { width: 58px; height: 58px; font-size: 20px; margin: 5px; }
-.ta span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; }
+.ta span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; text-align: center; direction: ltr; }
 .ta.on { color: var(--ink); font-weight: 600; }
 .ta.on .avatar { box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 5px var(--pick); }
 .ta-courses { color: var(--muted); font-size: 13.5px; margin-block: 2px 6px; }
@@ -236,10 +236,18 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .live time b { color: var(--hot-ink) !important; font-weight: 700 !important; }
 .slots ~ .row-item .glyph { width: 54px; }
 .slots ~ .row-item .grow { font-size: 15px; }
+/* A day off or a research day is hatched, the way a closed day is crossed out on paper. */
+.day.shut { isolation: isolate; }
+.day.shut::before { content: ''; position: absolute; z-index: -1; inset: 4px 2px 6px; border-radius: 12px; background: repeating-linear-gradient(-45deg, var(--fill-2) 0 3px, var(--fill) 0 8px); }
+.day.shut:not(.on, .today) { color: color-mix(in srgb, var(--muted) 78%, var(--ink)); }   /* as easy to read on the stripes as the other days are without them */
+.day.shut.today { color: color-mix(in srgb, var(--hot-ink) 84%, var(--ink)); }
 /* A day off, a research day, the midterm week: one quiet picture instead of the periods. */
 .ring { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink); }
 .ring .ic { width: 38px; height: 38px; }
-.away { display: grid; justify-items: center; gap: 4px; padding: 36px 20px 30px; text-align: center; }
+.away { padding: 36px 20px 30px; text-align: center; }
+.away > div { display: grid; justify-items: center; gap: 4px; }
+.away.shut { margin-block: 14px 10px; padding: 18px; border-radius: 24px; background: repeating-linear-gradient(-45deg, var(--fill-2) 0 5px, var(--fill) 0 14px); }
+.away.shut > div { padding: 26px 16px 24px; border-radius: 16px; background: var(--bg); }
 .away .ring { margin-bottom: 12px; }
 .away strong { font-size: 19px; }
 .away span { max-width: 34ch; color: var(--muted); font-size: 14.5px; text-wrap: balance; }
@@ -276,6 +284,7 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .hero .avatar { margin-bottom: 8px; }
 .hero p { color: var(--muted); font-size: 14.5px; }
 .hero h2 { font-size: 22px; overflow-wrap: anywhere; }
+:is(.hero p, .row-item small) > bdi { display: inline-block; max-width: 100%; }   /* of several names, none is split over two lines while there is room */
 .hero.small { padding-block: 0 8px; }
 .screen:not(.still) .hero .avatar { animation: pop .55s var(--spring) both; }
 .actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
@@ -321,6 +330,7 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .chip.solid { background: var(--pick); color: var(--on-pick); }
 .chip.pop { animation: pop .4s var(--spring); }
 .code-chip { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; padding: 16px; margin-top: 10px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--edge); font-size: 28px; font-weight: 700; line-height: 1; letter-spacing: .2em; }
+.code-chip.name-chip { font-size: 20px; letter-spacing: .02em; overflow-wrap: anywhere; }
 
 /* ---------- recording ---------- */
 .tally { display: flex; align-items: baseline; gap: 8px; margin-block: 0 8px; color: var(--muted); font-size: 15px; }
@@ -416,8 +426,15 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .mark-pick > b small { display: inline; font-size: 15px; font-weight: 400; }
 .mark-line.pop .mark-pick > b, .mark-line.pop .chip { animation: pop .45s var(--spring); }
 .rare, .mark-line small.rare { color: var(--amber); font-size: 13.5px; font-weight: 600; }
-.bonus-put .ic { color: var(--green); }
-.bonus-put b { min-width: 34px; padding: 1px 10px; border-radius: 99px; background: var(--ok); color: #fff; font-weight: 700; }
+/* The last thing on a student's card: what the bonus goes on, and the marks that can take it. */
+.bonus-ask { width: 100%; margin-top: 16px; padding-top: 15px; border-top: 1px solid var(--line); text-align: center; }
+.bonus-ask h3 { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 16px; }
+.bonus-ask h3 span { text-wrap: balance; }
+.bonus-ask h3 .ic { color: var(--green); }
+.bonus-ask h3 b { flex: none; min-width: 31px; padding: 0 9px; border-radius: 99px; background: var(--ok); color: #fff; font-weight: 700; }
+.who-card .bonus-ask .chips { margin-block: 12px 0; }
+.bonus-ask .chip-btn small { color: var(--muted); font-size: 13.5px; font-weight: 400; }
+.bonus-ask .pale { background: none !important; color: var(--muted); box-shadow: inset 0 0 0 1px var(--fill-2) !important; }
 .bonus-sum { display: grid; justify-items: center; margin-block: 4px 8px; }
 .bonus-sum b { font-size: 52px; font-weight: 800; line-height: 1.15; }
 .bonus-sum span { color: var(--muted); }
@@ -441,7 +458,10 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .qr-card h2 { font-size: 21px; overflow-wrap: anywhere; }
 .qr-card p { letter-spacing: .1em; font-size: 17px; }
 .screen:not(.still) .qr-card { animation: pop .55s var(--spring) both; }
-.contacts { display: grid; gap: 8px; }
+.contacts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+/* An assistant by name, and a round button for every way to reach them. */
+.reach h3 { font-size: 15.5px; text-align: center; overflow-wrap: anywhere; }
+.reach .kinds { margin-block: 11px 0; }
 .wa { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 8px 18px; border-radius: 99px; background: var(--fill); font-weight: 600; text-align: center; transition: transform .18s var(--spring); }
 .wa .ic { color: var(--green); }
 .wa.next-step { background: var(--ok); color: #fff; }   /* the file is saved: now the group */
@@ -549,6 +569,10 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .kind i { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); transition: background .2s, color .2s; }
 .kind .ic { width: 28px; height: 28px; }
 .kind.on i { background: var(--pick); color: var(--on-pick); }
+.ways .kind { gap: 7px; font-size: 12.5px; }
+.ways .kind i { width: min(58px, 100%); height: auto; aspect-ratio: 1; }
+.ways .kind .ic { width: 26px; height: 26px; }
+.faces-title.reach-title { margin: 26px 0 0; }
 .periods li { display: flex; align-items: center; gap: 8px; margin-top: 8px; animation: rise .3s var(--out) both; }
 .periods li > span { width: 20px; color: var(--muted); font-weight: 600; text-align: center; }
 .periods li > i { color: var(--muted); }
@@ -563,6 +587,7 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 details.more { margin-top: 10px; }
 details.more summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 0 4px; font-weight: 600; cursor: pointer; list-style: none; }
 details.more summary::-webkit-details-marker { display: none; }
+details.more summary small { display: block; color: var(--muted); font-size: 13.5px; font-weight: 400; }
 details.more summary .ic { transition: transform .2s var(--out); }
 details.more[open] summary .ic { transform: rotate(180deg); }
 
@@ -825,6 +850,7 @@ details.more[open] summary .ic { transform: rotate(180deg); }
   .day { font-size: 14px; }
   .chip-btn { padding-inline: 14px; }
   .kind i { width: 56px; height: 56px; } .kind { font-size: 12.5px; }
+  .ways { gap: 6px; } .ways .kind { font-size: 11px; letter-spacing: -.01em; } .ways .kind .ic { width: 23px; height: 23px; }
   .weeks { grid-template-columns: repeat(4, 1fr); }
   .faces { gap: 16px; } .faces img { width: 72px; height: 72px; }
   .auth h1.campus-name { font-size: 30px; }

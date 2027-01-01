@@ -24,6 +24,7 @@ test('every icon a screen asks for is drawn, and what is chosen has a solid one'
   for (const [, table] of read('views/schedule.js').matchAll(/const ICONS = \{([^}]*)\}/g)) for (const [, name] of table.matchAll(/'(\w+)'/g)) { asked.add(name); solid.add(name); }
   for (const [, name] of read('ui.js').match(/const TABS = \{[^]*?\n\};/)[0].matchAll(/\['[a-z]+', '\w+', '([a-z]+)'\]/g)) { asked.add(name); if (name !== 'user') solid.add(name); }   // your own picture stands for `user`
   for (const [, name] of read('views/looks.js').matchAll(/\['\w*', '(\w+)', '\w+'\]/g)) asked.add(name);
+  for (const [, name] of read('contact.js').matchAll(/\{ ic: '(\w+)', box:/g)) solid.add(name);
   assert.ok(asked.size > 35, `only ${asked.size} icons found: has the way they are written changed?`);
   assert.deepEqual([...asked].filter(n => !drawn(n)), []);
   assert.deepEqual([...solid].filter(n => !drawn(n, true) || icon(n, true) === icon(n)), []);
@@ -46,13 +47,13 @@ test('blue belongs to the flag alone, and violet is nowhere', () => {
 });
 
 test('colours are flat: where a gradient is used, its parts meet at a hard edge', () => {
-  assert.ok(style.split('\n').filter(line => /gradient\(/.test(line)).every(line => line.startsWith('.wheel ')), 'only the time wheel fades, at its two ends');
-  for (const line of looks.split('\n').filter(l => /gradient\(/.test(l))) {
+  // Only the time wheel fades, at its two ends. The days off are hatched in every look, and the flag and the rings are in the other two.
+  for (const line of [...style.split('\n').filter(l => !l.startsWith('.wheel ')), ...looks.split('\n')].filter(l => /gradient\(/.test(l))) {
     const left = line.replace(/(?:-webkit-)?mask: [^;]+;/g, '').replace(/linear-gradient\(var\(--bg\), var\(--bg\)\)/g, '');
-    for (const [, inside] of left.matchAll(/gradient\(((?:[^()]|\([^()]*\))*)\)/g)) {
+    for (const [, again, inside] of left.matchAll(/(repeating-)?(?:linear|conic|radial)-gradient\(((?:[^()]|\([^()]*\))*)\)/g)) {
       const stops = inside.split(/,(?![^(]*\))/).slice(1).map(x => x.trim());
-      // Each part starts at 0, which is where the one before it ended, and only the last may leave its end out.
-      assert.ok(stops.every((x, i) => (i === stops.length - 1 ? / 0$/ : / 0 [\d.]+(?:%|deg)$/).test(x)), line);
+      // Each part starts at 0, which is where the one before it ended, and only the last may leave its end out. One that repeats says where it starts over.
+      assert.ok(stops.length > 1 && stops.every((x, i) => (i === stops.length - 1 && !again ? / 0$/ : / 0 [\d.]+(?:%|deg|px)$/).test(x)), line);
     }
   }
 });

@@ -156,10 +156,10 @@ test('a refused account can be corrected at once, and is forgotten after a month
 test('a forgotten password is changed with a code from the admin, inside the site', async t => {
   const { post, rpc, join } = await start(t, { store: fileStore(null) });
   const old = password(), fresh = password(), email = 'ta@eru.test';
-  const me = await join({ role: 'ta', email, password: old, whatsapp: 'eru.ta' }), boss = (await post('login', BOSS)).cookie;
+  const me = await join({ role: 'ta', email, password: old, whatsapp: 'eru.ta', telegram: '@eru_ta' }), boss = (await post('login', BOSS)).cookie;
   for (const who of ['nobody@eru.test', email]) assert.deepEqual((await post('forgot', { email: who })).body, { ok: true }); // the same answer
   const [asked, ...others] = (await rpc(boss, 'resets')).body.result;
-  assert.deepEqual([asked.email, asked.whatsapp, others.length], [email, 'eru.ta', 0]);
+  assert.deepEqual([asked.email, asked.contacts, others.length], [email, { whatsapp: 'eru.ta', telegram: 'eru_ta' }, 0]);
   assert.equal((await rpc(me.cookie, 'giveCode', { user: asked.id })).status, 403);
   const { code } = (await rpc(boss, 'giveCode', { user: asked.id })).body.result;
   assert.equal((await post('reset', { email, code: code === '000000' ? '111111' : '000000', password: fresh })).body.error, 'bad_code');

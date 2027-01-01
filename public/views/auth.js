@@ -6,6 +6,7 @@ import { welcome, remember } from '../intro.js';
 import { portrait } from '../scene.js';
 import { asked } from '../join.js';
 import { freshLine } from '../quote.js';
+import { contactPicker, toggleWay, waysOpen, waysIn } from '../contact.js';
 
 const title = () => `<h1 class="campus-name" dir="ltr" aria-label="${esc(NAME)}">${nameLetters()}</h1>`;
 const shell = (body, { back } = {}) => `<div class="auth">
@@ -37,25 +38,27 @@ export function auth(page, arg) {
   // Without an admin nobody could be let in, so nobody is asked to sign up.
   if (page === 'new' && S.status?.closed) return shell(`${ring('lock')}<h1>${h('new_account')}</h1><p class="muted center">${h('e_closed')}</p>`, { back: '#/' });
   if (page === 'new' && (arg === 'ta' || arg === 'student')) {
-    const number = arg === 'ta' ? 'staffId' : 'studentId', draft = S.draft?.role === arg ? S.draft : {};   // whoever was refused finds what they wrote
-    const { gender } = S.guest ||= { gender: draft.gender };
+    const ta = arg === 'ta', number = ta ? 'staffId' : 'studentId', draft = S.draft?.role === arg ? S.draft : {};   // whoever was refused finds what they wrote
+    const { gender, ways } = S.guest ||= { gender: draft.gender, ways: Object.keys(draft.contacts || {}) };
     on.signup = f => send(f, async () => {
       const typed = Object.fromEntries(['gender', 'figure', 'first', 'name', number, 'whatsapp', 'email', 'password'].map(k => [k, f.elements[k]?.value]));
-      await S.api.signup({ ...typed, role: arg, lang: S.lang });
+      await S.api.signup({ ...typed, ...(ta ? waysIn(f) : {}), role: arg, lang: S.lang });
       S.draft = null;
       await enter();
     });
     // From here on the page itself speaks to a man or to a woman.
-    on.gender = async input => { S.guest = { gender: input.value }; await renderKeeping(); $(`input[value=${input.value}]`).focus({ preventScroll: true }); };
+    on.gender = async input => { S.guest = { ...S.guest, gender: input.value }; await renderKeeping(); $(`input[value=${input.value}]`).focus({ preventScroll: true }); };
+    on.way = b => { toggleWay(b); S.guest.ways = waysOpen(b.closest('form')); };
     const filled = v => v ? `value="${esc(v)}"` : '';
-    return shell(`<h1>${h(arg === 'ta' ? 'new_ta' : 'new_student')}</h1>
+    return shell(`<h1>${h(ta ? 'new_ta' : 'new_student')}</h1>
       <form data-do="signup"><p class="faces-title">${h('gender')}</p>${genderPicker(arg, gender, 'required data-on="gender"')}<p class="hint center">${h('gender_why')}</p>
       ${gender === 'female' ? `<div class="pop-in"><p class="faces-title">${h('your_figure')}</p>${figurePicker(arg, draft.figure, 'required')}</div>` : ''}
       ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', draft.first)}<p class="hint">${h('first_why')}</p>
       ${field('name', t('full_name'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
-      ${line(number, t(arg === 'ta' ? 'staff_id' : 'student_id'), `required maxlength="20" ${arg === 'student' ? 'inputmode="numeric"' : ''} dir="ltr"`, draft.number)}<p class="hint">${h('as_on_card')}</p>
-      ${line('whatsapp', t('whatsapp_user'), 'maxlength="40" dir="ltr"', draft.whatsapp)}<p class="hint">${h(`whatsapp_why_${arg}`)}</p>
+      ${line(number, t(ta ? 'staff_id' : 'student_id'), `required maxlength="20" ${ta ? '' : 'inputmode="numeric"'} dir="ltr"`, draft.number)}<p class="hint">${h('as_on_card')}</p>
+      ${ta ? '' : `${line('whatsapp', t('whatsapp_user'), 'maxlength="60" dir="ltr"', draft.contacts?.whatsapp)}<p class="hint">${h('whatsapp_why')}</p>`}
       ${email(draft.email)}${secret(t('password_new'), 'new-password')}
+      ${ta ? `<p class="faces-title reach-title">${h('reach')}</p><p class="hint center">${h('reach_hint')}</p>${contactPicker(draft.contacts, ways)}` : ''}
       <button class="primary wide">${h('create_account')}</button></form>`, { back: '#/new' });
   }
   const role = (name, i) => `<a class="role" href="#/new/${name}" style="--i:${i}"><span class="pile" aria-hidden="true">${FIGURES.map(f => `<img src="${portrait(name, f)}" alt="">`).join('')}</span><strong>${h(name)}</strong>${icon('next')}</a>`;

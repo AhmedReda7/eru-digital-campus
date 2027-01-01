@@ -1,5 +1,14 @@
 # سجل التغييرات
 
+## 1.18.0 — Five ways to reach an assistant, and days off that look like days off
+- An assistant can be reached by WhatsApp, Telegram, Microsoft Teams, Discord or email: as many as they like, or none. They are given when signing up, on the account page or with a course, and the students of their courses see a button for each. Discord has no link to a person, so its button shows the three steps and copies the username. The admin can send a password code by any of them.
+- Days off and research days are hatched in the row of days and on their own page, for the assistant and for the students who read their timetable, in all three looks.
+- "What does the bonus go on?" stands at the foot of a student's card, with every item under it. A tap on one goes straight to how much. Items at their maximum or without a mark are paler, and say why.
+- A student reads "Eng." before every assistant's name.
+- Male and Female are written in English on the Arabic side too.
+- Under a student's code: a warning never to show someone else's.
+- The line under "Download the Excel file" is gone.
+
 ## 1.17.0 — The site knows your name, and speaks to women as women
 - Signing up asks male or female, with the reason under it: how to speak to them. For a woman every sentence is feminine, on every page, in every message and notification, for students and assistants. It also asks for their first name in Arabic; the full name stays in English. The site greets with "Engineer" and says the name wherever it speaks to someone, in both languages. Accounts from before are asked once. It can be changed on the account page.
 - No more bubbles from the browser. What is missing or wrong is written in the site's own words under its box, everywhere.

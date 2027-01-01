@@ -29,5 +29,7 @@ export function personOf(name, people, lang) {
   };
 }
 
+// How a student reads an assistant's name. Whoever wrote a title of their own keeps it.
+export const eng = name => /^(?:eng|dr|prof)\b/i.test(name) ? name : `Eng. ${name}`;
 // The code inside a course's link, or inside the whole message that carries the link.
 export const codeIn = text => text.match(/#\/join\/(\w+)/)?.[1];

@@ -30,7 +30,7 @@ boot({
     else if (role !== 'admin' && !fits(pass, own(state).pass)) change(s => { own(s).pass = hashed(pass); });
     return TRIAL[role];
   },
-  signup: async v => change(s => { who = signUp(s, { role: v.role, gender: v.gender, first: v.first, name: v.name, email: v.email, studentId: v.studentId, staffId: v.staffId, whatsapp: v.whatsapp, lang: v.lang, figure: v.figure, pass: strong(v.password) }); }),
+  signup: async v => change(s => { who = signUp(s, { ...v, pass: strong(v.password) }); }),
   login: async v => {
     const email = String(v.email).trim().toLowerCase(), u = state.users.find(x => x.email === email);
     asking = null;
