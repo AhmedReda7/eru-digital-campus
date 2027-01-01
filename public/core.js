@@ -53,6 +53,7 @@ const CODE_LIFE = 864e5, CODE_TRIES = 5; // a code for a new password works for 
 export const ASKED_LIFE = 7 * 864e5; // a request for one is forgotten after a week
 export const KEPT_DAYS = 7, KEPT = KEPT_DAYS * 864e5; // a removed course can still be brought back this long
 const LOG_LIMIT = 4000; // the newest lines of each history are kept
+const REFUSED = 30 * 864e5; // an account that was refused is forgotten after this
 const MAX_TIMES = 150; // sections that are written with one course
 const MAX_LINES = 1000; // lines and stories one person may keep
 export const FACULTY = 'Faculty of Artificial Intelligence';
@@ -62,36 +63,10 @@ export const FIGURES_OF = { male: ['man'], female: ['scarf', 'hair'] };
 export const LOOKS = ['moscow', 'cairo', 'badr']; // how the site can be dressed (see theme.js)
 const DETAILS = ['courseCode', 'department', 'faculty']; // the course card of the sheet
 
-export const emptyState = secret => ({ v: 5, secret, seq: 0, users: [], courses: [], bin: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
-// Brings a state kept by an earlier version up to date.
-export function upgrade(s) {
-  // A WhatsApp name belongs to a person now, not to a course, and nobody waits to be confirmed.
-  if (!(s.v >= 3)) {
-    s.bin = [];
-    for (const c of s.courses) {
-      for (const [id, name] of Object.entries(c.contacts || {})) { const u = person(s, id); if (u) u.whatsapp ||= name; }
-      for (const key of ['confirmed', 'requests', 'contacts', 'section', 'term']) delete c[key];
-      Object.assign(c, { gifts: {}, invites: [] });
-    }
-  }
-  // No Google sheet is kept in step any more, a period may be held in several places, and codes for a new password come from the admin.
-  if (!(s.v >= 4)) {
-    for (const c of [...s.courses, ...s.bin.map(x => x.course)]) for (const key of ['rev', 'syncedRev', 'sheet']) delete c[key];
-    for (const slot of s.users.flatMap(u => Object.values(u.schedule))) {
-      if (CLASSES.includes(slot.kind)) slot.places = slot.building || slot.lab ? [{ building: slot.building || '', lab: slot.lab || '' }] : [];
-      delete slot.building; delete slot.lab;
-    }
-    s.resets = {}; delete s.wake;
-    s.v = 4;
-  }
-  // The site speaks to each person by name, as a man or as a woman. Whoever picked a figure has said which; the rest are asked.
-  if (!(s.v >= 5)) {
-    for (const u of s.users) u.gender ||= Object.keys(FIGURES_OF).find(g => FIGURES_OF[g].includes(u.figure)) || '';
-    for (const slot of s.users.flatMap(u => Object.values(u.schedule))) slot.places ||= []; // office and quality hours may say where, too
-    s.v = 5;
-  }
-  return s;
-}
+export const emptyState = secret => ({ v: 6, secret, seq: 0, users: [], courses: [], bin: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
+// The order things were made in, by the number in their id.
+export const inOrder = (a, b) => (Number(a.id.slice(1)) || 0) - (Number(b.id.slice(1)) || 0);
+const copy = x => JSON.parse(JSON.stringify(x));   // also of something that is being changed, where structuredClone refuses
 const sign = (s, msg) => sha256(s.secret + '|' + msg + '|' + s.secret).slice(0, 16);
 const nid = (s, p) => p + (++s.seq);
 
@@ -184,6 +159,9 @@ export function parseStudents(raw) {
 export const approved = u => !u.state || u.state === 'new';
 // The number on the person's card: a student's own, or an assistant's.
 const numberOf = u => u.role === 'ta' ? u.staffId : u.studentId;
+// Both together, to compare many accounts at once.
+const cardOf = u => `${u.role} ${numberOf(u)}`;
+const countOf = users => users.reduce((n, u) => n.set(cardOf(u), (n.get(cardOf(u)) || 0) + 1), new Map());
 const holderOf = (s, role, number) => s.users.find(u => u.role === role && numberOf(u) === number && approved(u));
 export const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
 export function signUp(s, { role, gender, first, name, email, studentId, staffId, pass, lang, figure, ...given }, now = Date.now()) {
@@ -367,7 +345,7 @@ function readQr(s, token) {
   if (p !== 'ERU' || !id || extra !== undefined || sig !== sign(s, 'qr.' + id)) fail('bad_qr');
   return id;
 }
-const told = (c, studentId) => ({ record: structuredClone(recordOf(c, studentId)) }); // what every entry answers with
+const told = (c, studentId) => ({ record: copy(recordOf(c, studentId)) }); // what every entry answers with
 const weekNo = w => OPEN_WEEKS.includes(w) ? w : fail(w === MIDTERM ? 'midterm_week' : 'bad_input');
 const cell = (c, studentId, w) => ((c.att[studentId] ||= {})[w] ||= { present: false, bonus: 0, minus: 0 });
 function maxScore(v) {
@@ -380,10 +358,16 @@ function maxScore(v) {
 const weekIndex = now => Math.floor((Date.parse(wallClock(now).date) / 864e5 - 1) / 7);
 const teachersOf = (s, u) => s.courses.filter(c => lists(c, u)).flatMap(c => c.tas.map(id => person(s, id))).filter(Boolean);
 // The week of the term, from 1 to 12, or 0 when nobody has said. A student goes by the assistants who teach them.
+const weekBy = (u, now) => { const n = u?.firstWeek ? weekIndex(now) - u.firstWeek + 1 : 0; return n <= WEEKS ? Math.max(0, n) : 0; };
 function termOfUser(s, u, now) {
-  const at = x => { const n = x.firstWeek ? weekIndex(now) - x.firstWeek + 1 : 0; return n <= WEEKS ? Math.max(0, n) : 0; };
-  const taught = u.role === 'student' ? teachersOf(s, u).map(at).find(Boolean) : 0;
-  return { week: taught || at(u), fixed: !!taught };
+  const taught = u.role === 'student' ? teachersOf(s, u).map(x => weekBy(x, now)).find(Boolean) : 0;
+  return { week: taught || weekBy(u, now), fixed: !!taught };
+}
+// The same for everyone at once: a function that tells the week of an account.
+function weeksOf(s, now) {
+  const by = new Map(s.users.map(u => [u.id, u])), taught = new Map();
+  for (const c of s.courses) { const week = c.tas.map(id => weekBy(by.get(id), now)).find(Boolean); if (week) for (const p of c.students) if (!taught.has(p.id)) taught.set(p.id, week); }
+  return u => (u.role === 'student' && taught.get(u.studentId)) || weekBy(u, now);
 }
 
 const actions = {
@@ -393,9 +377,9 @@ const actions = {
     need(u, 'admin');
     if (!Array.isArray(ids) || typeof approve !== 'boolean') fail('bad_input');
     const asked = new Set(ids), chosen = s.users.filter(x => x.state === 'pending' && asked.has(x.id));
-    const clash = x => holderOf(s, x.role, numberOf(x)) || chosen.some(y => y !== x && y.role === x.role && numberOf(y) === numberOf(x));
-    const left = approve ? chosen.filter(clash).map(x => x.id) : [];
-    for (const x of chosen.filter(y => !left.includes(y.id))) {
+    const taken = new Set(s.users.filter(approved).map(cardOf)), times = countOf(chosen);
+    const left = approve ? chosen.filter(x => taken.has(cardOf(x)) || times.get(cardOf(x)) > 1).map(x => x.id) : [], out = new Set(left);
+    for (const x of chosen.filter(y => !out.has(y.id))) {
       x.state = approve ? 'new' : 'refused'; x.at = now;
       s.audit.push({ at: now, by: u.id, what: approve ? 'approve' : 'refuse', user: x.id });
     }
@@ -572,7 +556,7 @@ const actions = {
     const kept = binOf(s, u, now).find(x => x.course.id === course) || fail('not_found'), c = kept.course;
     s.bin = s.bin.filter(x => x !== kept);
     c.tas = c.tas.filter(id => person(s, id));
-    s.courses.push(c);
+    s.courses = [...s.courses, c].sort(inOrder);
     return { id: c.id };
   },
   leaveCourse(s, u, { course }) {
@@ -726,11 +710,12 @@ const queries = {
   // New accounts that wait for the admin, oldest first, with what the courses' lists and the other accounts say about each ID.
   accounts(s, u) {
     need(u, 'admin');
-    const names = new Map(s.courses.flatMap(c => c.students.map(p => [p.id, p.name]))), waiting = s.users.filter(x => x.state === 'pending'), times = {};
-    for (const x of waiting) { const key = `${x.role} ${numberOf(x)}`; times[key] = (times[key] || 0) + 1; }
+    const waiting = s.users.filter(x => x.state === 'pending');
+    if (!waiting.length) return [];
+    const names = new Map(s.courses.flatMap(c => c.students.map(p => [p.id, p.name]))), taken = new Set(s.users.filter(approved).map(cardOf)), times = countOf(waiting);
     return waiting.map(x => {
       const listed = x.role === 'student' ? names.get(x.studentId) : undefined;
-      return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: holderOf(s, x.role, numberOf(x)) ? 'used' : times[`${x.role} ${numberOf(x)}`] > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
+      return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: taken.has(cardOf(x)) ? 'used' : times.get(cardOf(x)) > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
     });
   },
   // Who forgot their password, oldest first. `given`: a code was made that still works.
@@ -767,19 +752,19 @@ const queries = {
   },
   course(s, u, { course }) {
     if (u.role === 'ta') {
-      const c = mine(s, u, course);
+      const c = mine(s, u, course), members = new Map(s.users.filter(x => x.role === 'student' && approved(x)).map(x => [x.studentId, x]));
       return {
         id: c.id, name: c.name, photo: c.photo || '', ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, owner: c.tas[0] === u.id,
         tas: c.tas.map(id => ({ id, name: person(s, id)?.name || '', photo: person(s, id)?.photo || '', email: person(s, id)?.email || '', me: id === u.id })),
         invites: c.invites.map(x => ({ user: x.user, name: person(s, x.user)?.name || '' })),
-        students: [...c.students].sort(byId).map(p => { const a = accountOf(s, p.id); return { id: p.id, name: p.name, member: !!a, photo: a?.photo || '', contacts: contactsOf(a), ...structuredClone(recordOf(c, p.id)) }; }),
+        students: [...c.students].sort(byId).map(p => { const a = members.get(p.id); return { id: p.id, name: p.name, member: !!a, photo: a?.photo || '', contacts: contactsOf(a), ...copy(recordOf(c, p.id)) }; }),
         items: c.items, times: timesOf(s, c).map(x => ({ ...x, mine: inTimetable(x) && x.ta === u.id, edit: changeable(x, u) })),
       };
     }
     // A student sees the line of their own ID, and nothing of anyone else's.
     const c = courseOf(s, course);
     if (!lists(c, u)) fail('forbidden');
-    const own = structuredClone(recordOf(c, u.studentId)), now = standing(own);
+    const own = copy(recordOf(c, u.studentId)), now = standing(own);
     return {
       id: c.id, name: c.name, photo: c.photo || '', ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', photo: person(s, id)?.photo || '', contacts: contactsOf(person(s, id)) })),
       items: c.items.map(i => ({ id: i.id, name: i.name, max: i.max, score: now.mark(i.id), minus: now.off.items[i.id] || 0, plus: own.gifts[i.id] || 0 })), weeks: own.weeks, ...totals(own.weeks), left: now.left,
@@ -789,7 +774,7 @@ const queries = {
   // Everything the course workbook is made of, for its assistants only.
   gradebook(s, u, { course }) {
     const c = mine(s, u, course), { name, students, items, att, scores, gifts, log } = c;
-    return { course: structuredClone({ name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), students, items, att, scores, gifts, log }), staff: staffOf(s, c) };
+    return { course: copy({ name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), students, items, att, scores, gifts, log }), staff: staffOf(s, c) };
   },
   scan(s, u, { course, token }) {
     const c = mine(s, u, course), id = readQr(s, token), found = c.students.find(p => p.id === id);
@@ -809,9 +794,16 @@ export function run(state, userId, name, args = {}, now = Date.now()) {
 export const isAction = name => Object.hasOwn(actions, name);
 
 /* ---------- reminders for the timetable ---------- */
-export function wallClock(now, zone = 'Africa/Cairo') {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now)).map(x => [x.type, x.value]));
-  return { date: `${p.year}-${p.month}-${p.day}`, day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday), minutes: Number(p.hour) * 60 + Number(p.minute) };
+const CAIRO = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+let saidAt = null, said = null;   // the same minute is asked about many times
+export function wallClock(now) {
+  const minute = Math.floor(now / 60_000);
+  if (minute !== saidAt) {
+    const p = Object.fromEntries(CAIRO.formatToParts(new Date(now)).map(x => [x.type, x.value]));
+    said = Object.freeze({ date: `${p.year}-${p.month}-${p.day}`, day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday), minutes: Number(p.hour) * 60 + Number(p.minute) });
+    saidAt = minute;
+  }
+  return said;
 }
 /* ---------- what a week is like, for whoever it belongs to (as `me` and `taSchedules` tell of it) ---------- */
 // A period that something is held in. A free one may still say what its owner plans for it.
@@ -825,21 +817,27 @@ export const minutesOf = time => Number(time.slice(0, 2)) * 60 + Number(time.sli
 export const LEAD = 10; // minutes before a period
 // Today's filled boxes that have not rung yet, with the minutes left to each. A free period never rings.
 function* toRing(s, now) {
-  const at = wallClock(now);
+  const at = wallClock(now), weekOf = weeksOf(s, now), rung = new Map(Object.entries(s.sent).map(([key, { to }]) => [key, new Set(to)]));
   for (const u of s.users) {
-    if (!u.notify || !u.push?.length || u.days?.[at.day] || termOfUser(s, u, now).week === MIDTERM) continue;
+    if (!u.notify || !u.push?.length || u.days?.[at.day] || weekOf(u) === MIDTERM) continue;
     for (const p of u.periods) {
-      const slot = u.schedule[`${at.day}:${p.id}`], left = minutesOf(p.from) - at.minutes, key = `${at.date}|${u.id}|${p.id}|${p.from}`;
-      if (slot && slot.kind !== 'free' && left > -5 && !s.sent[key]) yield { user: u.id, slot, from: p.from, left, key };
+      const slot = u.schedule[`${at.day}:${p.id}`], left = minutesOf(p.from) - at.minutes, key = `${at.date}|${p.from}`, who = `${u.id}|${p.id}`;
+      if (slot && slot.kind !== 'free' && left > -5 && !rung.get(key)?.has(who)) yield { user: u.id, slot, from: p.from, left, key, who };
     }
   }
 }
 // Marks what it returns as sent, so each period rings once.
 export function dueReminders(s, now) {
-  for (const [key, when] of Object.entries(s.sent)) if (now - when > 2 * 864e5) delete s.sent[key];
   const due = [...toRing(s, now)].filter(r => r.left <= LEAD);
-  for (const r of due) s.sent[r.key] = now;
-  return due.map(({ key, ...r }) => ({ ...r, left: Math.max(0, r.left) }));
+  for (const r of due) (s.sent[r.key] ||= { at: now, to: [] }).to.push(r.who);
+  return due.map(({ key, who, ...r }) => ({ ...r, left: Math.max(0, r.left) }));
+}
+// Once a day: what is over goes.
+export function tidy(s, now) {
+  for (const [key, { at }] of Object.entries(s.sent)) if (now - at > 2 * 864e5) delete s.sent[key];
+  for (const [key, r] of Object.entries(s.resets)) if (resetStale(r, now)) delete s.resets[key];
+  s.bin = s.bin.filter(x => now - x.at < KEPT);
+  for (const u of s.users.filter(x => x.state === 'refused' && now - x.at >= REFUSED)) dropAccount(s, u.id);
 }
 // When to look next: at the next of today's reminders, or just after midnight when none is left today. Null while nobody wants any.
 export function nextWake(s, now) {

@@ -710,27 +710,6 @@ test('an account that is deleted leaves the marks, and takes only the courses no
   assert.deepEqual([at(other, 'course', { course }).owner, at(other, 'course', { course }).tas.length, at(third, 'me').invites], [true, 1, []]);
 });
 
-test('a state kept by an earlier version is brought up to date', () => {
-  const { s, at, ta, stu, course } = setup();
-  at(ta, 'saveSlot', { day: 6, period: 'p1', kind: 'section', course: 'DS', places: [{ building: 'B', lab: '3' }] }); at(ta, 'saveSlot', { day: 6, period: 'p2', kind: 'office' }); at(stu, 'saveSlot', { day: 6, period: 'p1', kind: 'lecture', course: 'AI' });
-  const old = structuredClone(s);
-  old.v = 2; delete old.bin; old.wake = T; old.resets = { 'ta@eru.test': { hash: 'x', until: T, tries: 0 } };
-  for (const slot of old.users.flatMap(u => Object.values(u.schedule)).filter(x => x.places)) { Object.assign(slot, { building: '', lab: '', ...slot.places[0] }); delete slot.places; }
-  for (const u of old.users) delete u.whatsapp;
-  for (const c of old.courses) { delete c.gifts; delete c.invites; Object.assign(c, { confirmed: [], requests: [{ user: stu, id: '900001', name: 'M', at: T }], contacts: { [ta]: 'eru.ta', u999: 'nobody' }, section: '2', term: 'Fall 2026/2027', sheet: null, rev: 3, syncedRev: 0 }); }
-  const middle = structuredClone(old), now = core.upgrade(old), as = (who, name, args) => run(now, who, name, args, T);
-  assert.deepEqual([now.v, now.bin, now.resets, 'wake' in now, as(ta, 'me').contacts, as(stu, 'me').contacts], [5, [], {}, false, { whatsapp: 'eru.ta' }, {}]);
-  assert.deepEqual(Object.keys(now.courses[0]).sort(), Object.keys(s.courses[0]).sort());
-  assert.deepEqual([as(ta, 'me').schedule, as(stu, 'me').schedule], [at(ta, 'me').schedule, at(stu, 'me').schedule]); // the one place became a list
-  assert.equal(as(stu, 'course', { course }).items.length, 1);
-  // The version in between had everything but the places, and may hold a deleted course.
-  for (const c of middle.courses) { c.gifts = { 900001: { [c.items[0].id]: 1 } }; c.invites = []; }
-  Object.assign(middle, { v: 3, bin: [{ at: T, by: ta, course: { ...structuredClone(middle.courses[0]), id: 'c99' } }] });
-  const then = core.upgrade(middle);
-  assert.deepEqual([then.v, 'rev' in then.courses[0], 'rev' in then.bin[0].course, Object.keys(then.courses[0].gifts)], [5, false, false, ['900001']]);
-  assert.deepEqual(core.upgrade(structuredClone(then)), then); // once
-});
-
 test('a forgotten password: the owner asks, the admin makes a code, and it works once', () => {
   const { s, at, admin, ask, ta, stu } = setup(), DAY = 864e5, email = 'ta@eru.test';
   core.askReset(s, 'nobody@eru.test', T); // says nothing, and keeps nothing

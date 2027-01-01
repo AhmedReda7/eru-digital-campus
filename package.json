@@ -12,7 +12,10 @@
     "preview": "node build-demo.mjs"
   },
   "dependencies": {
+    "@vercel/functions": "^4.0.10",
+    "@vercel/oidc": "^6.0.10",
     "@vercel/queue": "^0.12.1",
+    "immer": "^11.2.26",
     "jsqr": "^1.4.0",
     "pg": "^8.23.1",
     "qrcode-generator": "^1.5.2",
