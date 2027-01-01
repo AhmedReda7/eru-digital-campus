@@ -48,6 +48,7 @@ boot({
   library: async () => { const [quotes, moments, people] = await Promise.all(['quotes', 'moments', 'people'].map(name => fetch(name + '.json').then(r => r.json()))); return { quotes, moments, people }; },
   signup: v => post('signup', v),
   login: v => post('login', v),
+  claim: v => post('claim', v),
   forgot: v => post('forgot', v),
   reset: v => post('reset', v),
   erase: v => post('erase', v),

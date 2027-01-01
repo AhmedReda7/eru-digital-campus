@@ -1,16 +1,17 @@
-// Single-device preview: the same rules as the server, with everything kept in this browser and trial accounts.
+// Single-device preview: the same rules as the server, with everything kept in this browser. It starts with nobody in it.
 import { boot } from '../public/app.js';
-import { run, upgrade, signUp, adminAccount, dropAccount, setPicture, picturesOf, askReset, codeFits, cleanEmail, sha256 } from '../public/core.js';
-import { seed, revive, named, hashed, TRIAL, SECRET } from './demo-seed.js';
+import { run, emptyState, signUp, adminAccount, dropAccount, setPicture, picturesOf, askReset, codeFits, cleanEmail, sha256 } from '../public/core.js';
 import quotes from '../public/quotes.json';
 import moments from '../public/moments.json';
 import people from '../public/people.json';
 
-const KEY = 'eru-one-9';
+const KEY = 'eru-preview-2';
+try { for (const key of Object.keys(localStorage)) if (key.startsWith('eru-one-')) localStorage.removeItem(key); } catch {}   // what older previews kept here
+const word = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+const hashed = (password, salt = word()) => ({ salt, sha: sha256(salt + password) });
 let state, who = null, asking = null;   // asking: a waiting account, while its owner looks at the admin's page
 try { state = JSON.parse(localStorage.getItem(KEY)); [who, asking] = JSON.parse(localStorage.getItem(KEY + '-who')) || []; } catch {}
-state = state?.v >= 2 ? named(upgrade(state)) : seed();
-state.secret = SECRET; // also for a preview saved before the key was fixed
+state ||= emptyState(word());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY + '-who', JSON.stringify([who, asking])); } catch {} };
 // Pictures lie beside the rest, as on the server, and the ones nobody has any more go.
 let pics = {};
@@ -27,18 +28,10 @@ boot({
   check: async () => navigator.onLine ? 'ok' : 'gone',
   status: async () => ({ closed: false }),
   library: async () => ({ quotes, moments, people }),
-  // A trial person whose account was deleted, or whose password was changed, while trying that comes back as they were, and everything else stays.
-  demo: role => {
-    const { email, pass } = TRIAL[role], own = s => s.users.find(u => u.email === email);
-    if (role !== 'admin' && !own(state)) change(s => revive(s, role));
-    else if (role !== 'admin' && !fits(pass, own(state).pass)) change(s => { own(s).pass = hashed(pass); });
-    return TRIAL[role];
-  },
   signup: async v => change(s => { who = signUp(s, { ...v, pass: strong(v.password) }); }),
   login: async v => {
     const email = String(v.email).trim().toLowerCase(), u = state.users.find(x => x.email === email);
     asking = null;
-    if (email === TRIAL.admin.email && v.password === TRIAL.admin.pass) return change(s => { who = adminAccount(s); });
     if (!u || !fits(v.password, u.pass)) stop('login');
     who = u.id; save();
   },
@@ -62,7 +55,7 @@ boot({
   },
   picture: async ({ course, data }) => {
     if (data && !data.startsWith('data:image/jpeg;base64,')) stop('bad_picture');
-    const id = data ? [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('') : '';
+    const id = data ? word() : '';
     change(s => setPicture(s, who, course, id));
     if (id) pics[id] = data;
     savePics();
@@ -70,7 +63,7 @@ boot({
   },
   pic: id => pics[id] || '',
   logout: async () => { who = asking = null; save(); },
-  wipe: () => { state = seed(); who = asking = null; save(); savePics(); },
+  wipe: () => { state = emptyState(word()); who = asking = null; save(); savePics(); },
   call: async (name, args) => {
     if (!who || !state.users.some(u => u.id === who)) stop('auth');
     return change(s => structuredClone(run(s, who, name, args)));

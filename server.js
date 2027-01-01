@@ -150,13 +150,14 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
     const login = s.logins[sid ? digest(sid) : ''], u = login && login.until >= now() && s.users.find(x => x.id === login.user);
     return u && login.round === roundOf(s, u) ? u : null;
   }
-  // An ordinary account at the admin's address needs a password of its own, or nobody could say which of the two is signing in.
-  const ownersToo = (s, email, opens) => !!s.admin && s.admin.email === String(email ?? '').trim().toLowerCase() && opens(s.admin);
   // known: what was worked out for this request already (see Slow).
   function route(s, path, body, sid, ip, secure, known) {
     const answer = (key, work) => { if (!known.has(key)) throw new Slow(key, work); return known.get(key); };
     const password = body.password, opens = p => { const { salt, hash } = p; return answer(hash, () => fits(String(password ?? ''), { salt, hash })); }, fresh = () => answer('fresh', () => hashed(password));
-    const me = whose(s, sid);
+    const me = whose(s, sid), email = String(body.email ?? '').trim().toLowerCase(), tries = [`${ip}|${email}`, `*|${email}`];
+    const tooMany = () => hits(s, tries[0]) >= MOST.password || hits(s, tries[1]) >= MOST.account;
+    // An ordinary account at the admin's address needs a password of its own, or nobody could say which of the two is signing in.
+    const ownersToo = () => !!s.admin && s.admin.email === email && opens(s.admin);
     if (path === 'status') return reply(200, { closed: !s.admin });
     if (path === 'signup') {
       const key = `${ip}|signup`;
@@ -164,7 +165,9 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
       hit(s, key);
       if (!s.admin) return reply(400, { error: 'closed' }, { dirty: true });
       if (!goodPassword(password)) return reply(400, { error: 'weak' }, { dirty: true });
-      if (ownersToo(s, body.email, opens)) return reply(400, { error: 'admin_password' }, { dirty: true });
+      // The answer to this says something about the admin's password, so it counts as a try of it.
+      if (s.admin.email === email) { if (tooMany()) return reply(429, { error: 'too_many' }); for (const k of tries) hit(s, k); }
+      if (ownersToo()) return reply(400, { error: 'admin_password' }, { dirty: true });
       try {
         const id = signUp(s, { role: body.role, gender: body.gender, first: body.first, name: body.name, email: body.email, studentId: body.studentId, staffId: body.staffId, lang: body.lang, figure: body.figure, ...Object.fromEntries(CONTACTS.map(k => [k, body[k]])), pass: null }, now());
         s.users.find(u => u.id === id).pass = fresh();   // only for one that is accepted
@@ -178,21 +181,21 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
       if (!s.claim || s.claim.until < now() || s.claim.hash !== digest(String(body.token))) { hit(s, key); return reply(400, { error: 'bad_link' }, { dirty: true }); }
       if (body.email === undefined) return reply(200, { ok: true });
       if (!goodPassword(password)) return reply(400, { error: 'weak' });
-      const email = cleanEmail(body.email), twin = s.users.find(u => u.email === email);
+      cleanEmail(email);   // or it says so
+      const twin = s.users.find(u => u.email === email);
       if (twin && opens(twin.pass)) return reply(400, { error: 'twin_password' });
       s.admin = { email, ...fresh(), round: (s.admin?.round || 0) + 1 };
       delete s.claim;
       s.audit.push({ at: now(), by: 'admin', what: 'claim' });
       return signIn(s, adminAccount(s), secure);
     }
-    const email = String(body.email ?? '').trim().toLowerCase();
     if (path === 'login') {
-      const key = `${ip}|${email}`, all = `*|${email}`, place = `${ip}|wrong`;
-      if (hits(s, key) >= MOST.password || hits(s, all) >= MOST.account || hits(s, place) >= MOST.wrong) return reply(429, { error: 'too_many' });
+      const place = `${ip}|wrong`;
+      if (tooMany() || hits(s, place) >= MOST.wrong) return reply(429, { error: 'too_many' });
       // The admin uses the same page. Their address may also have an account of its own, with another password.
-      const admin = email && s.admin?.email === email && opens(s.admin), u = !admin && email && s.users.find(v => v.email === email);
-      if (!admin && !(u && opens(u.pass))) { for (const k of [key, all, place]) hit(s, k); return reply(401, { error: 'login' }, { dirty: true }); }
-      delete s.failures[key]; delete s.failures[all];
+      const admin = email && ownersToo(), u = !admin && email && s.users.find(v => v.email === email);
+      if (!admin && !(u && opens(u.pass))) { for (const k of [...tries, place]) hit(s, k); return reply(401, { error: 'login' }, { dirty: true }); }
+      for (const k of tries) delete s.failures[k];
       return signIn(s, admin ? adminAccount(s) : u.id, secure);
     }
     // The request goes to the admin's page. The answer is the same whether or not the address has an account.
@@ -208,9 +211,9 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
       if (!goodPassword(password)) return reply(400, { error: 'weak' });
       const u = s.users.find(v => v.email === email);
       if (!u || !codeFits(s, email, body.code, now())) { hit(s, key); return reply(401, { error: 'bad_code' }, { dirty: true }); }
-      if (ownersToo(s, email, opens)) return reply(400, { error: 'admin_password' });
+      if (ownersToo()) return reply(400, { error: 'admin_password' });
       u.pass = fresh(); u.round = (u.round || 0) + 1;
-      delete s.resets[email]; delete s.failures[`${ip}|${email}`]; delete s.failures[`*|${email}`];
+      delete s.resets[email]; for (const k of tries) delete s.failures[k];
       return signIn(s, u.id, secure);
     }
     if (path === 'logout') {

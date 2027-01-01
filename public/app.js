@@ -49,7 +49,7 @@ S.render = async function render() {
     app.className = 'signed-in'; app.innerHTML = frame(lost(), '', ''); last = null;
     return;
   }
-  if (!S.me) {
+  if (!S.me || (name === 'owner' && arg && S.api.claim)) {   // the admin's link opens for anyone, whoever is signed in on this phone
     const html = auth(name, arg), id = `${name}/${arg || ''}`;
     app.className = 'signed-out'; app.innerHTML = html; app.classList.toggle('still', last?.id === id);
     last = { id, depth: -1 };

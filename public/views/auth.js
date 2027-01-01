@@ -36,8 +36,19 @@ async function enter() {
   if (S.me.state) remember(S.me); else welcome(S.me);   // the opening waits until they are let in
 }
 
+// The admin's own link: whoever holds it writes an email and a password of theirs, once. A link that is used, or too old, says so before anything is typed.
+let dead = '';
+function owner(token) {
+  if (dead === token) return shell(`${ring('lock')}<h1>${h('owner_dead')}</h1><p class="muted center">${h('owner_dead_text')}</p><a class="primary wide" href="#/">${h('to_sign_in')}</a>`);
+  S.api.claim({ token }).catch(e => { if (e.code === 'bad_link') { dead = token; S.render(); } });
+  on.claim = f => send(f, async () => { await S.api.claim({ token, email: f.email.value, password: f.password.value }); await enter(); });
+  return shell(`${ring('lock')}<h1>${h('owner_title')}</h1><p class="muted center">${h('owner_text')}</p>
+    <form data-do="claim">${email()}${secret(t('password_new'), 'new-password')}<p class="hint">${h('owner_twin')}</p><button class="primary wide">${h('owner_go')}</button></form>`);
+}
+
 export function auth(page, arg) {
   on.peek = peek;
+  if (page === 'owner' && arg && S.api.claim) return owner(arg);
   if (page !== 'new') S.guest = null;
 
   // Without an admin nobody could be let in, so nobody is asked to sign up.
@@ -83,12 +94,10 @@ export function auth(page, arg) {
   }
 
   on.login = f => send(f, async () => { await S.api.login({ email: f.email.value, password: f.password.value }); await enter(); });
-  on.demo = b => { const who = S.api.demo(b.dataset.v), f = document.querySelector('form[data-do=login]'); f.email.value = who.email; f.password.value = who.pass; };
   return shell(`${title()}
     ${asked() ? `<p class="note center">${h('join_first')}</p>` : ''}
     <form data-do="login">${email()}${secret(t('password'))}<button class="primary wide">${h('login')}</button></form>
     <a class="link center" href="#/forgot">${h('forgot')}</a>
-    ${S.api.demo ? `<div class="trial"><small>${h('trial')}</small><button class="pill" data-do="demo" data-v="ta">${h('ta')}</button><button class="pill" data-do="demo" data-v="student">${h('student')}</button><button class="pill" data-do="demo" data-v="admin">${h('admin')}</button></div>` : ''}
     <a class="wide line" href="#/new">${h('new_account')}</a>
     <p class="fine">${h('unofficial')}</p>`);
 }
