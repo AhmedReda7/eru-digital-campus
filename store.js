@@ -5,6 +5,7 @@
 // It is kept in small parts (db/schema.sql), so a mark that is entered writes the line of that one student and nothing more.
 // The marks of a course are read only when somebody opens the course.
 import { createDraft, finishDraft } from 'immer';
+import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
 import { readFile, writeFile, rename, mkdir, rm } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -20,10 +21,19 @@ const MARKS = ['att', 'scores', 'gifts', 'log'];
 const light = ({ att, scores, gifts, log, ...course }) => course;   // a course without what its students have in it
 const META = ['v', 'secret', 'seq', 'vapid', 'alarm', 'admin', 'claim', 'tidied'];
 
+// What a copy that wakes up is given: everything as it was packed at some moment, and the parts that changed after it.
+const MANY = 250;   // when this many did, it packs them all again for the next one
+const pack = rows => brotliCompressSync(JSON.stringify(rows), { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } });
+function unpack(rows) {
+  const packed = rows.find(r => r.kind === 'shot'), rest = rows.filter(r => !['head', 'shot', 'login', 'limit', 'marks'].includes(r.kind)), all = new Map();
+  for (const [kind, id, doc] of packed ? JSON.parse(brotliDecompressSync(packed.bytes)) : []) all.set(`${kind}|${id}`, [kind, id, doc]);
+  for (const { kind, id, doc } of rest) if (doc === null) all.delete(`${kind}|${id}`); else all.set(`${kind}|${id}`, [kind, id, doc]);
+  return { parts: [...all.values()], late: rest.length };
+}
 // The state out of its parts, all of them at once.
-function build(rows) {
+function build(parts) {
   const s = { ...emptyState(''), secret: undefined };
-  for (const { kind, id, doc } of rows) {
+  for (const [kind, id, doc] of parts) {
     if (kind === 'meta') s[id] = doc;
     else if (kind === 'user') s.users.push(doc);
     else if (kind === 'course') s.courses.push(doc);
@@ -114,7 +124,7 @@ function difference(a, b) {
 
 /* ---------- the store ---------- */
 // ask: what a request needs beside the state. sid: a session. keys: counters of tries. course: the one it opens.
-// `db` answers look, commit, picture, history and daily, as in db/schema.sql. strict: for tests, nothing that was read can be written to.
+// `db` answers look, commit, picture, history and daily, as in db/schema.sql, and shoot where waking up is dear. strict: for tests, nothing that was read can be written to.
 export function storeOn(db, { strict = false } = {}) {
   let ver = -1, state = null, batch = null, talk = Promise.resolve(), writing = Promise.resolve();
   const settle = strict ? freeze : x => x;
@@ -136,9 +146,11 @@ export function storeOn(db, { strict = false } = {}) {
             else if (r.kind === 'limit') failures[r.id] = r.doc;
             else if (r.kind === 'marks' && r.doc) marks.get(r.id.split('|')[0])?.push(r);
           }
-          let next = head.id === 'all' ? build(rows) : rows.filter(r => r.kind !== 'head').reduce(change, state);
+          const all = head.id === 'all' ? unpack(rows) : null;
+          let next = all ? build(all.parts) : rows.filter(r => r.kind !== 'head').reduce(change, state);
           for (const [id, of] of marks) next = open(next, id, of);
           ver = head.doc; state = settle(next);
+          if (all?.late > MANY) await db.shoot?.(ver, pack(all.parts)).catch(e => console.error('shoot', e.message));
         } while (list('course').some(id => shut(id) && state.courses.some(c => c.id === id)));   // after days asleep everything is read again, and that closes the courses
         return { ver, state, logins, failures };
       }) };
@@ -188,7 +200,8 @@ function freeze(x) { if (x && typeof x === 'object' && !Object.isFrozen(x)) { Ob
 /* ---------- PostgreSQL ---------- */
 // query(text, values) → { rows }. schema: where db/schema.sql was run.
 export const pgStore = (query, { schema = 'campus', ...options } = {}) => storeOn({
-  look: async (...given) => (await query(`select kind, id, doc from ${schema}.look($1, $2, $3, $4)`, given)).rows,
+  look: async (...given) => (await query(`select * from ${schema}.look($1, $2, $3, $4)`, given)).rows,
+  shoot: async (ver, bytes) => { await query(`select ${schema}.shoot($1, $2)`, [ver, bytes]); },
   commit: async (ver, puts, more, pics) => Number((await query(`select ${schema}.commit($1, $2, $3, $4, $5) as ver`, [ver, JSON.stringify(puts), JSON.stringify(more), pics.map(p => p[0]), pics.map(p => p[1])])).rows[0].ver),
   picture: async id => { const bytes = (await query(`select ${schema}.picture($1) as bytes`, [id])).rows[0].bytes; return bytes && Buffer.from(bytes); },
   history: async course => (await query(`select kind, line from ${schema}.history($1)`, [course])).rows,

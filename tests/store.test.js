@@ -186,6 +186,24 @@ test('a copy that slept for days gets everything again, and what is over is thro
   assert.deepEqual(await whole(early), await whole(db.copy()));
 });
 
+test('a copy that wakes up reads a small pack, and only the first one has to read everything', async () => {
+  const db = await database(), site = db.copy(), person = n => ({ role: 'student', gender: 'male', first: 'أحمد', name: `Student Number ${n}`, email: `s${n}@eru.test`, studentId: String(900000 + n), pass: {} });
+  let size = 0;
+  const wake = async () => { size = 0; return whole(pgStore(async (text, values) => { const r = await db.query(text, values); if (/look/.test(text)) size += r.rows.reduce((n, x) => n + (x.bytes?.length ?? JSON.stringify(x.doc).length), 0); return r; }, { schema: db.schema, strict: true })); };
+  await site.tx({}, s => { adminAccount(s); for (let n = 1; n <= 400; n++) signUp(s, person(n), T); return { dirty: true }; });
+  const all = await whole(site);
+  assert.deepEqual(await wake(), all); const first = size;
+  assert.deepEqual(await wake(), all); assert.ok(size < first / 8, `${size} of ${first}`);
+  // What came after the pack counts, and so does what went.
+  await site.tx({}, s => { dropAccount(s, 'u7'); s.users.find(u => u.id === 'u9').look = 'badr'; signUp(s, person(900), T); return { dirty: true }; });
+  assert.deepEqual(await wake(), await whole(site));
+  // A pack from before something was forgotten for good is not used: it would bring it back.
+  await db.exec("update campus.parts set at = now() - interval '4 days' where doc is null");
+  await site.daily(T);
+  const after = await wake();
+  assert.deepEqual([after, after.users.some(u => u.id === 'u7')], [await whole(site), false]);
+});
+
 test('the copy of a day can be put back, and no number is given out twice', async () => {
   const db = await database(), site = db.copy(), people = n => ({ role: 'student', gender: 'male', first: 'أحمد', name: 'First Student', email: `s${n}@eru.test`, studentId: String(900000 + n), pass: {} });
   await site.tx({}, s => { adminAccount(s); signUp(s, people(1), T); s.logins.x = { user: 'u1', round: 0, until: T + 9e9 }; return { dirty: true }; });
@@ -204,7 +222,7 @@ test('the role of the site reaches no table, and nobody else reaches anything', 
   const db = await database(), grants = readFileSync(new URL('../db/supabase.sql', import.meta.url), 'utf8').split('end $$;')[1];
   await db.exec(`create role campus_site; create role campus_nobody; ${grants}`);
   const as = async (role, text) => { try { await db.exec(`set role ${role}; ${text}`); return 'ok'; } catch (e) { return /permission denied/.test(e.message) ? 'denied' : e.message; } finally { await db.exec('reset role'); } };
-  const may = ["select * from campus.look(-1, '{}', '{}', '{}')", "select campus.commit(0, '[]', '{}', '{}', '{}')", "select campus.picture('x')", "select * from campus.history('c1')", 'select campus.daily(0)'];
+  const may = ["select * from campus.look(-1, '{}', '{}', '{}')", "select campus.shoot(0, 'x')", "select campus.commit(0, '[]', '{}', '{}', '{}')", "select campus.picture('x')", "select * from campus.history('c1')", 'select campus.daily(0)'];
   const never = ['select * from campus.parts', "update campus.parts set doc = null", 'delete from campus.logins', 'select * from campus.backups', 'select campus.admin_link()', 'select campus.restore(current_date)'];
   for (const text of may) assert.deepEqual([await as('campus_site', text), await as('campus_nobody', text)], ['ok', 'denied'], text);
   for (const text of never) assert.deepEqual([await as('campus_site', text), await as('campus_nobody', text)], ['denied', 'denied'], text);

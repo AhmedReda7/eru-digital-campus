@@ -1,5 +1,5 @@
 -- Where the site keeps what it knows: a schema of its own, for store.js. It needs nothing but PostgreSQL 13 or later.
--- The site signs in as a role that may call look, commit, picture, history and daily, and nothing else: it cannot reach a table by itself.
+-- The site signs in as a role that may call look, shoot, commit, picture, history and daily, and nothing else: it cannot reach a table by itself.
 
 create schema campus;
 
@@ -17,6 +17,9 @@ create table campus.parts (
 create index parts_ver on campus.parts (ver);
 insert into campus.parts (kind, id, ver, doc) values ('meta', 'v', 0, '6'), ('meta', 'seq', 0, '0'), ('meta', 'secret', 0, to_json(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')));
 
+-- All the parts but the marks as they were at one moment, packed tight by the site, so that a copy that wakes up reads this and what came after it.
+create table campus.shot (one boolean primary key default true check (one), ver bigint not null, bytes bytea not null);
+
 -- Who is signed in, and how often something was tried. Both are asked for by name, and only by whoever needs them.
 create table campus.logins (hash text primary key, owner text not null, round int not null, until bigint not null);
 create index logins_owner on campus.logins (owner);
@@ -31,28 +34,38 @@ create table campus.pictures (id text primary key, bytes bytea not null, at time
 create table campus.backups (day date primary key, parts json not null);
 
 do $$ declare t text; begin
-  foreach t in array array['head', 'parts', 'logins', 'limits', 'lines', 'audit', 'pictures', 'backups'] loop execute format('alter table campus.%I enable row level security', t); end loop;
+  foreach t in array array['head', 'parts', 'shot', 'logins', 'limits', 'lines', 'audit', 'pictures', 'backups'] loop execute format('alter table campus.%I enable row level security', t); end loop;
 end $$;
 
 /* ---------- what the site may call ---------- */
 -- What has changed since `seen`, with the sessions, the counters and the marks of the courses that are asked for, all as of one moment.
 create function campus.look(seen bigint, sids text[], keys text[], wanted text[])
-returns table (kind text, id text, doc json) language plpgsql stable security definer set search_path = '' as $$
-declare h campus.head;
+returns table (kind text, id text, doc json, bytes bytea) language plpgsql stable security definer set search_path = '' as $$
+declare h campus.head; packed campus.shot;
 begin
   select * into h from campus.head;
-  return query select 'head', case when seen < h.floor then 'all' else '' end, to_json(h.ver);
+  return query select 'head', case when seen < h.floor then 'all' else '' end, to_json(h.ver), null::bytea;
   if seen < h.floor then
-    return query select p.kind, p.id::text, p.doc from campus.parts p where p.kind <> 'marks' and p.doc is not null;
+    select * into packed from campus.shot where ver >= h.floor;
+    if packed.ver is not null then
+      return query select 'shot', '', null::json, packed.bytes;
+      return query select p.kind, p.id::text, p.doc, null::bytea from campus.parts p where p.ver > packed.ver and p.kind <> 'marks';
+    else
+      return query select p.kind, p.id::text, p.doc, null::bytea from campus.parts p where p.kind <> 'marks' and p.doc is not null;
+    end if;
   elsif seen < h.ver then
-    return query select p.kind, p.id::text, p.doc from campus.parts p where p.ver > seen order by p.ver;
+    return query select p.kind, p.id::text, p.doc, null::bytea from campus.parts p where p.ver > seen order by p.ver;
   end if;
-  return query select p.kind, p.id::text, p.doc from unnest(wanted) w join campus.parts p on p.kind = 'marks' and p.id > (w || '|') collate "C" and p.id < (w || '}') collate "C" where p.doc is not null;
-  return query select 'login', l.hash, json_build_object('user', l.owner, 'round', l.round, 'until', l.until) from campus.logins l where l.hash = any (sids);
-  return query select 'limit', t.key::text, json_build_object('n', t.n, 'at', t.at) from campus.limits t where t.key = any (keys);
+  return query select p.kind, p.id::text, p.doc, null::bytea from unnest(wanted) w join campus.parts p on p.kind = 'marks' and p.id > (w || '|') collate "C" and p.id < (w || '}') collate "C" where p.doc is not null;
+  return query select 'login', l.hash, json_build_object('user', l.owner, 'round', l.round, 'until', l.until), null::bytea from campus.logins l where l.hash = any (sids);
+  return query select 'limit', t.key::text, json_build_object('n', t.n, 'at', t.at), null::bytea from campus.limits t where t.key = any (keys);
   -- and the counters that belong to whoever those sessions are of
-  return query select 'limit', t.key::text, json_build_object('n', t.n, 'at', t.at) from campus.logins l join campus.limits t on t.key > (l.owner || '|') collate "C" and t.key < (l.owner || '}') collate "C" where l.hash = any (sids);
+  return query select 'limit', t.key::text, json_build_object('n', t.n, 'at', t.at), null::bytea from campus.logins l join campus.limits t on t.key > (l.owner || '|') collate "C" and t.key < (l.owner || '}') collate "C" where l.hash = any (sids);
 end $$;
+
+create function campus.shoot(at_ver bigint, packed bytea) returns void language sql security definer set search_path = '' as $$
+  insert into campus.shot as s (ver, bytes) values (at_ver, packed) on conflict (one) do update set ver = excluded.ver, bytes = excluded.bytes where s.ver < excluded.ver
+$$;
 
 -- Writes a change that was decided on state number `seen`, all of it or nothing, and returns the number it makes. When the state has moved on since, nothing is written and the answer is -1.
 -- puts: [kind, id, what is in it now, or null]. more: logins [hash, owner, round, until], out (hashes), gone (owners), hits [key, when] (counted for a quarter of an hour),
@@ -132,6 +145,7 @@ begin
     on conflict (kind, id) do update set ver = excluded.ver, doc = excluded.doc, at = now();
   update campus.parts set doc = to_json(last_id) where kind = 'meta' and id = 'seq';   -- a number that was given out is never given again
   delete from campus.logins;
+  delete from campus.shot;
   return v;
 end $$;
 
