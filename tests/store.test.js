@@ -215,6 +215,9 @@ test('the copy of a day can be put back, and no number is given out twice', asyn
   assert.deepEqual(await whole(site), { ...before, seq: 2 });
   assert.equal(await site.read({ sid: 'x' }, s => s.logins.x), undefined);
   assert.equal((await site.tx({}, s => ({ dirty: true, id: signUp(s, people(3), T) }))).id, 'u3');
+  // The whole database put back by other means goes back in its count as well. A copy that knows more than it forgets what it knew.
+  await db.exec("delete from campus.parts where ver >= (select ver from campus.head); update campus.head set ver = ver - 1");
+  assert.deepEqual(await whole(site), await whole(db.copy()));
   await assert.rejects(db.exec("select campus.restore('2020-01-01')"));
 });
 

@@ -1,5 +1,15 @@
 # سجل التغييرات
 
+## 2.0.0 — Open to students and assistants
+- The site is published with a real database, and starts from nothing: no trial accounts, no trial data.
+- The admin's account is made from a link that works once, with an email and a password that only its owner knows. Another link replaces a forgotten password.
+- Made for many people on free plans: a change writes only what changed, pages ask the server once, and a phone keeps the files of the site. Tried with 4000 made-up accounts and 200 courses in a trial copy of the site.
+- Limits fit a campus where everyone shares one internet address. Guessing one account's password is still stopped after five tries.
+- Everything is copied once a day inside the database and kept for a week, and a day can be put back.
+- The reader of QR codes is fetched when a camera opens, so the first visit is lighter.
+- A link to the site shows its name, a line about it and its icon wherever it is shared.
+- The preview starts empty. What an older preview kept on a device is deleted.
+
 ## 1.20.3 — «هيشوفوها»
 - The lines under the boxes of a period say «طلابك هيشوفوها».
 

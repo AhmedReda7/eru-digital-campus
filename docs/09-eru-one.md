@@ -1,12 +1,15 @@
 # Egyptian Russian University — architecture and scope
 
 ## Architecture
-Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build step for the site.
+Plain Node and vanilla JavaScript modules, and one PostgreSQL database. The site is packed into a few files when it is deployed; on a computer it runs as it is written.
 
 | Part | Files |
 |---|---|
 | Rules and permissions, shared by server and preview | `public/core.js` |
 | Server: accounts, the admin, sessions, limits, reminders | `server.js`, `api/index.js` |
+| Storage: the state in memory, and the small changes in the database | `store.js`, `db/schema.sql` |
+| How the hosted site gets to its database | `api/_site.js`, `db/door.ts`, `db/supabase.sql` |
+| Packing the site | `build-site.mjs`, `public/assets.js` |
 | The clock: one delayed message that wakes the site for the next reminder | `api/clock.js`, `api/_site.js`, `vercel.json` |
 | Screens | `public/app.js`, `public/views/` |
 | The course's Excel file and the PDF of marks | `public/workbook.js`, `public/xlsx.js`, `public/pdf.js`, `public/files.js` |
@@ -18,9 +21,9 @@ Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build ste
 | What is said, to a man or a woman, by name | `public/i18n.js`, `public/tips.js` |
 | The link into a course | `public/join.js` |
 | The ways to reach someone | `public/contact.js` |
-| Choosing a picture; keeping, checking and showing it | `public/photo.js`; `server.js` (table `app_pictures`, or `data/pictures/` on one machine) |
+| Choosing a picture; keeping, checking and showing it | `public/photo.js`; `server.js`; kept beside the state (table `pictures`, or `data/pictures/` on one machine) |
 | What a new account is asked once | `public/views/first.js` |
-| Single-file preview with trial data | `preview/`, `build-demo.mjs` |
+| Single-file preview, which starts empty | `preview/`, `build-demo.mjs` |
 
 Decision D-19: keep this stack; it is tested, small and fast on phones.
 
@@ -28,8 +31,8 @@ Decision D-19: keep this stack; it is tested, small and fast on phones.
 Only what README.md lists (decision D-21). Anything else waits for the owner to ask.
 
 ## Before real student data
-Written university approval, real database tables instead of one JSON row, backups, monitoring and a
-security review.
+Written university approval. Done since: storage in small parts, daily copies, a role that reaches no table.
+Still to do: a copy of the data outside the database, and a security review by someone else.
 
 ## Needed from outside
-- `DATABASE_URL`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in Vercel. Nothing else.
+Nothing in Vercel. The admin opens the link that `select campus.admin_link();` gives.

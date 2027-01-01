@@ -76,6 +76,7 @@ export async function adminLink(store, site, now = Date.now()) {
 // clock: { id, ring(at) }, something outside that calls tick() at a given time. Without it no reminder goes out. `id` is the copy of the site that set it.
 export function createHandler({ store, clock = null, now = () => Date.now(), push = sendPush, testWait = 8000, site = 'https://eru-campus.vercel.app' }) {
   const reply = (status, body, extra = {}) => ({ status, body, ...extra });
+  const emailIn = body => String(body.email ?? '').trim().toLowerCase().slice(0, 200);
   const hits = (s, key) => { const f = s.failures[key]; return f && now() - f.at < LOCK ? f.n : 0; };
   const hit = (s, key) => { const n = hits(s, key); s.failures[key] = { n: n + 1, at: n ? s.failures[key].at : now(), last: now() }; };
   // How often the password of an account was changed, as a whole. A session from before the last time is over.
@@ -154,7 +155,7 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
   function route(s, path, body, sid, ip, secure, known) {
     const answer = (key, work) => { if (!known.has(key)) throw new Slow(key, work); return known.get(key); };
     const password = body.password, opens = p => { const { salt, hash } = p; return answer(hash, () => fits(String(password ?? ''), { salt, hash })); }, fresh = () => answer('fresh', () => hashed(password));
-    const me = whose(s, sid), email = String(body.email ?? '').trim().toLowerCase(), tries = [`${ip}|${email}`, `*|${email}`];
+    const me = whose(s, sid), email = emailIn(body), tries = [`${ip}|${email}`, `*|${email}`];
     const tooMany = () => hits(s, tries[0]) >= MOST.password || hits(s, tries[1]) >= MOST.account;
     // An ordinary account at the admin's address needs a password of its own, or nobody could say which of the two is signing in.
     const ownersToo = () => !!s.admin && s.admin.email === email && opens(s.admin);
@@ -297,22 +298,22 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
 
   // What a request needs to know beside the state itself (see store.js).
   function askOf(path, body, sid, ip) {
-    const email = String(body.email ?? '').trim().toLowerCase(), course = body.args?.course ?? body.course;
+    const email = emailIn(body), course = body.args?.course ?? body.course;
     return {
       ...(sid ? { sid: digest(sid) } : {}), ...(typeof course === 'string' && /^c\d+$/.test(course) ? { course } : {}),
       ...(['rpc', 'status', 'logout', 'picture', 'push', 'push-key', 'push-test', 'erase'].includes(path) ? {} : { keys: [...['signup', 'claim', 'forgot', 'reset', 'wrong', email].map(k => `${ip}|${k}`), `*|${email}`] }),
     };
   }
   // Most calls only look, and many of those can be answered at once; the others change something, one after another.
-  const looks = (path, body) => path === 'status' || (path === 'rpc' && !isAction(body.name) && body.name !== 'findTa');
+  const looks = (path, name) => path === 'status' || (path === 'rpc' && !isAction(name) && name !== 'findTa');
   async function serve(path, body, sid, ip, secure) {
-    const ask = askOf(path, body, sid, ip), known = new Map();
+    const ask = askOf(path, body, sid, ip), known = new Map(), name = String(body.name);
     const go = s => { const done = route(s, path, body, sid, ip, secure, known); return { ...done, text: JSON.stringify(done.body) }; };
     for (;;) {
       try {
-        if (!looks(path, body)) return await change(ask, go);
+        if (!looks(path, name)) return await change(ask, go);
         let stands = true;
-        const log = body.name === 'gradebook' && ask.course ? await store.history(ask.course) : null;
+        const log = name === 'gradebook' && ask.course ? await store.history(ask.course) : null;
         const out = await store.read(ask, s => { stands = !clock || alarmStands(s) || nextWake(s, now()) === null; return go(log ? { ...s, courses: s.courses.map(c => c.id === ask.course ? { ...c, log } : c) } : s); });
         return stands ? out : { ...out, after: (await change({}, () => ({}))).after };   // the alarm was lost: any visit sets it again
       } catch (e) {

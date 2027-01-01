@@ -189,9 +189,10 @@ for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${
   for (const email of ['', 'admin']) for (const pw of ['', NEXT.password]) assert.equal((await post('login', { email, password: pw })).status, 401);
 });
 
-test('guessing the admin password is slowed down like any other', async t => {
-  const { post } = await start(t, { store: memory() });
+for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${label}: guessing the admin password is slowed down like any other`, async t => {
+  const { post } = await start(t, { store: await make() });
   for (let i = 0; i < 5; i++) assert.equal((await post('login', { ...BOSS, password: 'guess-' + i })).status, 401);
+  assert.equal((await post('login', { email: 'x'.repeat(9000) + '@eru.test', password: 'guess' })).status, 401);
   assert.equal((await post('login', BOSS)).status, 429);
 });
 
@@ -369,7 +370,7 @@ test('an invitation rings the colleague once, and neither codes nor staff IDs ca
   assert.deepEqual(sent, [['https://fcm.googleapis.com/fcm/send/hers', { title: 'Ahmed Samy adds you to DS', body: 'Open Courses to accept, Mona', tag: `eru-invite-${course}` }]]);
   assert.equal((await rpc(mona.cookie, 'answerInvite', { course, accept: true })).body.result.id, course);
 
-  for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, 'findTa', { number: '799999' })).body.error, 'no_ta');
+  for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, i % 2 ? 'findTa' : ['findTa'], { number: '799999' })).body.error, 'no_ta');   // however the name is dressed
   for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, 'joinCourse', { code: 'ZZZZZZZ' })).body.error, 'bad_code');
   for (const [name, args] of [['findTa', { number: '700002' }], ['inviteTa', { course, number: '700002' }], ['joinCourse', { code: 'x' }]]) assert.equal((await rpc(ta.cookie, name, args)).status, 429, name);
   assert.equal((await rpc(mona.cookie, 'findTa', { number: '700001' })).status, 200); // hers are counted apart

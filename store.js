@@ -17,7 +17,6 @@ const json = x => JSON.parse(JSON.stringify(x));
 const noLines = () => ({ grades: [], attendance: [] });
 
 /* ---------- the state, in parts ---------- */
-const MARKS = ['att', 'scores', 'gifts', 'log'];
 const light = ({ att, scores, gifts, log, ...course }) => course;   // a course without what its students have in it
 const META = ['v', 'secret', 'seq', 'vapid', 'alarm', 'admin', 'claim', 'tidied'];
 
@@ -138,7 +137,7 @@ export function storeOn(db, { strict = false } = {}) {
         batch = null;
         const list = key => [...new Set(asks.flatMap(a => a[key] ?? []))], shut = id => !state?.courses.find(c => c.id === id)?.att;
         const logins = {}, failures = {};
-        do {
+        for (;;) {
           const wanted = list('course').filter(shut), marks = new Map(wanted.map(id => [id, []]));
           const rows = await db.look(ver, list('sid'), list('keys'), wanted), head = rows.find(r => r.kind === 'head');
           for (const r of rows) {
@@ -146,12 +145,14 @@ export function storeOn(db, { strict = false } = {}) {
             else if (r.kind === 'limit') failures[r.id] = r.doc;
             else if (r.kind === 'marks' && r.doc) marks.get(r.id.split('|')[0])?.push(r);
           }
+          if (head.doc < ver) { ver = -1; state = null; continue; }   // the whole database was put back to an earlier day
           const all = head.id === 'all' ? unpack(rows) : null;
           let next = all ? build(all.parts) : rows.filter(r => r.kind !== 'head').reduce(change, state);
           for (const [id, of] of marks) next = open(next, id, of);
           ver = head.doc; state = settle(next);
           if (all?.late > MANY) await db.shoot?.(ver, pack(all.parts)).catch(e => console.error('shoot', e.message));
-        } while (list('course').some(id => shut(id) && state.courses.some(c => c.id === id)));   // after days asleep everything is read again, and that closes the courses
+          if (!list('course').some(id => shut(id) && state.courses.some(c => c.id === id))) break;   // after days asleep everything is read again, and that closes the courses
+        }
         return { ver, state, logins, failures };
       }) };
       mine.done.catch(() => {});

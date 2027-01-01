@@ -64,11 +64,11 @@ test('WhatsApp accepts a username or a number, and only real group links', () =>
 
 test('an assistant or a student may be reached in five ways, each of them optional, and only across the courses they share', () => {
   const { at, ask, ta, other, stu, course, person, view } = setup(), seen = () => at(stu, 'course', { course }).tas[0].contacts;
-  const given = { whatsapp: '', telegram: 'https://t.me/Ahmed_TA', teams: ' Ahmed.Samy@ERU.edu.eg ', discord: '@Ahmed.Samy', mail: 'ahmed@gmail.com' };
+  const given = { whatsapp: '', telegram: 'https://t.me/Ahmed_TA', teams: ' Name.Surname@ERU.edu.eg ', discord: '@Ahmed.Samy', mail: 'someone@example.com' };
   at(ta, 'setPrefs', given);
-  assert.deepEqual(seen(), { telegram: 'Ahmed_TA', teams: 'ahmed.samy@eru.edu.eg', discord: 'ahmed.samy', mail: 'ahmed@gmail.com' });
+  assert.deepEqual(seen(), { telegram: 'Ahmed_TA', teams: 'name.surname@eru.edu.eg', discord: 'ahmed.samy', mail: 'someone@example.com' });
   at(ta, 'setPrefs', { telegram: '010 1234 5678', teams: '' });   // what is not mentioned stays
-  assert.deepEqual(seen(), { telegram: '+201012345678', discord: 'ahmed.samy', mail: 'ahmed@gmail.com' });
+  assert.deepEqual(seen(), { telegram: '+201012345678', discord: 'ahmed.samy', mail: 'someone@example.com' });
   // What would not open anyone is refused, and nothing of it is kept.
   for (const [way, bad] of Object.entries({ telegram: ['abc', '1ahmed', 'https://t.me/+AbCdEfGh12', 'https://t.me/joinchat/AbC', 'a b'], teams: ['ahmed', 'a@b'], discord: ['a', 'ahmed samy', 'a..b', 'ahmed#1234', 'أحمد'], mail: ['ahmed.eru.edu.eg'] })) {
     for (const v of bad) assert.throws(() => at(ta, 'setPrefs', { [way]: v }), code('bad_' + way), `${way}: ${v}`);
@@ -79,10 +79,10 @@ test('an assistant or a student may be reached in five ways, each of them option
   at(late, 'setPrefs', { telegram: '', discord: 'Lina.O' });
   assert.deepEqual(at(late, 'me').contacts, { whatsapp: 'lina.o', discord: 'lina.o', mail: 'lina@x.test' });
   at(ta, 'saveCourse', { course, name: 'DS', discord: '' });
-  assert.deepEqual(seen(), { telegram: '+201012345678', mail: 'ahmed@gmail.com' });
+  assert.deepEqual(seen(), { telegram: '+201012345678', mail: 'someone@example.com' });
   // Nobody else hears of them: not a colleague in the course, and not a student who is not on its list.
   at(other, 'joinCourse', { code: view().code });
-  for (const text of [JSON.stringify(at(other, 'course', { course })), JSON.stringify(at(stu, 'taSchedules'))]) assert.ok(!text.includes('201012345678') && !text.includes('ahmed@gmail.com'));
+  for (const text of [JSON.stringify(at(other, 'course', { course })), JSON.stringify(at(stu, 'taSchedules'))]) assert.ok(!text.includes('201012345678') && !text.includes('someone@example.com'));
   assert.throws(() => at(late, 'course', { course }), code('forbidden'));
   // A student's are for the assistants whose list they are on. A classmate never hears of them.
   const lina = () => view().students.find(p => p.id === '900044');
