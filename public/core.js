@@ -174,6 +174,8 @@ export function parseStudents(raw) {
 /* ---------- accounts ---------- */
 // A new account is 'pending' until the admin approves it. It is then 'new' until its owner has read so, and has no state after that. A 'refused' one may sign up again.
 export const approved = u => !u.state || u.state === 'new';
+// An assistant whom the admin has stopped can do nothing, but the account, its ID and its courses are still theirs.
+const settled = u => approved(u) || u.state === 'stopped';
 // The number on the person's card: a student's own, or an assistant's.
 const numberOf = u => u.role === 'ta' ? u.staffId : u.studentId;
 // Both together, to compare many accounts at once.
@@ -188,7 +190,7 @@ export function signUp(s, { role, gender, first, name, email, studentId, staffId
   const contacts = reach(given);
   const number = cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
   if (before && before.state !== 'refused') fail('email_taken');
-  if (holderOf(s, role, number)) fail('id_taken');
+  if (s.users.some(u => u.role === role && numberOf(u) === number && settled(u))) fail('id_taken');
   if (before) dropAccount(s, before.id);
   const u = { id: nid(s, 'u'), role, gender, first, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, ...contacts, pass, state: 'pending', at: now, lang: knownLang(lang), figure, notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   s.users.push(u);
@@ -272,7 +274,7 @@ const sectionsOf = (ta, c) => Object.entries(ta.schedule).flatMap(([key, slot]) 
 // Whether a section that is written with the course is this assistant's: by their account, or by their name when it was typed.
 const isOf = (x, ta) => x.ta ? x.ta === ta.id : sameName(x.name, ta.name);
 function timesOf(s, c) {
-  const tas = c.tas.map(id => person(s, id)).filter(Boolean), own = tas.flatMap(ta => sectionsOf(ta, c)), by = id => tas.find(ta => ta.id === id);
+  const tas = teaching(s, c), own = tas.flatMap(ta => sectionsOf(ta, c)), by = id => tas.find(ta => ta.id === id);
   const written = (c.times || []).filter(x => (!x.ta || by(x.ta)) && !own.some(y => isOf(x, by(y.ta)) && meets(x, y)));
   return [...own, ...written].map(x => ({ ...x, name: x.ta ? by(x.ta).name : x.name, photo: by(x.ta)?.photo || '' }))
     .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.name.localeCompare(b.name));
@@ -313,6 +315,8 @@ const need = (u, role) => { if (u.role !== role) fail('forbidden'); };
 const mine = (s, u, id) => { const c = courseOf(s, id); if (u.role !== 'ta' || !c.tas.includes(u.id)) fail('forbidden'); return c; };
 const enrolled = (c, studentId) => c.students.find(x => x.id === studentId) || fail('not_in_course');
 const staffOf = (s, c) => c.tas.map(id => person(s, id)?.name).filter(Boolean);
+// The ones its students see.
+const teaching = (s, c) => c.tas.map(id => person(s, id)).filter(u => u && approved(u));
 const itemIn = (c, id) => c.items.find(i => i.id === id) || fail('not_found');
 const details = (given, old) => Object.fromEntries(['department', 'faculty'].map(k => [k, english(given[k] ?? old[k], 80, true)]));
 // A course is known by its code, so no two have one. Two of one name may be one course, and may not be.
@@ -402,13 +406,25 @@ const actions = {
     need(u, 'admin');
     if (!Array.isArray(ids) || typeof approve !== 'boolean') fail('bad_input');
     const asked = new Set(ids), chosen = s.users.filter(x => x.state === 'pending' && asked.has(x.id));
-    const taken = new Set(s.users.filter(approved).map(cardOf)), times = countOf(chosen);
+    const taken = new Set(s.users.filter(settled).map(cardOf)), times = countOf(chosen);
     const left = approve ? chosen.filter(x => taken.has(cardOf(x)) || times.get(cardOf(x)) > 1).map(x => x.id) : [], out = new Set(left);
     for (const x of chosen.filter(y => !out.has(y.id))) {
       x.state = approve ? 'new' : 'refused'; x.at = now;
       s.audit.push({ at: now, by: u.id, what: approve ? 'approve' : 'refuse', user: x.id });
     }
     return { left };
+  },
+  // Closes the account of an assistant who was let in, or opens it again. Nothing of theirs is deleted.
+  setStopped(s, u, { user, stop }, now) {
+    need(u, 'admin');
+    const x = person(s, user);
+    if (x?.role !== 'ta' || !settled(x)) fail('not_found');
+    if (typeof stop !== 'boolean') fail('bad_input');
+    if (stop === approved(x)) {
+      if (stop) x.state = 'stopped'; else delete x.state;
+      s.audit.push({ at: now, by: u.id, what: stop ? 'stop' : 'open', user: x.id });
+    }
+    return { ok: true };
   },
   // A code for someone who forgot their password. It is shown once, to the admin, who sends it to the owner of the account.
   giveCode(s, u, { user }, now) {
@@ -759,11 +775,16 @@ const queries = {
     need(u, 'admin');
     const waiting = s.users.filter(x => x.state === 'pending');
     if (!waiting.length) return [];
-    const names = new Map(s.courses.flatMap(c => c.students.map(p => [p.id, p.name]))), taken = new Set(s.users.filter(approved).map(cardOf)), times = countOf(waiting);
+    const names = new Map(s.courses.flatMap(c => c.students.map(p => [p.id, p.name]))), taken = new Set(s.users.filter(settled).map(cardOf)), times = countOf(waiting);
     return waiting.map(x => {
       const listed = x.role === 'student' ? names.get(x.studentId) : undefined;
       return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, at: x.at, clash: taken.has(cardOf(x)) ? 'used' : times.get(cardOf(x)) > 1 ? 'twice' : '', ...(listed ? { listed, same: sameName(x.name, listed) } : {}) };
     });
+  },
+  // Every assistant who was let in, for the admin.
+  staff(s, u) {
+    need(u, 'admin');
+    return s.users.filter(x => x.role === 'ta' && settled(x)).map(x => ({ id: x.id, name: x.name, number: numberOf(x), email: x.email, stopped: !approved(x) })).sort((a, b) => a.name.localeCompare(b.name));
   },
   // Who forgot their password, oldest first. `given`: a code was made that still works.
   resets(s, u, _, now) {
@@ -778,7 +799,7 @@ const queries = {
     need(u, 'student');
     const tas = new Map();
     for (const c of s.courses.filter(c => lists(c, u))) {
-      for (const ta of c.tas.map(id => person(s, id)).filter(Boolean)) {
+      for (const ta of teaching(s, c)) {
         const days = ta.days || {}, open = Object.entries(ta.schedule).filter(([key]) => !days[key.split(':')[0]]);
         const row = tas.get(ta.id) || { id: ta.id, name: ta.name, photo: ta.photo || '', courses: [], periods: ta.periods, days, term: termOfUser(s, ta, now), schedule: Object.fromEntries(open) };
         row.courses.push(c.name);
@@ -789,7 +810,7 @@ const queries = {
   },
   courses(s, u) {
     if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, code: c.courseCode || '', photo: c.photo || '', students: c.students.length, tas: c.tas.length }));
-    return s.courses.filter(c => lists(c, u)).map(c => ({ id: c.id, name: c.name, photo: c.photo || '', tas: staffOf(s, c) }));
+    return s.courses.filter(c => lists(c, u)).map(c => ({ id: c.id, name: c.name, photo: c.photo || '', tas: teaching(s, c).map(x => x.name) }));
   },
   // The course that has this code, or this name, for an assistant who is about to make it: what it is called and who teaches it, and never who is on its list.
   findCourse(s, u, { code, name }) {
@@ -819,7 +840,7 @@ const queries = {
     if (!lists(c, u)) fail('forbidden');
     const own = copy(recordOf(c, u.studentId)), now = standing(own);
     return {
-      id: c.id, name: c.name, photo: c.photo || '', ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', photo: person(s, id)?.photo || '', contacts: contactsOf(person(s, id)) })),
+      id: c.id, name: c.name, photo: c.photo || '', ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), groupLink: c.groupLink, tas: teaching(s, c).map(x => ({ name: x.name, photo: x.photo || '', contacts: contactsOf(x) })),
       items: c.items.map(i => ({ id: i.id, name: i.name, max: i.max, score: now.mark(i.id), minus: now.off.items[i.id] || 0, plus: own.gifts[i.id] || 0 })), weeks: own.weeks, ...totals(own.weeks), left: now.left,
       times: timesOf(s, c).map(({ name, photo, day, from, to, places }) => ({ name, photo, day, from, to, places })),
     };
@@ -836,11 +857,11 @@ const queries = {
 };
 
 // All that an account may do while it is not approved, and all that the admin may do.
-const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide', 'resets', 'giveCode', 'dropReset'];
+const WAITING = ['me', 'setPrefs'], ADMIN = ['me', 'setPrefs', 'accounts', 'decide', 'staff', 'setStopped', 'resets', 'giveCode', 'dropReset'];
 export function run(state, userId, name, args = {}, now = Date.now()) {
   const u = state.users.find(x => x.id === userId) || fail('auth');
   if (u.role === 'admin' && !ADMIN.includes(name)) fail('forbidden');
-  if (!approved(u) && !WAITING.includes(name)) fail('pending');
+  if (!approved(u) && !WAITING.includes(name)) fail(u.state === 'stopped' ? 'stopped' : 'pending');
   const fn = Object.hasOwn(actions, name) ? actions[name] : Object.hasOwn(queries, name) ? queries[name] : fail('bad_input');
   return fn(state, u, args && typeof args === 'object' ? args : {}, now);
 }
@@ -872,7 +893,7 @@ export const LEAD = 10; // minutes before a period
 function* toRing(s, now) {
   const at = wallClock(now), weekOf = weeksOf(s, now), rung = new Map(Object.entries(s.sent).map(([key, { to }]) => [key, new Set(to)]));
   for (const u of s.users) {
-    if (!u.notify || !u.push?.length || u.days?.[at.day] || weekOf(u) === MIDTERM) continue;
+    if (!u.notify || !u.push?.length || !approved(u) || u.days?.[at.day] || weekOf(u) === MIDTERM) continue;
     for (const p of u.periods) {
       const slot = u.schedule[`${at.day}:${p.id}`], left = minutesOf(p.from) - at.minutes, key = `${at.date}|${p.from}`, who = `${u.id}|${p.id}`;
       if (slot && slot.kind !== 'free' && left > -5 && !rung.get(key)?.has(who)) yield { user: u.id, slot, from: p.from, left, key, who };
@@ -894,7 +915,7 @@ export function tidy(s, now) {
 }
 // When to look next: at the next of today's reminders, or just after midnight when none is left today. Null while nobody wants any.
 export function nextWake(s, now) {
-  if (!s.users.some(u => u.notify && u.push?.length)) return null;
+  if (!s.users.some(u => u.notify && u.push?.length && approved(u))) return null;
   const waits = [...toRing(s, now)].map(r => Math.max(0, r.left - LEAD));
   return now - now % 60_000 + (waits.length ? Math.min(...waits) : 24 * 60 + 1 - wallClock(now).minutes) * 60_000;
 }

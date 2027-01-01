@@ -1,6 +1,6 @@
 // The admin's only page: students who ask for an account in one box, assistants in the other, and a yes or a no for each.
 // Above them, while there are any, stand the people who forgot their password and wait for a code.
-import { S, on, tell, t, h, esc, icon, bdi, nameHead, avatar, topbar, call, confirmSheet, copyText, toast, empty, still, locale, restart, $, $$ } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, nameHead, avatar, topbar, call, confirmSheet, copyText, toast, empty, row, searchBox, named, still, locale, restart, $, $$ } from '../ui.js';
 import { spokenTo } from '../i18n.js';
 import { wayTo, discordSheet } from '../contact.js';
 import { signOut } from './account.js';
@@ -23,6 +23,21 @@ const card = (a, i = 0) => `<article class="applicant" data-tip="ask_card" data-
     <div class="seal" aria-hidden="true"><svg viewBox="0 0 52 52"><path class="tick" d="M12 27l10 10 19-22"/><path class="cross" d="M14 14l24 24M38 14L14 38"/></svg></div></article>`;
 const nobody = () => empty('checks', t('none_asking'));
 
+/* ---------- assistants who were let in ---------- */
+let staff = [], look = '';
+const staffRows = () => staff.map((x, i) => row({ lead: avatar(x.name), title: named(x.name), sub: `${bdi(x.number)}${x.stopped ? ` · <span class="red-word">${h('stopped')}</span>` : ''}`, tag: 'div', i: Math.min(i, 8),
+  attrs: `data-hay="${esc(`${x.name} ${x.number} ${x.email}`.toLowerCase())}"`, end: `<button class="pill ${x.stopped ? '' : 'red-word'}" data-do="${x.stopped ? 'open_account' : 'stop_account'}" data-id="${x.id}">${h(x.stopped ? 'open_account' : 'stop_account')}</button>` })).join('');
+const showStaff = () => {
+  const el = $('.staff'); if (!el) return;
+  el.hidden = !staff.length; el.querySelector('.list').innerHTML = staffRows(); el.querySelector('.search').hidden = staff.length < 9; sift();
+};
+const sift = () => { for (const el of $$('.staff [data-hay]')) el.hidden = !!look && !el.dataset.hay.includes(look); };
+async function setStopped(b, stop) {
+  const x = staff.find(y => y.id === b.dataset.id);
+  if (stop && !await confirmSheet(t('stop_ask', { name: x.name }), t('stop_account'), true)) return;
+  if (await call('setStopped', { user: x.id, stop })) { x.stopped = stop; showStaff(); }
+}
+
 /* ---------- forgotten passwords ---------- */
 let forgot = [];
 const codes = new Map();   // codes made on this page: each is shown here only, until the admin is done with it
@@ -41,13 +56,16 @@ const showResets = () => { const el = $('.resets'); if (el) el.innerHTML = reset
 
 export async function approvals() {
   asks = (await call('accounts') || asks).filter(a => !leaving.has(a.id));
-  forgot = await call('resets') || [];
+  [forgot, staff] = [await call('resets') || [], await call('staff') || []]; look = '';
   const waiting = S.api.waiting?.();   // in the preview: whoever came here from their own waiting account
   if (waiting && within(waiting.role).length) box = waiting.role;
   else if (!within(box).length && asks.length) box = asks[0].role;   // open on the box that has someone in it
   const find = el => asks.find(a => a.id === el.closest('.applicant').dataset.id);
   const when = at => new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(at);
 
+  on.stop_account = b => setStopped(b, true);
+  on.open_account = b => setStopped(b, false);
+  on.find = el => { look = el.value.trim().toLowerCase(); sift(); };
   on.logout = () => signOut();
   on.back_to_account = async () => { await S.api.turn(); restart(); };
   on.box = b => {
@@ -76,13 +94,14 @@ export async function approvals() {
     if (left) toast(t('left_to_check', { n: left }));
     answer($$('.asks .applicant').filter(el => ids.has(el.dataset.id)), true);
   };
-  on.after = () => { S.timers.push(setInterval(() => { if (!document.hidden) refresh(); }, LOOK)); };
+  on.after = () => { showStaff(); S.timers.push(setInterval(() => { if (!document.hidden) refresh(); }, LOOK)); };
 
   return `${topbar(h('approvals'), { actions: `<button class="pill" data-do="logout">${icon('exit')}${h('logout')}</button>` })}
     <div class="resets">${resets()}</div>
     <div class="boxes" role="tablist">${Object.entries(ROLES).map(([role, r]) => `<button class="box ${role === box ? 'on' : ''}" role="tab" aria-selected="${role === box}" data-do="box" data-tip="box_${role}" data-v="${role}"><b>${within(role).length}</b>${icon(r.icon)}<span>${h(r.name)}</span></button>`).join('')}</div>
     <div class="fold ${within(box).length > 1 ? '' : 'shut'}"><div><button class="wide primary" data-do="all" data-tip="approve_all">${icon('checks')}${h('approve_all')}</button></div></div>
     <div class="asks" role="tabpanel">${within(box).map(card).join('') || nobody()}</div>
+    <div class="staff" ${staff.length ? '' : 'hidden'}><h2 class="section">${h('on_site_tas')}</h2>${searchBox()}<div class="list"></div></div>
     ${waiting ? `<button class="link" data-do="back_to_account">${h('back_to_account', { name: waiting.name })}</button>` : ''}`;
 }
 
@@ -132,9 +151,10 @@ function settle() {
 // Whoever asked since comes in at the end; whoever was answered on another device goes. Cards on their way out are left alone.
 async function refresh() {
   if (!$('.asks')) return;
-  let list, asked;
-  try { [list, asked] = await Promise.all([S.api.call('accounts'), S.api.call('resets')]); } catch (e) { if (e.code === 'auth') { S.me = null; restart(); } return; }
+  let list, asked, on_site;
+  try { [list, asked, on_site] = await Promise.all([S.api.call('accounts'), S.api.call('resets'), S.api.call('staff')]); } catch (e) { if (e.code === 'auth') { S.me = null; restart(); } return; }
   if (String(asked.map(r => r.id)) !== String(forgot.map(r => r.id))) { forgot = asked; showResets(); }
+  if (JSON.stringify(on_site) !== JSON.stringify(staff)) { staff = on_site; showStaff(); }
   const holder = $('.asks');
   if (!holder) return;
   asks = list.filter(a => !leaving.has(a.id));

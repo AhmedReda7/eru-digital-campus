@@ -678,8 +678,8 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 /* ---------- the foot of every page: the line that tells of press and hold, and who made the site ---------- */
 .foot { padding-top: 30px; }
 .screen > .foot { position: sticky; top: 100dvh; }
-.hold-hint { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--muted); font-size: 12.5px; }
-.hold-hint .ic { width: 18px; height: 18px; animation: tap 4s ease-in-out infinite; }
+.hold-hint { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.hold-hint .ic { flex: none; width: 24px; height: 24px; animation: tap 4s ease-in-out infinite; }
 @keyframes tap { 0%, 14%, 40%, 100% { transform: none; } 20%, 34% { transform: scale(.82); } }
 
 /* ---------- the quotation: a flat block of one colour, as a written status is ---------- */
@@ -827,13 +827,13 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .review .link { margin-block: 2px; }
 .review:not(.pending) .id-card { animation: none; }
 .review.new .id-card { box-shadow: 0 0 0 2px var(--ok), 0 10px 30px #0000001f; }
-.review.refused .id-card { box-shadow: 0 0 0 2px var(--bad), 0 10px 30px #0000001f; animation: shake .4s .62s; }
-.review.new .id-bars { opacity: 1; animation: none; } .review.refused .id-bars { animation: none; }
+.review:is(.refused, .stopped) .id-card { box-shadow: 0 0 0 2px var(--bad), 0 10px 30px #0000001f; animation: shake .4s .62s; }
+.review.new .id-bars { opacity: 1; animation: none; } .review:is(.refused, .stopped) .id-bars { animation: none; }
 .review:not(.pending) :is(.says, .wide) { animation: rise .45s var(--out) .55s both; }
 .stamp { position: absolute; bottom: -16px; inset-inline-end: -8px; width: 104px; height: 104px; animation: stamp .42s cubic-bezier(.5, 0, .3, 1.25) .22s both; }
 .stamp svg { position: relative; width: 100%; height: 100%; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .stamp circle { fill: #0f8f4d; stroke: var(--bg); stroke-width: 3; }
-.refused .stamp circle { fill: var(--bad); }
+:is(.refused, .stopped) .stamp circle { fill: var(--bad); }
 .stamp path { stroke: #fff; stroke-width: 5; stroke-dasharray: 50; stroke-dashoffset: 50; animation: draw .4s .58s forwards var(--out); }
 .stamp i { opacity: 0; animation: confetti .95s var(--out) .6s forwards; }
 .opening .review, .opening .review * { animation-play-state: paused; }
@@ -862,6 +862,7 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .says-hint:not(:empty) { margin-top: 5px; }
 .says-hint .chip { border-radius: 12px; overflow-wrap: anywhere; text-wrap: balance; }
 .applicant .two { margin-top: 12px; }
+.staff { margin-top: 26px; } .staff [hidden] { display: none; } .red-word { color: var(--red); }
 .applicant .two button { margin: 0; }
 .wide.yes { align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 99px; background: var(--ok); color: #fff; font-weight: 600; transition: transform .18s var(--spring); }
 .seal { position: absolute; inset: 0; display: grid; place-items: center; background: var(--ok); clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); pointer-events: none; }
@@ -916,7 +917,7 @@ details.more[open] summary .ic { transform: rotate(180deg); }
   .q-acts button { padding-inline: 10px; font-size: 13px; }
   .stepper { gap: 10px; }
   .screen { padding-inline: 12px; } .top, .chips.scroll, .tas { margin-inline: -12px; padding-inline: 12px; }
-  .hold-hint { gap: 5px; margin-inline: -8px; font-size: 12px; }
+  .hold-hint { gap: 5px; margin-inline: -8px; font-size: 14px; }
   .credit { gap: 0 4px; margin-inline: -8px; } .credit a { padding-inline: 2px; }
   .slot { gap: 11px; }
   .day { font-size: 14px; }

@@ -101,7 +101,7 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
   function newsOf(s, me, name, args, result) {
     const asks = name === 'inviteTa', c = result.fresh && s.courses.find(x => x.id === (asks ? args.course : result.id));
     if (!c) return [];
-    return s.users.filter(u => u.notify && (asks ? u.id === result.user : u.id !== me.id && c.tas.includes(u.id))).flatMap(u => {
+    return s.users.filter(u => u.notify && approved(u) && (asks ? u.id === result.user : u.id !== me.id && c.tas.includes(u.id))).flatMap(u => {
       const note = JSON.stringify((asks ? inviteNote : joinNote)(u.lang, { name: me.name, course: c.name, id: c.id }, spokenTo(u, u.lang)));
       return (u.push || []).map(sub => ({ sub: plain(sub), note, ttl: TTL.invite }));
     });
@@ -345,7 +345,7 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
       if (out.after) { const then = await out.after(); if (then.status) out = { ...out, ...then, text: JSON.stringify(then.body) }; }
       send(out.status, out.text, out.cookie ? { 'set-cookie': out.cookie } : {});
     } catch (e) {
-      if (e instanceof AppError) return send(['forbidden', 'pending'].includes(e.code) ? 403 : 400, { error: e.code });
+      if (e instanceof AppError) return send(['forbidden', 'pending', 'stopped'].includes(e.code) ? 403 : 400, { error: e.code });
       console.error(e.message); send(500, { error: 'server' });
     }
   }

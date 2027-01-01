@@ -422,6 +422,27 @@ test('removing a student or an account', () => {
   assert.equal(s.courses[0].att['900001'], undefined);
 });
 
+test('the admin stops an assistant and opens the account again, and nothing is lost', () => {
+  const { s, at, ask, admin, ta, other, stu, course, view, item } = setup();
+  at(other, 'joinCourse', { code: 'CS201' }); at(ta, 'score', { course, item, student: '900001', score: 7 }); at(ta, 'saveSlot', { day: 4, period: 'p3', kind: 'section', course: 'DS' });
+  s.users.find(u => u.id === ta).push = [{ endpoint: 'x' }]; at(ta, 'setPrefs', { notify: true });
+  assert.notEqual(nextWake(s, T), null);
+  for (const who of [ta, stu]) for (const name of ['staff', 'setStopped']) assert.throws(() => at(who, name, { user: other, stop: true }), code('forbidden'));
+  for (const user of [stu, admin, 'u99', ask('ta', 'Salma Tarek', 'salma@eru.test', '700009')]) assert.throws(() => at(admin, 'setStopped', { user, stop: true }), code('not_found'));
+  at(admin, 'setStopped', { user: ta, stop: true });
+  assert.deepEqual(at(admin, 'staff').map(x => [x.name, x.stopped]), [['Ahmed Samy', true], ['Mona Adel', false]]);
+  assert.equal(at(ta, 'me').state, 'stopped');
+  for (const [name, args] of [['course', { course }], ['courses'], ['joinCourse', { code: 'CS201' }], ['begin'], ['score', { course, item, student: '900001', score: 1 }]]) assert.throws(() => at(ta, name, args), code('stopped'), name);
+  assert.equal(nextWake(s, T), null);   // and nothing rings
+  assert.throws(() => at(other, 'findTa', { number: '700001' }), code('no_ta'));
+  assert.throws(() => ask('ta', 'Someone Else', 'z@eru.test', '700001'), code('id_taken'));   // the ID is still theirs
+  // Students see who is left, and their marks as they were.
+  const seen = at(stu, 'course', { course });
+  assert.deepEqual([seen.tas.map(x => x.name), seen.times, seen.items[0].score, at(stu, 'courses')[0].tas, at(stu, 'taSchedules').tas.map(x => x.name)], [['Mona Adel'], [], 7, ['Mona Adel'], ['Mona Adel']]);
+  at(admin, 'setStopped', { user: ta, stop: false });
+  assert.deepEqual([at(ta, 'me').state, view().tas.length, view().owner, view().times.length, at(stu, 'course', { course }).tas.length], ['', 2, true, 1, 2]);
+});
+
 test('a name can be changed once the account is approved, and by the same rule as when it was made', () => {
   const { s, at, ask, admin, ta, stu, course, view } = setup();
   at(ta, 'setPrefs', { name: '  Ahmed   Reda ' });

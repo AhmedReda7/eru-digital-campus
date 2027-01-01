@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 2.3.0 — The admin can stop an assistant
+- The admin's page lists every assistant who was let in, with a button to stop the account or open it again. A stopped assistant can open nothing and is told so, their students no longer see them, and nothing rings on their phone. Nothing is deleted.
+- The line about press and hold is larger and darker on every page.
+
 ## 2.2.0 — Names
 - Everyone can change their name in English from the account page, once the account is approved.
 - An assistant goes by two names, when signing up and when changing it. A name of several words (Abdel Rahman, El Sayed, Nour El Din) counts as one. Names written before this stay until they are changed.
