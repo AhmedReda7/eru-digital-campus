@@ -1,5 +1,14 @@
 # سجل التغييرات
 
+## 2.1.0 — One course, one code
+- Adding a course starts with a question: do you teach it alone, or is someone else with you? Whoever says alone is asked once more, so that one course is never made twice and its grades are in one place.
+- Every course has the code it has at the university, such as CS307. It is required, and kept in capital letters however it is typed.
+- An assistant who types the code of a course that is there already sees it, with who teaches it, and enters it: the same students, the same grades and the same assistants. The link still takes a colleague straight in.
+- No two courses have one code. A course with the name of another one and a different code is asked about first, because a code is easily typed wrong.
+- After a course is made with others, the link and the code are ready to be sent on WhatsApp.
+- The assistants of a course are notified when a colleague enters it. Whoever made the course can take out someone who does not teach it, and no code or link lets them in again. Only being added by their ID does.
+- The code stands on the page of the course and in the list of courses.
+
 ## 2.0.0 — Open to students and assistants
 - The site is published with a real database, and starts from nothing: no trial accounts, no trial data.
 - The admin's account is made from a link that works once, with an email and a password that only its owner knows. Another link replaces a forgotten password.

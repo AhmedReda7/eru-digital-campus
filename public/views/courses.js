@@ -1,5 +1,5 @@
 // The list of courses, and everything an assistant sets up inside one.
-import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, line, empty, row, avatar, courseTile, searchBox, ENGLISH_INPUT } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, oops, go, sheet, closeSheets, confirmSheet, celebrate, toast, copyText, topbar, line, empty, ring, row, avatar, courseTile, searchBox, ENGLISH_INPUT } from '../ui.js';
 import { downloadExcel } from '../files.js';
 import { joinLink } from '../join.js';
 import { codeIn, eng } from '../util.js';
@@ -11,6 +11,10 @@ import { studentCourse, nextCheer } from './student.js';
 import { detailsSheet } from './details.js';
 import { pdfSheet } from './print.js';
 import { timesCards } from './times.js';
+
+const codeOf = code => code ? `<bdi dir="ltr">${esc(code)}</bdi>` : '';
+// A few facts on a line. Where it is too short, it breaks between two of them, never inside one.
+const facts = (...parts) => parts.filter(Boolean).map(x => x.replace(/ (?![^<]*>)/g, '\u00a0')).join(' · ');
 
 export async function courses() {
   const list = await call('courses'); if (!list) return '';
@@ -38,61 +42,120 @@ export async function courses() {
   const gone = bin.length ? `<h2 class="section">${h('bin_title')}</h2><div class="list cards gone">${bin.map((c, i) => row({ lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: h(c.days > 2 ? 'bin_days' : c.days > 1 ? 'bin_2' : 'bin_last', { n: c.days }), end: `<button class="pill" data-do="restore" data-id="${c.id}">${icon('undo')}${h('restore')}</button>`, tag: 'div', i })).join('')}</div>` : '';
   const add = `data-do="add" data-tip="add_course"`;   // a round button on a phone, and the last card where there is room
   return `${topbar(h('courses'))}${asking ? `<div class="asking">${asking}</div>` : ''}${list.length ? `<div class="list cards">${list.map((c, i) => row({
-    lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: [h('n_students', { n: c.students }), c.tas > 1 ? h('n_tas', { n: c.tas }) : ''].filter(Boolean).join(' · '),
+    lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: facts(codeOf(c.code), h('n_students', { n: c.students }), c.tas > 1 && h('n_tas', { n: c.tas })),
     end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}<button class="add-card" ${add}>${icon('plus')}${h('add_course')}</button></div>`
     : asking ? '' : empty('courses', t('no_courses_ta'), `<button class="primary" ${add}>${icon('plus')}${h('add_course')}</button>`)}${gone}
     ${list.length || asking ? `<button class="fab" ${add} aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
 }
 
-const CODE_BOX = 'required maxlength="400" dir="ltr" autocapitalize="characters" class="codebox"';   // room for the whole message the code came in
-const courseFields = (c = {}) => `${line('name', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, c.name)}
+const CODE_INPUT = 'required dir="ltr" lang="en" autocapitalize="characters" spellcheck="false"';
+const courseFields = (c = {}) => `${line('courseCode', t('code_box'), `maxlength="20" ${CODE_INPUT}`, c.courseCode)}
+  ${line('name', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, c.name)}
   ${line('groupLink', t('group_link'), 'maxlength="200" dir="ltr" inputmode="url"', c.groupLink)}
   <details class="more" ${Object.keys(S.me.contacts).length ? '' : 'open'}><summary data-tip="reach_ta"><span>${h('reach')}${Object.keys(S.me.contacts).length ? `<small><bdi dir="ltr">${esc(waysNamed(S.me.contacts))}</bdi></small>` : ''}</span>${icon('down')}</summary>
     ${contactPicker('ta', S.me.contacts)}</details>
   <p class="hint">${h('optional_for_students')}</p>
   <details class="more" data-sheet><summary>${h('sheet_details')}${icon('down')}</summary>
-    ${line('courseCode', t('course_code'), `maxlength="30" ${ENGLISH_INPUT}`, c.courseCode)}
     ${line('department', t('department'), `maxlength="80" ${ENGLISH_INPUT}`, c.department)}
     ${line('faculty', t('faculty'), `maxlength="80" ${ENGLISH_INPUT}`, c.faculty ?? FACULTY)}
   </details>`;
 const values = f => ({ ...Object.fromEntries(['name', 'groupLink', 'courseCode', 'department', 'faculty'].map(k => [k, f.elements[k].value])), ...waysIn(f) });
 
+// Two assistants of one course have to end up in one and the same course, or its marks are in two places. So whoever adds one says first whether they teach it alone,
+// every course has the code it has at the university, and one that is here already is entered, not made again.
+let made = '';   // a course that was just made and has other assistants too: its page opens with the link and the code to send them
 function addCourse() {
-  const s = sheet(`<h2>${h('add_course')}</h2>
-    <button class="choice" data-do="fresh">${icon('plus')}<span><strong>${h('new_course')}</strong></span></button>
-    <button class="choice" data-do="join">${icon('people')}<span><strong>${h('join_course')}</strong><small>${h('join_course_hint')}</small></span></button>`, {
-    fresh: () => s.set(`<h2>${h('new_course')}</h2><form data-do="create">${courseFields()}<button class="primary wide">${h('create')}</button></form>`),
-    join: () => s.set(`<h2>${h('join_course')}</h2><p class="muted">${h('join_course_hint')}</p><form data-do="enter">${line('code', t('code'), CODE_BOX)}<button class="primary wide">${h('join')}</button></form>`),
-    way: toggleWay,
-    create: async f => { const r = await call('createCourse', values(f), f); if (r) { s.close(); celebrate(); go(`#/course/${r.id}`); } },
+  let alone = false;
+  const fill = code => s.set(`<h2>${h('new_course')}</h2><form data-do="create">${courseFields({ courseCode: code })}<button class="primary wide">${h('create')}</button></form>`);
+  const s = sheet(`<h2>${h('alone_ask')}</h2>
+    <button class="choice" data-do="alone">${icon('user')}<span><strong>${h('alone')}</strong></span></button>
+    <button class="choice" data-do="together">${icon('people')}<span><strong>${h('together')}</strong><small>${h('together_hint')}</small></span></button>`, {
+    alone: () => s.set(`${ring('warn')}<h2>${h('alone_sure')}</h2><p class="muted center">${h('alone_why')}</p>
+      <button class="primary wide" data-do="surely">${h('alone_yes')}</button><button class="wide soft" data-do="together">${h('alone_no')}</button>`),
+    surely: () => { alone = true; fill(''); },
+    together: () => {
+      s.set(`<h2>${h('course_code')}</h2><p class="sure">${icon('warn')}<span>${h('code_must')}</span></p>
+        <form data-do="look_up">${line('courseCode', t('code_box'), `maxlength="400" class="codebox" ${CODE_INPUT}`)}<button class="primary wide">${h('go_on')}</button></form>`);   // room for the whole message the code came in
+      s.$('textarea').focus();
+    },
     // Whoever pastes the link, or the message around it, gets the code out of it.
-    input: el => { const code = el.name === 'code' && codeIn(el.value); if (code) el.value = code; },
-    enter: async f => { const r = await call('joinCourse', { code: f.elements.code.value }, f); if (r) { s.close(); celebrate(); go(`#/course/${r.id}`); } },
+    input: el => { const code = el.name === 'courseCode' && codeIn(el.value); if (code) el.value = code; },
+    look_up: async f => {
+      const r = await call('findCourse', { code: f.elements.courseCode.value }, f);
+      if (r?.found) { if (await isAnother(r.found, 'here_title')) oops({ code: 'code_used' }, f); }
+      else if (r) fill(r.code);
+    },
+    way: toggleWay,
+    create: async f => {
+      const given = values(f), make = apart => call('createCourse', { ...given, apart }, f, apart ? [] : ['code_used', 'name_used']);
+      let r = await make();
+      if (r?.refused) {
+        const byCode = r.refused === 'code_used', { found } = await call('findCourse', byCode ? { code: given.courseCode } : { name: given.name }) || {};
+        if (!found || !await isAnother(found, byCode ? 'here_title' : 'here_named')) return;
+        if (byCode) return oops({ code: 'code_used' }, f);
+        r = await make(true);
+      }
+      if (!r) return;
+      made = alone ? '' : r.id;
+      s.close(); celebrate(); go(`#/course/${r.id}`);
+    },
   });
+}
+// A course that is here already: what it is called, who teaches it, and the way into it. Says true when theirs is another one.
+const isAnother = (c, title) => new Promise(done => {
+  let other = false;
+  const way = c.mine ? 'here_open' : 'here_enter';
+  const s = sheet(`<h2>${h(title)}</h2>
+    <div class="who-card"><div class="who-head">${courseTile(c.name)}<div class="grow"><h2>${bdi(c.name)}</h2><p class="id">${codeOf(c.code)}</p></div></div>
+      <p>${esc(t('n_tas', { n: '' }))}${listed(c.tas.map(bdi))}</p><p class="muted">${h('n_students', { n: c.students })}</p></div>
+    ${c.mine ? `<p class="hint center">${h('here_mine')}</p>` : ''}
+    <button class="primary wide" data-do="${way}">${h(way)}</button><button class="wide soft" data-do="here_other">${h('here_other')}</button>`, {
+    here_open: () => { closeSheets(); go(`#/course/${c.id}`); },
+    here_enter: async () => { const r = await call('joinCourse', { code: c.code }); if (r) { closeSheets(); celebrate(t('joined')); go(`#/course/${r.id}`); } },
+    here_other: () => { other = true; s.close(); },
+  }, { onClose: () => done(other) });
+});
+
+// What brings a colleague in, ready to be sent: a link that takes them straight into the course, and its code.
+function passes(c) {
+  const link = joinLink(c.code), message = t('code_message', { course: c.name, code: c.courseCode, link });
+  return {
+    chip: `<button class="code-chip" data-do="copy" dir="ltr">${esc(c.courseCode)}${icon('copy')}</button>`,
+    send: cls => `<a class="wa wide ${cls}" data-tip="send_join" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('send_link_on')}</span></a>
+      <button class="wide soft" data-do="copy_join">${icon('copy')}${h('copy_link')}</button>${S.api.preview ? `<p class="note center">${h('link_later')}</p>` : ''}`,
+    acts: { copy: () => copyText(c.courseCode), copy_join: () => copyText(link) },
+  };
+}
+function sendSheet(c) {
+  const { chip, send, acts } = passes(c);
+  sheet(`<h2>${h('made_title')}</h2><p class="muted center">${h('made_text')}</p>${chip}${send('next-step')}<button class="wide soft" data-close>${h('done')}</button>`, acts);
 }
 
 // Who teaches the course, and the ways to bring in someone else: ask them by their ID, send them a link that takes them in, or give them the code.
 function teamSheet(c) {
-  let found = null;
-  const link = joinLink(c.code), message = t('code_message', { course: c.name, code: c.code, link });
+  let found = null, left = false;
+  const { chip, send, acts } = passes(c);
+  const takeOut = x => `<button class="round" data-do="drop_ta" data-id="${x.id}" aria-label="${h('drop_ta', { name: x.name })}">${icon('x')}</button>`;
   const team = () => `<h2>${h('course_tas')}</h2>
-    <div class="list">${c.tas.map((x, i) => row({ lead: avatar(x.name, '', x.photo), title: named(x.name), sub: bdi(x.email), end: x.me ? `<em>${h('you')}</em>` : '', tag: 'div', i })).join('')}
+    <div class="list">${c.tas.map((x, i) => row({ lead: avatar(x.name, '', x.photo), title: named(x.name), sub: bdi(x.email), end: x.me ? `<em>${h('you')}</em>` : c.owner ? takeOut(x) : '', tag: 'div', i })).join('')}
       ${c.invites.map((x, i) => row({ lead: avatar(x.name), title: named(x.name), sub: h('invite_waiting'), end: `<button class="round" data-do="cancel_invite" data-id="${x.user}" aria-label="${h('cancel_invite')}">${icon('x')}</button>`, tag: 'div', i: c.tas.length + i })).join('')}</div>
     <button class="wide primary" data-do="add_ta">${icon('user_add')}${h('add_ta')}</button>
     <p class="hint center or-code">${h('invite_hint')}</p>
-    <a class="wa wide" data-tip="send_join" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('send_link_on')}</span></a>
-    <button class="wide soft" data-do="copy_join">${icon('copy')}${h('copy_link')}</button>
-    ${S.api.preview ? `<p class="note center">${h('link_later')}</p>` : ''}
-    <p class="hint center or-code">${h('or_code')}</p>
-    <button class="code-chip" data-do="copy" dir="ltr">${esc(c.code)}${icon('copy')}</button>`;
+    ${send('')}
+    ${c.courseCode ? `<p class="hint center or-code">${h('or_code')}</p>${chip}` : ''}`;
   const search = () => `<h2>${h('add_ta')}</h2><p class="muted">${h('add_ta_hint')}</p>
     <form data-do="find_ta">${line('number', t('their_staff_id'), 'required maxlength="20" dir="ltr" inputmode="numeric" class="codebox"', found?.number)}
     ${found ? '' : `<button class="primary wide">${icon('search')}${h('add_ta_find')}</button>`}</form>
     ${found ? `<div class="who-card pop-in"><div class="who-head">${avatar(found.name)}<div class="grow"><h2>${bdi(found.name)}</h2><p class="id"><bdi dir="ltr">${esc(found.number)}</bdi></p></div></div></div>
       <button class="wide primary" data-do="send_ta">${icon('send')}${h('add_ta_send')}</button>` : ''}`;
   const s = sheet(team(), {
-    copy: () => copyText(c.code),
-    copy_join: () => copyText(link),
+    ...acts,
+    drop_ta: async b => {
+      const x = c.tas.find(y => y.id === b.dataset.id);
+      if (!await confirmSheet(t('drop_ta_ask', { name: x.name }), t('drop_ta_yes'), true) || !await call('dropTa', { course: c.id, user: x.id })) return;
+      c.tas = c.tas.filter(y => y !== x); left = true;
+      celebrate(); s.set(team());
+    },
     add_ta: () => { found = null; s.set(search()); s.$('textarea').focus(); },
     // Another number after someone was found starts the search again.
     input: el => { if (found && el.name === 'number') { const typed = el.value; found = null; s.set(search()); s.$('textarea').value = typed; s.$('textarea').focus(); } },
@@ -105,7 +168,7 @@ function teamSheet(c) {
       found = null; s.set(team());
     },
     cancel_invite: async b => { if (await call('cancelInvite', { course: c.id, user: b.dataset.id })) { c.invites = c.invites.filter(x => x.user !== b.dataset.id); s.set(team()); } },
-  });
+  }, { onClose: () => left && S.render() });   // the page behind counts them, and shows their sections
 }
 
 // Removing a course says what goes with it, and offers its file first. Only its owner removes it; anyone else leaves it.
@@ -133,6 +196,7 @@ export async function course(id) {
   if (S.me.role === 'student') return studentCourse(id);
   const c = await call('course', { course: id }); if (!c) return '';
 
+  if (made === id) { made = ''; on.after = () => sendSheet(c); }
   on.excel = () => downloadExcel(id);
   on.pdf = () => pdfSheet(c, info);
   on.team = () => teamSheet(c);
@@ -153,7 +217,7 @@ export async function course(id) {
   const action = (href, iconName, label) => `<a class="action" href="${href}">${icon(iconName, true)}<span>${h(label)}</span></a>`;
   return `${topbar(named(c.name), { back: '#/courses' })}
     <div class="split"><div>
-    <section class="hero">${photoButton(courseTile(c.name, 'xl', c.photo))}<p>${[h('n_students', { n: c.students.length }), h('n_tas', { n: c.tas.length })].join(' · ')}</p></section>
+    <section class="hero">${photoButton(courseTile(c.name, 'xl', c.photo))}<p>${facts(codeOf(c.courseCode), h('n_students', { n: c.students.length }), h('n_tas', { n: c.tas.length }))}</p></section>
     ${!c.students.length ? step(1, 'step_students', `#/students/${id}`) : ''}
     ${!c.items.length ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
     <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance')}${action(`#/grade/${id}`, 'mark', 'grades')}</div>

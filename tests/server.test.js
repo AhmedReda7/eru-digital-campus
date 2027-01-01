@@ -50,7 +50,7 @@ for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${
   assert.equal(stu.status, 200);
 
   // Nothing opens until the admin, who signs in on the same page, has said yes.
-  assert.deepEqual([(await rpc(made.cookie, 'createCourse', { name: 'DS' })).body, (await post('push-key', {}, made.cookie)).body.error], [{ error: 'pending' }, 'pending']);
+  assert.deepEqual([(await rpc(made.cookie, 'createCourse', { name: 'DS', courseCode: 'CS201' })).body, (await post('push-key', {}, made.cookie)).body.error], [{ error: 'pending' }, 'pending']);
   assert.equal((await rpc(made.cookie, 'accounts')).body.error, 'pending');
   assert.equal((await post('login', { ...BOSS, password: 'wrong-pass' })).status, 401);
   const boss = await post('login', { email: ' BOSS@eru.test', password: BOSS.password });
@@ -64,7 +64,7 @@ for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${
   await rpc(made.cookie, 'begin');
   assert.equal((await rpc(made.cookie, 'me')).body.result.state, '');
 
-  const course = (await rpc(made.cookie, 'createCourse', { name: 'DS' })).body.result.id;
+  const course = (await rpc(made.cookie, 'createCourse', { name: 'DS', courseCode: 'CS201' })).body.result.id;
   await rpc(made.cookie, 'addStudents', { course, text: '900001 Mariam Fathy' });
   assert.deepEqual((await rpc(stu.cookie, 'course', { course })).body.result.items, []); // on the list by ID, so it opens
   assert.equal((await rpc(stu.cookie, 'createCourse', { name: 'x' })).status, 403);
@@ -103,7 +103,7 @@ for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${
   const store = await make(), { base, post, rpc, join } = await start(t, { store });
   const see = async (id, cookie = '') => { const r = await fetch(`${base}/api/pic-${id}`, { headers: { cookie } }); return r.status === 200 ? Buffer.from(await r.arrayBuffer()) : r.status; };
   const ta = (await join({ role: 'ta', email: 'ta@eru.test' })).cookie, pw = password(), stu = (await join({ role: 'student', email: 's@eru.test', password: pw })).cookie, stranger = (await join({ role: 'student', email: 'x@eru.test' })).cookie;
-  const course = (await rpc(ta, 'createCourse', { name: 'DS' })).body.result.id;
+  const course = (await rpc(ta, 'createCourse', { name: 'DS', courseCode: 'CS201' })).body.result.id;
   const put = async (cookie, data, more) => (await post('picture', { data, ...more }, cookie)).body;
   const face = (await put(stu, sent(jpeg({ beside: 'GPS' })))).result, cover = (await put(ta, sent(jpeg({ w: 200 })), { course })).result;
   assert.match(face, /^[a-f0-9]{32}$/);
@@ -364,11 +364,20 @@ test('an invitation rings the colleague once, and neither codes nor staff IDs ca
     await post('push-key', {}, who.cookie);
     await post('push', { sub: { endpoint: `https://fcm.googleapis.com/fcm/send/${phone}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } } }, who.cookie);
   }
-  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
+  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS', courseCode: 'CS201' })).body.result.id;
   assert.equal((await rpc(ta.cookie, 'findTa', { number: '700002' })).body.result.name, 'Mona Adel');
   for (let i = 0; i < 2; i++) assert.equal((await rpc(ta.cookie, 'inviteTa', { course, number: '700002' })).status, 200);
   assert.deepEqual(sent, [['https://fcm.googleapis.com/fcm/send/hers', { title: 'Ahmed Samy adds you to DS', body: 'Open Courses to accept, Mona', tag: `eru-invite-${course}` }]]);
   assert.equal((await rpc(mona.cookie, 'answerInvite', { course, accept: true })).body.result.id, course);
+
+  // Whoever enters with the code is heard of by the others, once. It rings on the phones of those who were there.
+  const salma = await join({ role: 'ta', name: 'Salma Tarek', email: 'salma@eru.test' });
+  for (const code of ['cs 201', 'CS201']) assert.equal((await rpc(salma.cookie, 'joinCourse', { code })).body.result.id, course);
+  assert.deepEqual(sent.slice(1).map(([where, note]) => [where.split('/').at(-1), note.title, note.tag]).sort(), [['hers', 'Salma Tarek is now with you in DS', `eru-join-${course}`], ['mine', 'Salma Tarek معاك دلوقتى فى DS', `eru-join-${course}`]]);
+  for (let i = 0; i < 3; i++) { await rpc(salma.cookie, 'leaveCourse', { course }); assert.equal((await rpc(salma.cookie, 'joinCourse', { code: 'CS201' })).status, 200); }
+  for (let i = 0; i < 3; i++) await rpc(salma.cookie, 'joinCourse', { code: 'CS201' });
+  assert.equal((await rpc(salma.cookie, 'joinCourse', { code: 'CS201' })).status, 429);   // nobody rings their colleagues all day by going in and out
+  for (let i = 0; i < 20; i++) assert.equal((await rpc(salma.cookie, 'findCourse', { code: 'CS999' })).body.result.code, 'CS999');   // looking a code up is free
 
   for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, i % 2 ? 'findTa' : ['findTa'], { number: '799999' })).body.error, 'no_ta');   // however the name is dressed
   for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, 'joinCourse', { code: 'ZZZZZZZ' })).body.error, 'bad_code');
@@ -379,7 +388,7 @@ test('an invitation rings the colleague once, and neither codes nor staff IDs ca
 for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${label}: an account is deleted by its owner only, with the password, and its ID is free again`, async t => {
   const { post, rpc, join } = await start(t, { store: await make() }), pw = password();
   const ta = await join({ role: 'ta', email: 'ta@eru.test' }), stu = await join({ role: 'student', name: 'Mariam Adel', studentId: '900001', email: 'm@eru.test', password: pw });
-  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
+  const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS', courseCode: 'CS201' })).body.result.id;
   await rpc(ta.cookie, 'addStudents', { course, text: '900001 Mariam Adel' });
   await rpc(ta.cookie, 'saveItem', { course, name: 'Quiz 1', max: 10 });
   const item = (await rpc(ta.cookie, 'course', { course })).body.result.items[0].id;

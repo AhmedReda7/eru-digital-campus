@@ -62,6 +62,7 @@ export const FIGURES = ['man', 'scarf', 'hair'];
 export const FIGURES_OF = { male: ['man'], female: ['scarf', 'hair'] };
 export const LOOKS = ['moscow', 'cairo', 'badr']; // how the site can be dressed (see theme.js)
 const DETAILS = ['courseCode', 'department', 'faculty']; // the course card of the sheet
+const MAX_OUT = 100; // assistants who were taken out of one course
 
 export const emptyState = secret => ({ v: 6, secret, seq: 0, users: [], courses: [], bin: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
 // The order things were made in, by the number in their id.
@@ -93,6 +94,15 @@ export function cleanEmail(v) {
   if (email.length > 120 || !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/.test(email)) fail('bad_email');
   return email;
 }
+// The code a course has at the university, such as CS307, in capital letters however it was typed: cs307, CS 307.
+export function cleanCode(v) {
+  const code = digits(plain(v)).replace(/\s+/g, '').toUpperCase();
+  if (!code) fail('empty');
+  if (code.length > 20 || !/^[A-Z0-9][A-Z0-9._/-]*$/.test(code) || !/\d/.test(code) || bare(code).length < 3) fail('bad_course_code');
+  return code;
+}
+// What is left of a code, or of a name, when two of them are compared: CS-307 is CS307.
+const bare = code => String(code ?? '').toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
 function cleanGroup(v) {
   let link = String(v ?? '').trim();
   if (!link) return '';
@@ -191,11 +201,7 @@ export function adminAccount(s) {
 // Takes an account away, with its sessions. A student's marks stay on the lists they are on, under their ID; a course goes only with its last assistant.
 export function dropAccount(s, id) {
   delete s.resets[person(s, id)?.email];
-  for (const c of s.courses) {
-    c.tas = c.tas.filter(x => x !== id);
-    c.invites = c.invites.filter(x => x.user !== id && x.by !== id);
-    if (c.times) c.times = c.times.filter(x => x.ta !== id);
-  }
+  for (const c of s.courses) if ([...c.tas, ...c.invites.flatMap(x => [x.user, x.by]), ...(c.out || [])].includes(id)) { without(c, id); if (c.out) c.out = c.out.filter(x => x !== id); }
   s.courses = s.courses.filter(c => c.tas.length);
   s.bin = s.bin.filter(x => x.by !== id);
   s.users = s.users.filter(u => u.id !== id);
@@ -302,7 +308,20 @@ const mine = (s, u, id) => { const c = courseOf(s, id); if (u.role !== 'ta' || !
 const enrolled = (c, studentId) => c.students.find(x => x.id === studentId) || fail('not_in_course');
 const staffOf = (s, c) => c.tas.map(id => person(s, id)?.name).filter(Boolean);
 const itemIn = (c, id) => c.items.find(i => i.id === id) || fail('not_found');
-const details = (given, old) => Object.fromEntries(DETAILS.map(k => [k, english(given[k] ?? old[k], k === 'faculty' || k === 'department' ? 80 : 30, true)]));
+const details = (given, old) => Object.fromEntries(['department', 'faculty'].map(k => [k, english(given[k] ?? old[k], 80, true)]));
+// A course is known by its code, so no two have one. Two of one name may be one course, and may not be.
+const byCode = (s, code) => s.courses.find(c => c.courseCode && bare(c.courseCode) === bare(code));
+const byName = (s, name) => s.courses.find(c => c.courseCode && bare(c.name) === bare(name));
+// Two codes lead into a course: its own, which whoever teaches it knows, and one that nobody can guess, in the link that a colleague sends.
+const courseBy = (s, typed) => { const code = digits(typed).trim().toUpperCase(); return s.courses.find(c => joinCode(s, c) === code) || byCode(s, code); };
+// The same code with a number after it, for a course that comes back and finds its own taken.
+function freeCode(s, code) { for (let n = 2; ; n++) { const next = `${code.slice(0, 16)}-${n}`; if (!byCode(s, next)) return next; } }
+// An assistant who goes, with the colleagues they asked in and the sections that were written for them.
+function without(c, id) {
+  c.tas = c.tas.filter(x => x !== id);
+  c.invites = c.invites.filter(x => x.user !== id && x.by !== id);
+  if (c.times) c.times = c.times.filter(x => x.ta !== id);
+}
 // The two histories the sheet keeps beside the marks: who was given what, and when.
 function note(c, kind, line) {
   const log = c.log ||= { grades: [], attendance: [] };
@@ -473,20 +492,35 @@ const actions = {
     return { ok: true };
   },
 
+  // `apart`: they were shown the course that has this name already, and said that theirs is another one.
   createCourse(s, u, given) {
     need(u, 'ta');
-    const c = { id: nid(s, 'c'), name: english(given.name, 80), ...details(given, { faculty: FACULTY }), tas: [u.id], invites: [], students: [], items: [], att: {}, scores: {}, gifts: {}, log: { grades: [], attendance: [] }, groupLink: cleanGroup(given.groupLink) };
+    const name = english(given.name, 80), courseCode = cleanCode(given.courseCode);
+    if (byCode(s, courseCode)) fail('code_used');
+    if (byName(s, name) && given.apart !== true) fail('name_used');
+    const c = { id: nid(s, 'c'), name, courseCode, ...details(given, { faculty: FACULTY }), tas: [u.id], invites: [], students: [], items: [], att: {}, scores: {}, gifts: {}, log: { grades: [], attendance: [] }, groupLink: cleanGroup(given.groupLink) };
     Object.assign(u, reach(given)); // the same for all of an assistant's courses
     s.courses.push(c);
     return { id: c.id };
   },
+  // Whoever has the code of a course, or its link, is in it from then on, with the same students and the same marks. `fresh`: they were not in it before.
   joinCourse(s, u, { code }) {
     need(u, 'ta');
-    const wanted = digits(code).trim().toUpperCase();
-    const c = s.courses.find(x => joinCode(s, x) === wanted) || fail('bad_code');
+    const c = courseBy(s, code) || fail('bad_code'), fresh = !c.tas.includes(u.id);
+    if (c.out?.includes(u.id)) fail('taken_out');
     c.invites = c.invites.filter(x => x.user !== u.id);
-    if (!c.tas.includes(u.id)) c.tas.push(u.id);
-    return { id: c.id, name: c.name };
+    if (fresh) c.tas.push(u.id);
+    return { id: c.id, name: c.name, fresh };
+  },
+  // Whoever has the course takes out someone who does not teach it. No code and no link lets them in again: only being asked by their ID does.
+  dropTa(s, u, { course, user }, now) {
+    const c = mine(s, u, course);
+    if (c.tas[0] !== u.id) fail('not_owner');
+    if (user === u.id || !c.tas.includes(user)) fail('not_found');
+    without(c, user);
+    c.out = [...(c.out || []), user].slice(-MAX_OUT);
+    s.audit.push({ at: now, by: u.id, what: 'drop_ta', course: c.id, user });
+    return { ok: true };
   },
   // The other way in: an assistant asks a colleague by their staff ID. Nothing opens until the colleague says yes.
   inviteTa(s, u, { course, number }, now) {
@@ -508,12 +542,14 @@ const actions = {
     need(u, 'ta');
     const c = s.courses.find(x => x.id === course && x.invites.some(i => i.user === u.id)) || fail('not_found');
     c.invites = c.invites.filter(x => x.user !== u.id);
-    if (accept) c.tas.push(u.id);
+    if (accept) { c.tas.push(u.id); if (c.out) c.out = c.out.filter(id => id !== u.id); }
     return { id: c.id };
   },
   saveCourse(s, u, given) {
     const c = mine(s, u, given.course);
-    const next = { name: english(given.name, 80), ...details(given, c) }, groupLink = cleanGroup(given.groupLink ?? c.groupLink);
+    const courseCode = cleanCode(given.courseCode ?? c.courseCode), other = byCode(s, courseCode);
+    if (other && other !== c) fail('code_used');
+    const next = { name: english(given.name, 80), courseCode, ...details(given, c) }, groupLink = cleanGroup(given.groupLink ?? c.groupLink);
     Object.assign(u, reach(given));
     if (next.name !== c.name) renameIn(s, c, next.name);
     Object.assign(c, next, { groupLink });
@@ -556,15 +592,14 @@ const actions = {
     const kept = binOf(s, u, now).find(x => x.course.id === course) || fail('not_found'), c = kept.course;
     s.bin = s.bin.filter(x => x !== kept);
     c.tas = c.tas.filter(id => person(s, id));
+    if (byCode(s, c.courseCode)) c.courseCode = freeCode(s, c.courseCode);   // its code went to another course meanwhile
     s.courses = [...s.courses, c].sort(inOrder);
     return { id: c.id };
   },
   leaveCourse(s, u, { course }) {
     const c = mine(s, u, course);
     if (c.tas.length < 2) fail('last_ta');
-    c.tas = c.tas.filter(id => id !== u.id);
-    c.invites = c.invites.filter(x => x.by !== u.id);
-    if (c.times) c.times = c.times.filter(x => x.ta !== u.id);
+    without(c, u.id);
     return { ok: true };
   },
   addStudents(s, u, { course, text: raw }) {
@@ -741,8 +776,14 @@ const queries = {
     return { tas: [...tas.values()] };
   },
   courses(s, u) {
-    if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, photo: c.photo || '', students: c.students.length, tas: c.tas.length }));
+    if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, code: c.courseCode || '', photo: c.photo || '', students: c.students.length, tas: c.tas.length }));
     return s.courses.filter(c => lists(c, u)).map(c => ({ id: c.id, name: c.name, photo: c.photo || '', tas: staffOf(s, c) }));
+  },
+  // The course that has this code, or this name, for an assistant who is about to make it: what it is called and who teaches it, and never who is on its list.
+  findCourse(s, u, { code, name }) {
+    need(u, 'ta');
+    const c = name === undefined ? courseBy(s, code) : byName(s, english(name, 80));
+    return c ? { found: { id: c.id, name: c.name, code: c.courseCode || '', tas: staffOf(s, c), students: c.students.length, mine: c.tas.includes(u.id) } } : { code: cleanCode(code) };
   },
   // Who has a staff ID, for an assistant about to ask them in.
   findTa(s, u, { number }) {

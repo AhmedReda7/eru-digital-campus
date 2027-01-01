@@ -7,7 +7,7 @@ import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webpush from 'web-push';
 import { run, isAction, signUp, adminAccount, dropAccount, approved, askReset, codeFits, cleanEmail, setPicture, maySee, dueReminders, nextWake, tidy, wallClock, CONTACTS, AppError } from './public/core.js';
-import { reminder, inviteNote, testNote, spokenTo } from './public/i18n.js';
+import { reminder, inviteNote, joinNote, testNote, spokenTo } from './public/i18n.js';
 import { fileStore } from './store.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -97,12 +97,14 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
     if (gone.size) await change({}, s => { for (const u of s.users) if (u.push?.some(x => gone.has(x.endpoint))) u.push = u.push.filter(x => !gone.has(x.endpoint)); return { dirty: true }; });
     return results.filter(r => r.status === 'fulfilled').length;
   }
-  // An assistant who has notifications on hears that a colleague is asking them into a course.
-  function inviteNotes(s, courseId, from, to) {
-    const c = s.courses.find(x => x.id === courseId), u = s.users.find(x => x.id === to);
-    if (!u.notify) return [];
-    const note = JSON.stringify(inviteNote(u.lang, { name: from.name, course: c.name, id: c.id }, spokenTo(u, u.lang)));
-    return (u.push || []).map(sub => ({ sub: plain(sub), note, ttl: TTL.invite }));
+  // Assistants who have notifications on hear at once that a colleague is asking them into a course, or that one has just entered theirs.
+  function newsOf(s, me, name, args, result) {
+    const asks = name === 'inviteTa', c = result.fresh && s.courses.find(x => x.id === (asks ? args.course : result.id));
+    if (!c) return [];
+    return s.users.filter(u => u.notify && (asks ? u.id === result.user : u.id !== me.id && c.tas.includes(u.id))).flatMap(u => {
+      const note = JSON.stringify((asks ? inviteNote : joinNote)(u.lang, { name: me.name, course: c.name, id: c.id }, spokenTo(u, u.lang)));
+      return (u.push || []).map(sub => ({ sub: plain(sub), note, ttl: TTL.invite }));
+    });
   }
 
   /* The clock. s.alarm says when it rings next and which copy of the site set it, so the site and its database sleep in between. */
@@ -244,12 +246,13 @@ export function createHandler({ store, clock = null, now = () => Date.now(), pus
       return reply(200, { result: id }, { dirty: true, ...(id ? { picture: [id, bytes] } : {}) });
     }
     if (path === 'rpc') {
-      // Course codes and staff IDs cannot be guessed at speed.
+      // Staff IDs cannot be guessed at speed, and nobody rings their colleagues by going in and out of a course.
       const name = String(body.name), key = `${me.id}|join`, guess = ['joinCourse', 'findTa', 'inviteTa'].includes(name);
       if (guess && hits(s, key) >= MOST.join) return reply(429, { error: 'too_many' });
       try {
         const result = run(s, me.id, name, body.args, now());
-        const notes = name === 'inviteTa' && result.fresh ? inviteNotes(s, body.args.course, me, result.user) : [];
+        if (name === 'joinCourse') hit(s, key);
+        const notes = ['inviteTa', 'joinCourse'].includes(name) ? newsOf(s, me, name, body.args, result) : [];
         const vapid = notes.length ? plain(s.vapid) : null;
         return reply(200, { result }, { dirty: isAction(name), ...(notes.length ? { after: async () => { await ring(vapid, notes); return {}; } } : {}) });
       }

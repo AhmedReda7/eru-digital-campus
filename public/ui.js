@@ -67,9 +67,11 @@ export function toast(msg, bad) {
 // What went wrong is said under the box it is about, if `form` has one, or else at the foot of the screen.
 export const oops = (e, form) => { const code = e?.code || 'network'; if (!form || !blame(form, code)) toast(t('e_' + code), true); };
 export const LOST = ['network', 'offline', 'server'];
-export async function call(name, args, form) {
+// `mine`: the refusals that whoever asks has an answer to. They come back as `refused`, and nothing is said.
+export async function call(name, args, form, mine = []) {
   try { return await S.api.call(name, args); }
   catch (e) {
+    if (mine.includes(e.code)) return { refused: e.code };
     // Where the page itself could not be read, the page says so. A change that may or may not have arrived is read again later.
     if (S.drawing ? LOST.includes(e.code) : e.code === 'network') S.lost = e.code;
     if (!(S.drawing && S.lost)) oops(e, form);
@@ -205,7 +207,7 @@ function complete(form) {
   return !wrong.length;
 }
 // What the server would not take, and the box that is about.
-const ABOUT = { bad_email: 'email', email_taken: 'email', weak: 'password', twin_password: 'password', admin_password: 'password', wrong_password: 'password', login: 'password', full_name: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_group: 'groupLink', bad_telegram: 'telegram', bad_teams: 'teams', bad_discord: 'discord', bad_mail: 'mail', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
+const ABOUT = { bad_email: 'email', email_taken: 'email', weak: 'password', twin_password: 'password', admin_password: 'password', wrong_password: 'password', login: 'password', full_name: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_course_code: 'courseCode', code_used: 'courseCode', bad_group: 'groupLink', bad_telegram: 'telegram', bad_teams: 'teams', bad_discord: 'discord', bad_mail: 'mail', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
 function blame(form, code) {
   const name = ABOUT[code]?.split(' ').find(n => form.elements[n]);
   if (!name) return false;

@@ -32,7 +32,7 @@ function step(roll, s, n) {
     () => ({ name: 'signUp', do: (x, now) => signUp(x, { role: pick(['ta', 'student']), gender: 'male', first: 'أحمد', name: `Ahmed Number${n}`, email: `p${n}@eru.test`, studentId: String(900001 + roll(14)), staffId: String(700001 + roll(6)), pass: { salt: 'a', hash: 'b' } }, now) }),
     () => act({ id: 'admin' }, 'decide', { ids: s.users.filter(x => x.state === 'pending').map(x => x.id), approve: roll(5) > 0 }),
     () => act(u, 'begin', {}),
-    ...[1, 2].map(() => () => act(ta, 'createCourse', { name: `Course ${roll(5)}` })),
+    ...[1, 2].map(() => () => act(ta, 'createCourse', { name: `Course ${roll(5)}`, courseCode: `CS10${roll(6)}`, apart: roll(2) > 0 })),
     ...[1, 2, 3].map(() => () => act(own, 'addStudents', { course, text: Array.from({ length: 1 + roll(5) }, () => `${900001 + roll(14)} Student Name${roll(3)}`).join('\n') })),
     ...[1, 2].map(() => () => act(own, 'saveItem', { course, name: pick(['Quiz 1', 'Quiz 2', 'Midterm', 'Project', 'Lab']), max: pick(['10', '20', '']), ...(roll(3) ? {} : { item }) })),
     ...[1, 2, 3].map(() => () => act(own, 'attend', { course, week, student: on, present: roll(4) > 0 })),
@@ -44,9 +44,11 @@ function step(roll, s, n) {
     () => act(own, 'removeItem', { course, item }),
     () => act(own, 'inviteTa', { course, number: ta?.staffId }),
     ...[1, 2].map(() => () => { const [id, user] = pick([...s.courses.flatMap(x => x.invites.map(i => [x.id, i.user])), [course, ta?.id]]); return act({ id: user }, 'answerInvite', { course: id, accept: roll(3) > 0 }); }),
-    () => act(ta, 'joinCourse', { code: c ? joinCode(s, c) : 'x' }),
+    () => act(ta, 'joinCourse', { code: !c ? 'x' : roll(2) ? joinCode(s, c) : c.courseCode }),
+    () => { const shared = s.courses.find(x => x.tas.length > 1); return act({ id: shared?.tas[0] }, 'dropTa', { course: shared?.id, user: shared?.tas.at(-1) }); },
+    () => act(ta, 'findCourse', { code: `cs 10${roll(8)}` }),
     () => { const shared = s.courses.find(x => x.tas.length > 1) || c; return act({ id: shared?.tas.at(-1) }, 'leaveCourse', { course: shared?.id }); },
-    () => act(own, 'saveCourse', { course, name: `Course ${roll(6)}`, courseCode: 'CS1' }),
+    () => act(own, 'saveCourse', { course, name: `Course ${roll(6)}`, courseCode: `CS10${roll(6)}` }),
     () => act(own, 'dropCourse', { course }),
     () => act(ta, 'restoreCourse', { course: s.bin.length ? pick(s.bin).course.id : 'c0' }),
     () => act(own, 'unlink', { course, student: on }),
@@ -109,7 +111,7 @@ test('a thousand steps through three copies of the site come to the same as on o
     const there = `(select id from ${db.schema}.parts where kind in ('course', 'bin') and doc is not null)`;
     assert.deepEqual((await db.query(`select (select count(*) from ${db.schema}.parts where kind = 'marks' and doc is not null and split_part(id, '|', 1) not in ${there}) as marks, (select count(*) from ${db.schema}.lines where course not in ${there}) as lines`)).rows, [{ marks: 0, lines: 0 }]);
   }
-  for (const name of ['signUp', 'decide', 'createCourse', 'addStudents', 'attend', 'adjust', 'score', 'saveScores', 'give', 'removeStudent', 'removeItem', 'answerInvite', 'joinCourse', 'leaveCourse', 'dropCourse', 'restoreCourse', 'unlink', 'saveSlot', 'saveTime', 'dropTime', 'setPrefs', 'keepLine', 'photo', 'rings', 'tidy', 'erase', 'giveCode']) assert.ok(seen.has(name), name);
+  for (const name of ['signUp', 'decide', 'createCourse', 'addStudents', 'attend', 'adjust', 'score', 'saveScores', 'give', 'removeStudent', 'removeItem', 'answerInvite', 'joinCourse', 'dropTa', 'leaveCourse', 'dropCourse', 'restoreCourse', 'unlink', 'saveSlot', 'saveTime', 'dropTime', 'setPrefs', 'keepLine', 'photo', 'rings', 'tidy', 'erase', 'giveCode']) assert.ok(seen.has(name), name);
 });
 test('and the same in a file', async () => { const store = fileStore(null, { strict: true }); await compare(3, 400, [store], () => store); });
 
@@ -118,13 +120,18 @@ test('two copies that change the same thing at once lose nothing, and neither do
   const people = ['ta', 'student'].map((role, i) => ({ role, gender: 'male', first: 'أحمد', name: `First ${role}`, email: `${role}@eru.test`, studentId: '900001', staffId: '700001', pass: {} }));
   const { ta, course } = (await copies[0].tx({}, s => {
     const ids = people.map(p => signUp(s, p, now)); adminAccount(s); run(s, 'admin', 'decide', { ids, approve: true }, now);
-    const { id } = run(s, ids[0], 'createCourse', { name: 'DS' }, now); run(s, ids[0], 'addStudents', { course: id, text: '900001 First Student' }, now);
+    const { id } = run(s, ids[0], 'createCourse', { name: 'DS', courseCode: 'CS201' }, now); run(s, ids[0], 'addStudents', { course: id, text: '900001 First Student' }, now);
     return { dirty: true, ta: ids[0], course: id };
   }));
   const bonus = copy => copy.tx({ course, keys: ['1.1.1.1|x'] }, s => { run(s, ta, 'adjust', { course, week: 1, student: '900001', kind: 'bonus' }, now); const f = s.failures['1.1.1.1|x']; s.failures['1.1.1.1|x'] = { n: (f?.n || 0) + 1, at: f?.at ?? now, last: now }; return { dirty: true }; });
   await Promise.all(Array.from({ length: 100 }, (_, i) => bonus(copies[i % 2])));
   for (const copy of [...copies, db.copy()]) assert.deepEqual(await copy.read({ course, keys: ['1.1.1.1|x'] }, s => [s.courses[0].att['900001'][1].bonus, s.failures['1.1.1.1|x'].n]), [100, 100]);
   assert.equal((await copies[1].history(course)).attendance.length, 100);
+
+  // Colleagues who make the same course in the same second end up with one: the others are told that it is there.
+  const made = await Promise.allSettled(Array.from({ length: 12 }, (_, i) => copies[i % 2].tx({}, s => { run(s, ta, 'createCourse', { name: `Algorithms ${i}`, courseCode: i % 3 ? 'cs 305' : 'CS-305' }, now); return { dirty: true }; })));
+  assert.deepEqual([made.filter(x => x.status === 'fulfilled').length, [...new Set(made.map(x => x.reason?.code))].sort()], [1, ['code_used', undefined]]);
+  assert.equal(await copies[0].read({}, s => s.courses.filter(c => /305/.test(c.courseCode)).length), 1);
 
   // A quarter of an hour later the count starts again.
   await copies[0].tx({ keys: ['1.1.1.1|x'] }, s => { s.failures['1.1.1.1|x'] = { n: 1, at: now + 16 * 60_000, last: now + 16 * 60_000 }; return { dirty: true }; });
@@ -149,7 +156,7 @@ test('a mark writes one line, and looking again when nothing changed brings noth
   const copy = pgStore(async (text, values) => { const r = await db.query(text, values); asked.push([/\.(\w+)\(/.exec(text)[1], r.rows.length, JSON.stringify(values ?? '').length]); return r; }, { schema: db.schema });
   const { ta, course, item } = await copy.tx({}, s => {
     const ta = signUp(s, { role: 'ta', gender: 'male', first: 'أحمد', name: 'First Tutor', email: 'ta@eru.test', staffId: '700001', pass: {} }, T); adminAccount(s); run(s, 'admin', 'decide', { ids: [ta], approve: true }, T);
-    const { id } = run(s, ta, 'createCourse', { name: 'DS' }, T); run(s, ta, 'addStudents', { course: id, text: Array.from({ length: 300 }, (_, i) => `${900001 + i} Student Number`).join('\n') }, T); run(s, ta, 'saveItem', { course: id, name: 'Quiz 1', max: '10' }, T);
+    const { id } = run(s, ta, 'createCourse', { name: 'DS', courseCode: 'CS201' }, T); run(s, ta, 'addStudents', { course: id, text: Array.from({ length: 300 }, (_, i) => `${900001 + i} Student Number`).join('\n') }, T); run(s, ta, 'saveItem', { course: id, name: 'Quiz 1', max: '10' }, T);
     return { dirty: true, ta, course: id, item: s.courses[0].items[0].id };
   });
   await copy.read({ course }, () => 0);
@@ -167,7 +174,7 @@ test('a copy that slept for days gets everything again, and what is over is thro
   const db = await database(), early = db.copy(), other = db.copy(), person = (role, n) => ({ role, gender: 'male', first: 'أحمد', name: `First ${role}`, email: `${role}${n}@eru.test`, studentId: String(900000 + n), staffId: String(700000 + n), pass: {} });
   const { ta, kept, lost } = await early.tx({}, s => {
     const ids = [signUp(s, person('ta', 1), T), signUp(s, person('student', 1), T), signUp(s, person('student', 2), T)]; adminAccount(s); run(s, 'admin', 'decide', { ids, approve: true }, T);
-    const [a, b] = ['A', 'B'].map(name => run(s, ids[0], 'createCourse', { name }, T).id);
+    const [a, b] = ['A', 'B'].map(name => run(s, ids[0], 'createCourse', { name, courseCode: `${name}101` }, T).id);
     for (const id of [a, b]) run(s, ids[0], 'addStudents', { course: id, text: '900001 First Student\n900002 Other Student' }, T);
     return { dirty: true, ta: ids[0], kept: a, lost: b };
   });
