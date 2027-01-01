@@ -147,7 +147,9 @@ export const line = (name, label, attrs = '', value = '') => `<label class="fiel
 const holdHint = () => `<p class="hold-hint" data-tip="hint_self">${icon('press')}<span>${h('hold_hint')}</span></p>`;
 // His WhatsApp usernames: assistants get both, everyone else the first.
 const MAKER = ['7med_reda', '27medreda'];
-const credit = () => `<p class="credit"><span>${h('credit')}</span>${MAKER.slice(0, S.me?.role === 'ta' ? 2 : 1).map(u => `<a href="https://wa.me/${u}" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('chat')}@${u}</a>`).join('')}</p>`;
+// What is ready to be sent to him, in his own words, whatever the language of the screen.
+const HELLO = encodeURIComponent('السلام عليكم ازيك يا باشمهندس احمد عامل ايه');
+const credit = () => `<p class="credit"><span>${h('credit')}</span>${MAKER.slice(0, S.me?.role === 'ta' ? 2 : 1).map(u => `<a href="https://wa.me/${u}?text=${HELLO}" data-copy="@${u}" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('chat')}@${u}</a>`).join('')}</p>`;
 // Each line of the foot stays one line: on a narrow phone, or one set to large letters, it gets smaller until it fits.
 export function fitFoot() {
   for (const el of $$('.hold-hint, .credit')) {

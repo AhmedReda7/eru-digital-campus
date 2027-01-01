@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.4.2 — A greeting ready to send
+- Tapping the maker's WhatsApp username opens the chat with a greeting already written, in the owner's words.
+
 ## 2.4.1 — One line each
 - The line about press and hold, and the credit under it, each stay on one line on any phone. The letters get smaller only where they must.
 
