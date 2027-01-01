@@ -141,7 +141,7 @@ begin
   select (doc #>> '{}')::bigint into last_id from campus.parts where kind = 'meta' and id = 'seq';
   update campus.head set ver = ver + 1 returning ver into v;
   update campus.parts set doc = null, ver = v, at = now() where doc is not null;
-  insert into campus.parts (kind, id, ver, doc) select x ->> 0, x ->> 1, v, x -> 2 from json_array_elements(kept) x
+  insert into campus.parts (kind, id, ver, doc) select x ->> 0, x ->> 1, v, x -> 2 from json_array_elements(kept) x where x ->> 1 <> 'claim'   -- a link that was used stays used
     on conflict (kind, id) do update set ver = excluded.ver, doc = excluded.doc, at = now();
   update campus.parts set doc = to_json(last_id) where kind = 'meta' and id = 'seq';   -- a number that was given out is never given again
   delete from campus.logins;
