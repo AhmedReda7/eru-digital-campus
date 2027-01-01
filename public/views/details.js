@@ -57,8 +57,8 @@ export function detailsSheet(c, p, { changed = () => {}, manage } = {}) {
     save_mark: async f => {
       const item = f.dataset.id, typed = f.elements.score.value.trim();
       if (typed !== String(p.scores[item] ?? '')) {
-        const r = await call('saveScores', { course: c.id, student: p.id, scores: { [item]: typed } });
-        if (!r) { f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); return; }
+        const r = await call('saveScores', { course: c.id, student: p.id, scores: { [item]: typed } }, f);
+        if (!r) return;
         take(r, item);
         if (r.back) toast(t('bonus_returned', { n: r.back }));
       }

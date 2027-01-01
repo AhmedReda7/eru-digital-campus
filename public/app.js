@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, tell, app, t, h, ring, store, call, closeSheets, stopCamera, tabbar, foot, langButton, switchLang, LOST } from './ui.js';
+import { S, on, tell, app, t, h, ring, store, call, closeSheets, stopCamera, tabbar, foot, langButton, switchLang, wear, LOST } from './ui.js';
 import { NAME } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
@@ -10,7 +10,9 @@ import { qr } from './views/student.js';
 import { account } from './views/account.js';
 import { review } from './views/review.js';
 import { approvals } from './views/admin.js';
+import { firstSteps } from './views/first.js';
 import { intro, remember } from './intro.js';
+import { keepJoin, enterCourse } from './join.js';
 import { watch } from './net.js';
 import './hold.js';
 
@@ -39,6 +41,7 @@ S.render = async function render() {
   document.title = NAME;
   const [, name = '', arg] = location.hash.split('/');
   S.lost = ''; S.drawing = false;
+  if (name === 'join') { if (arg) keepJoin(arg); location.replace('#/'); return; }   // a link into a course; the page behind it is drawn next
   if (S.unsure) {   // nobody could be asked whether this phone is signed in
     S.lost = S.unsure; on.reopen = start;
     app.className = 'signed-in'; app.innerHTML = frame(lost(), '', ''); last = null;
@@ -68,6 +71,7 @@ S.render = async function render() {
   last = { id, depth: page.depth };
   app.className = 'signed-in'; app.innerHTML = frame(html, only ? '' : page.tab || key, motion);
   if (motion) scrollTo(0, 0);
+  if (!only && !S.lost) { if (await enterCourse()) return; firstSteps(); }
   on.after?.();
 };
 
@@ -89,7 +93,7 @@ async function start() {
   S.unsure = me instanceof Error && LOST.includes(me.code) ? me.code : '';
   S.me = me instanceof Error ? null : me;
   if (S.me) {
-    remember(S.me);
+    remember(S.me); wear(S.me);
     if (!store.get('lang')) S.lang = knownLang(S.me.lang);
     else if (S.me.lang !== S.lang) S.api.call('setPrefs', { lang: S.lang }).catch(() => {});
   }

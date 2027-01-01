@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { icon } from '../public/icons.js';
+import { LOOKS as OFFERED } from '../public/core.js';
 
 const folder = path => new URL(`../public/${path}`, import.meta.url);
 const read = file => readFileSync(folder(file), 'utf8');
@@ -22,7 +23,7 @@ test('every icon a screen asks for is drawn, and what is chosen has a solid one'
   // The ones that are looked up in a table: kinds of period, tabs, looks.
   for (const [, table] of read('views/schedule.js').matchAll(/const ICONS = \{([^}]*)\}/g)) for (const [, name] of table.matchAll(/'(\w+)'/g)) { asked.add(name); solid.add(name); }
   for (const [, name] of read('ui.js').match(/const TABS = \{[^]*?\n\};/)[0].matchAll(/\['[a-z]+', '\w+', '([a-z]+)'\]/g)) { asked.add(name); if (name !== 'user') solid.add(name); }   // your own picture stands for `user`
-  for (const [, name] of read('views/account.js').matchAll(/\['\w*', '(\w+)', '\w+'\]/g)) asked.add(name);
+  for (const [, name] of read('views/looks.js').matchAll(/\['\w*', '(\w+)', '\w+'\]/g)) asked.add(name);
   assert.ok(asked.size > 35, `only ${asked.size} icons found: has the way they are written changed?`);
   assert.deepEqual([...asked].filter(n => !drawn(n)), []);
   assert.deepEqual([...solid].filter(n => !drawn(n, true) || icon(n, true) === icon(n)), []);
@@ -69,7 +70,7 @@ test('every look is whole by itself, so a small picture of it owes nothing to th
     assert.deepEqual(needed.filter(k => !day[k]), [], `${look}, light`);
     assert.deepEqual(needed.filter(k => !dark[k] && !['on-accent', 'on-hot'].includes(k)), [], `${look}, dark`);
   }
-  assert.deepEqual([...read('ui.js').match(/const LOOKS = \[([^\]]+)\]/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]).sort(), Object.keys(LOOKS).sort());
+  assert.deepEqual([...OFFERED].sort(), Object.keys(LOOKS).sort());
   // What the phone paints around the page goes on from the page's own colour.
   for (const [, look, day, dark] of read('theme.js').matchAll(/(\w+): \['(#\w+)', '(#\w+)'\]/g)) assert.deepEqual([day, dark].map(wide), LOOKS[look].map(t => wide(t.bg)), look);
 });

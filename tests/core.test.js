@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as core from '../public/core.js';
-import { STRINGS, LANGS, knownLang, reminder } from '../public/i18n.js';
+import { STRINGS, LANGS, knownLang, reminder, translate, speak, spokenTo, inviteNote, testNote } from '../public/i18n.js';
+import { TIPS } from '../public/tips.js';
+import { codeIn } from '../public/util.js';
 import { gradeBook, standing, recordOf } from '../public/workbook.js';
 
 const { run, emptyState, signUp, adminAccount, sameName, sha256, qrToken, joinCode, parseStudents, cleanWhatsapp, dueReminders, nextWake, wallClock } = core;
@@ -15,7 +17,7 @@ function setup() {
   const s = emptyState('secret'), admin = adminAccount(s);
   const at = (user, name, args) => run(s, user, name, args, T);
   // Someone who signs up, and someone the admin has let in as well.
-  const ask = (role, name, email, number, more) => signUp(s, { role, name, email, studentId: number, staffId: number ?? String(700000 + s.users.length), pass: {}, ...more }, T);
+  const ask = (role, name, email, number, more) => signUp(s, { role, gender: 'male', first: 'أحمد', name, email, studentId: number, staffId: number ?? String(700000 + s.users.length), pass: {}, ...more }, T);
   const person = (...of) => { const id = ask(...of); at(admin, 'decide', { ids: [id], approve: true }); at(id, 'begin'); return id; };
   const ta = person('ta', 'Ahmed Samy', 'ta@eru.test'), other = person('ta', 'Mona Adel', 'mona@eru.test');
   const stu = person('student', 'Mariam Adel', 'm@eru.test', '900001');
@@ -29,7 +31,7 @@ function setup() {
 test('sha256 matches node', () => { for (const v of ['', 'abc', 'أهلا '.repeat(40)]) assert.equal(sha256(v), createHash('sha256').update(v).digest('hex')); });
 
 test('every word exists in both languages with the same blanks', () => {
-  const blanks = v => (v.match(/\{\w+\}/g) || []).sort().join();
+  const blanks = v => [...v.matchAll(/\{,?(\w+),?\}/g)].map(m => m[1]).sort().join();
   assert.deepEqual(Object.keys(STRINGS), LANGS.map(l => l[0]));
   for (const l of ['en']) {
     assert.deepEqual(Object.keys(STRINGS[l]).sort(), Object.keys(STRINGS.ar).sort());
@@ -43,6 +45,12 @@ test('student lists are read in either order, with Arabic digits, and bad lines 
   assert.deepEqual(r.bad, ['no id here', '900004']);
 });
 
+test('the code is found in the link, and in the whole message that carries the link', () => {
+  const link = 'https://eru-campus.vercel.app/#/join/119C880';
+  assert.equal(codeIn(link), '119C880');
+  for (const [lang] of LANGS) assert.equal(codeIn(translate(lang, 'code_message', { course: 'Networks', code: '119C880', link })), '119C880', lang);
+  for (const typed of ['119C880', '119c', '', 'https://eru-campus.vercel.app/']) assert.equal(codeIn(typed), undefined, typed);
+});
 test('WhatsApp accepts a username or a number, and only real group links', () => {
   assert.equal(cleanWhatsapp('@Eng.Ahmed_7'), 'eng.ahmed_7');
   assert.equal(cleanWhatsapp('010 1234 5678'), '201012345678');
@@ -477,7 +485,7 @@ test('a day off shows nothing and never rings, and only an assistant has researc
   assert.deepEqual(dueReminders(s, T), []); // 10 minutes before p2 on a Thursday
   at(ta, 'saveDay', { day: 4, type: '' });
   assert.deepEqual(at(ta, 'me').days, {});
-  assert.deepEqual(at(ta, 'me').schedule['4:p2'], { kind: 'office' }); // what was written is back
+  assert.deepEqual(at(ta, 'me').schedule['4:p2'], { kind: 'office', places: [] }); // what was written is back
   assert.equal(dueReminders(s, T).length, 1);
 });
 
@@ -599,7 +607,7 @@ test('a state kept by an earlier version is brought up to date', () => {
   for (const u of old.users) delete u.whatsapp;
   for (const c of old.courses) { delete c.gifts; delete c.invites; Object.assign(c, { confirmed: [], requests: [{ user: stu, id: '900001', name: 'M', at: T }], contacts: { [ta]: 'eru.ta', u999: 'nobody' }, section: '2', term: 'Fall 2026/2027', sheet: null, rev: 3, syncedRev: 0 }); }
   const middle = structuredClone(old), now = core.upgrade(old), as = (who, name, args) => run(now, who, name, args, T);
-  assert.deepEqual([now.v, now.bin, now.resets, 'wake' in now, as(ta, 'me').whatsapp, as(stu, 'me').whatsapp], [4, [], {}, false, 'eru.ta', '']);
+  assert.deepEqual([now.v, now.bin, now.resets, 'wake' in now, as(ta, 'me').whatsapp, as(stu, 'me').whatsapp], [5, [], {}, false, 'eru.ta', '']);
   assert.deepEqual(Object.keys(now.courses[0]).sort(), Object.keys(s.courses[0]).sort());
   assert.deepEqual([as(ta, 'me').schedule, as(stu, 'me').schedule], [at(ta, 'me').schedule, at(stu, 'me').schedule]); // the one place became a list
   assert.equal(as(stu, 'course', { course }).items.length, 1);
@@ -607,7 +615,7 @@ test('a state kept by an earlier version is brought up to date', () => {
   for (const c of middle.courses) { c.gifts = { 900001: { [c.items[0].id]: 1 } }; c.invites = []; }
   Object.assign(middle, { v: 3, bin: [{ at: T, by: ta, course: { ...structuredClone(middle.courses[0]), id: 'c99' } }] });
   const then = core.upgrade(middle);
-  assert.deepEqual([then.v, 'rev' in then.courses[0], 'rev' in then.bin[0].course, Object.keys(then.courses[0].gifts)], [4, false, false, ['900001']]);
+  assert.deepEqual([then.v, 'rev' in then.courses[0], 'rev' in then.bin[0].course, Object.keys(then.courses[0].gifts)], [5, false, false, ['900001']]);
   assert.deepEqual(core.upgrade(structuredClone(then)), then); // once
 });
 
@@ -620,7 +628,7 @@ test('a forgotten password: the owner asks, the admin makes a code, and it works
   at(ta, 'setPrefs', { whatsapp: 'eru.ta' });
   core.askReset(s, ' TA@eru.test', T); core.askReset(s, 'm@eru.test', T + 1000);
   const [first, second] = at(admin, 'resets');
-  assert.deepEqual(first, { id: ta, role: 'ta', name: 'Ahmed Samy', number: '700001', email, whatsapp: 'eru.ta', at: T, given: false });
+  assert.deepEqual(first, { id: ta, role: 'ta', name: 'Ahmed Samy', number: '700001', email, whatsapp: 'eru.ta', first: 'أحمد', gender: 'male', at: T, given: false });
   assert.deepEqual([second.id, second.whatsapp], [stu, '']);
   for (const who of [ta, stu]) for (const name of ['resets', 'giveCode', 'dropReset']) assert.throws(() => at(who, name, { user: stu }), code('forbidden'));
 
@@ -646,15 +654,83 @@ test('a forgotten password: the owner asks, the admin makes a code, and it works
   assert.deepEqual(s.resets, {});
 });
 
-test('a figure for the opening is kept only if known, and told only to its owner', () => {
-  const { at, admin, ta, stu, course, view, person } = setup();
-  const sara = person('student', 'Sara Mahmoud', 'sara@eru.test', '900002', { figure: 'scarf' });
-  assert.equal(at(sara, 'me').figure, 'scarf');
-  assert.equal(at(stu, 'me').figure, '');
-  at(stu, 'setPrefs', { figure: 'hair' });
-  at(stu, 'setPrefs', { figure: 'robot' });
-  assert.equal(at(stu, 'me').figure, 'hair');
-  assert.equal(JSON.stringify([view(), at(sara, 'courses'), at(sara, 'course', { course }), at(ta, 'courses'), at(admin, 'accounts')]).includes('figure'), false);
+test('everyone says how they are spoken to, and only they are told', () => {
+  const { s, at, ta, stu, course, view, admin, ask, person } = setup(), me = id => { const { gender, first, figure } = at(id, 'me'); return [gender, first, figure]; };
+  for (const [more, why] of [[{ gender: '' }, 'gender'], [{ gender: 'x' }, 'gender'], [{ gender: 'constructor' }, 'gender'], [{ first: '' }, 'empty'], [{ first: 'Ahmed' }, 'arabic'], [{ first: 'أ' }, 'arabic'], [{ first: 'أحمد <b>' }, 'arabic'], [{ first: 'أحمد7' }, 'arabic']]) assert.throws(() => ask('student', 'X Y', 'z@eru.test', '900009', more), code(why), JSON.stringify(more));
+  // The first name alone is kept, whole when it is made of two words, and without the marks of vowels.
+  for (const [typed, kept] of [['أحمد', 'أحمد'], ['أحمد محمد علي', 'أحمد'], ['عبد الرحمن محمد', 'عبد الرحمن'], ['عبدالرحمن', 'عبدالرحمن'], ['نور الدين محمود', 'نور الدين'], ['أم كلثوم', 'أم كلثوم'], ['أَحْمَد', 'أحمد'], ['أمل محمد', 'أمل']]) { at(stu, 'setPrefs', { first: typed }); assert.equal(at(stu, 'me').first, kept); }
+  // A man has one figure. A woman has the one she picked, or none yet.
+  assert.deepEqual(me(ta), ['male', 'أحمد', 'man']);
+  const sara = person('student', 'Sara Mahmoud', 'sara@eru.test', '900002', { gender: 'female', first: 'سارة', figure: 'scarf' });
+  assert.deepEqual(me(sara), ['female', 'سارة', 'scarf']);
+  at(sara, 'setPrefs', { figure: 'hair' }); assert.equal(at(sara, 'me').figure, 'hair');
+  for (const figure of ['robot', 'man']) { at(sara, 'setPrefs', { figure }); assert.equal(at(sara, 'me').figure, ''); }
+  at(sara, 'setPrefs', { gender: 'female', figure: 'hair', first: 'سارة' });
+  at(ta, 'setPrefs', { gender: 'female' }); assert.deepEqual(me(ta), ['female', 'أحمد', '']);
+  at(ta, 'setPrefs', { gender: 'male' }); assert.deepEqual(me(ta), ['male', 'أحمد', 'man']);
+  assert.throws(() => at(ta, 'setPrefs', { gender: 'x' }), code('gender'));
+  const seen = JSON.stringify([view(), at(sara, 'courses'), at(sara, 'course', { course }), at(sara, 'taSchedules'), at(ta, 'courses'), at(ta, 'scan', { course, token: qrToken(s, '900002') }), at(admin, 'accounts')]);
+  for (const word of ['figure', 'gender', 'سارة', 'أحمد']) assert.equal(seen.includes(word), false, word);
+});
+
+test('the look goes with the account', () => {
+  const { at, ta, stu } = setup();
+  at(ta, 'setPrefs', { look: 'badr' }); at(ta, 'setPrefs', { look: 'neon' });
+  assert.deepEqual([at(ta, 'me').look, at(stu, 'me').look], ['badr', '']);
+});
+
+// Words that command or describe one man. Said to a woman, each has another form.
+const TO_A_MAN = 'ابحث ابعت ابعته ابعتله اتأكد احذف احذفه اختار اخرج ارجع ارصد استخدم اسحب اسحبه اسحبها اسمح اضغط اطلب افتح اقرا اقفل اقفله اقفلها اكتب اكتبه امسح امسحها انسخ انضم جرّب جرّبها حاول حدّث دوّر دوس راجع راجعها رجّعه سيب سيبه سيبها شغّل شوف شيل ضيف ضيفه عدّل كلّم كلّمه كمّل نزّل وجّه وجّهها اذكر تتأكد تبعته تبعتله تحب تحتاج تحذف تحطه تختار تختاره تخرج تدخل ترجع تسيبها تشوف تشوفه تشيله تضيف تضيفها تعدّل تعدّله تعدّلها تعرف تعرفه تعيد تغيّره تغيّرها تفتح تفتحها تقدر تقفل تكتب تكلّمه تلزق تلزقه تمسح تمسحها تنزّله توافق توزّع توزّعه هتعمل بتختار بتخرج بتدخل بترصد بتسجّل خرجت دوست سجّلت غيّرت كتبت كتبته كتبتها جربته نسيت نسيتها وافقت خلصت إنت عايز عايزه متأكد موافق معندكش';
+test('the site speaks Arabic to a man as to a man and to a woman as to a woman, by name', () => {
+  const him = { name: 'أحمد', woman: false }, her = { name: 'مريم', woman: true }, commands = new Set(TO_A_MAN.split(' '));
+  const all = [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar).map(([k, v]) => [`tip ${k}`, v])], words = v => v.split(/[^\u0600-\u06ff]+/).flatMap(w => [w, w.replace(/^[وف]/, '')]);
+  // Said about someone else, or by the reader: the same for both.
+  const others = { unofficial: ['توافق'], erase_password: [], or_code: ['انضم'], reset_message: ['نسيت'] };
+  for (const [key, v] of all) {
+    for (const to of [him, her, {}]) assert.ok(!/[[\]{]|(^| )يا ?[،.؟]| {2}/.test(speak('ar', v, { n: 1, name: 'DS', what: 'x', id: 1, list: 1, names: 'x', all: 1, code: 1, link: 'x', course: 'x', students: 1, items: 1, sum: 1, max: 1, most: 1, score: 1, time: 'x', line: 'x' }, to)), key);
+    const left = words(speak('ar', v, {}, her)).filter(w => commands.has(w) && !(others[key] || []).includes(w));
+    assert.deepEqual(left, [], `${key}: ${v}`);
+    assert.equal(speak('ar', v, {}, { ...him, name: '' }), speak('ar', v), key);   // whoever is not known is spoken to as before
+  }
+  for (const v of [...Object.values(STRINGS.en), ...Object.values(TIPS.en)]) assert.ok(!/[[\]]/.test(v), v);
+  const say = (lang, key, to, vars = {}) => translate(lang, key, vars, to);
+  assert.deepEqual([say('ar', 'hello', him), say('ar', 'hello', her), say('en', 'hello', her)], ['أهلًا يا باشمهندس', 'أهلًا يا باشمهندسة', 'Hello, Engineer']);
+  assert.deepEqual([say('ar', 'logout_ask', him), say('ar', 'logout_ask', her), say('ar', 'logout_ask'), say('en', 'logout_ask', { name: 'Mariam', woman: true }), say('en', 'logout_ask')], ['تسجّل خروج يا أحمد؟', 'تسجّلى خروج يا مريم؟', 'تسجّل خروج؟', 'Sign out, Mariam?', 'Sign out?']);
+  assert.equal(say('ar', 'drop_ask', him, { name: 'X [a|b] {me,}' }), 'متأكد إنك عايز تحذف X [a|b] {me,} يا أحمد؟');   // what people type is never read as ours
+});
+
+test('each language calls a person by the name they gave in it', () => {
+  const u = { role: 'ta', gender: 'female', first: 'مريم', name: 'Mariam Adel' };
+  assert.deepEqual([spokenTo(u, 'ar'), spokenTo(u, 'en')], [{ name: 'مريم', woman: true }, { name: 'Mariam', woman: true }]);
+  assert.equal(translate('ar', 'copied', {}, spokenTo({ ...u, first: '' }, 'ar')), 'اتنسخ يا \u2068Mariam\u2069');   // an English name inside an Arabic sentence keeps to itself
+  for (const [name, called] of [['Abdel Rahman Mohamed', 'Abdel Rahman'], ['Abd El Rahman Ali', 'Abd El Rahman'], ['Abdelrahman Ali', 'Abdelrahman'], ['Abdullah Ahmed', 'Abdullah'], ['Abu Bakr Samy', 'Abu Bakr'], ['Nour El Din Hassan', 'Nour El Din'], ['Seif Eldeen Samy', 'Seif Eldeen'], ['Ahmed El Sayed', 'Ahmed'], ['', '']]) assert.equal(spokenTo({ name }, 'en').name, called);
+  assert.deepEqual([spokenTo(null, 'ar'), spokenTo({ role: 'admin', name: 'Admin' }, 'ar')], [{}, {}]);
+  const note = reminder('ar', { slot: { kind: 'office', places: [{ building: 'B', lab: '12' }] }, from: '09:00', left: 10 }, spokenTo(u, 'ar'));
+  assert.deepEqual([note.title, note.body], ['ساعات مكتبية بعد 10 دقايق', 'يا مريم، 9:00 ص · مبنى B أوضة 12']);
+  assert.match(testNote('ar', spokenTo(u, 'ar')).title, /يا مريم$/);
+  assert.match(inviteNote('en', { name: 'Ahmed Samy', course: 'DS', id: 'c1' }, spokenTo(u, 'en')).body, /, Mariam$/);
+});
+
+test('office and quality hours may say where, and a free period what for, which stays with its owner', () => {
+  const { s, at, ta, stu, course } = setup(), slot = (who, args) => at(who, 'saveSlot', { day: 4, period: 'p2', ...args }), now = who => at(who, 'me').schedule['4:p2'];
+  slot(ta, { kind: 'office', places: [{ building: ' B ', lab: '12' }] });
+  assert.deepEqual(now(ta), { kind: 'office', places: [{ building: 'B', lab: '12' }] });
+  slot(ta, { kind: 'quality', places: [{ building: '', lab: '' }] });
+  assert.deepEqual(now(ta), { kind: 'quality', places: [] });
+  assert.throws(() => slot(ta, { kind: 'office', places: [{ lab: '1' }, { lab: '2' }] }), code('bad_input'));
+  assert.throws(() => slot(stu, { kind: 'office' }), code('bad_input'));
+  for (const who of [ta, stu]) {
+    slot(who, { kind: '', note: '  قهوة ومذاكرة ' });
+    assert.deepEqual(now(who), { kind: 'free', note: 'قهوة ومذاكرة' });
+    Object.assign(s.users.find(u => u.id === who), { notify: true, push: [{ endpoint: who }] });
+  }
+  assert.throws(() => slot(ta, { kind: 'free', note: 'x' }), code('bad_input'));
+  assert.deepEqual(dueReminders(s, T), []);   // nothing rings for a free period
+  assert.deepEqual(at(stu, 'taSchedules').tas.find(x => x.id === ta).schedule, {});   // and a student sees it as simply free
+  slot(ta, { kind: 'office', places: [{ lab: '12' }] });
+  assert.deepEqual(at(stu, 'taSchedules').tas.find(x => x.id === ta).schedule['4:p2'].places, [{ building: '', lab: '12' }]);
+  slot(ta, { kind: '' }); assert.equal(now(ta), undefined);
+  assert.ok(course);
 });
 
 test('a minus is taken from the bonus, the attendance or any item, but never from the midterm', () => {

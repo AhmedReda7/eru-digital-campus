@@ -6,7 +6,7 @@ import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webpush from 'web-push';
 import { run, isAction, emptyState, upgrade, signUp, adminAccount, dropAccount, approved, askReset, codeFits, resetStale, dueReminders, nextWake, KEPT, AppError } from './public/core.js';
-import { reminder, inviteNote, testNote } from './public/i18n.js';
+import { reminder, inviteNote, testNote, spokenTo } from './public/i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -120,7 +120,7 @@ export function createHandler({ store, clock = null, admin = null, now = () => D
   function inviteNotes(s, courseId, from, to) {
     const c = s.courses.find(x => x.id === courseId), u = s.users.find(x => x.id === to);
     if (!u.notify) return [];
-    const note = JSON.stringify(inviteNote(u.lang, { name: from.name, course: c.name, id: c.id }));
+    const note = JSON.stringify(inviteNote(u.lang, { name: from.name, course: c.name, id: c.id }, spokenTo(u, u.lang)));
     return (u.push || []).map(sub => ({ sub, note, ttl: TTL.invite }));
   }
 
@@ -144,7 +144,7 @@ export function createHandler({ store, clock = null, admin = null, now = () => D
       if (!clock || s.alarm?.by !== clock.id) return {};
       const vapid = s.vapid, jobs = [];
       for (const r of dueReminders(s, now())) {
-        const u = s.users.find(x => x.id === r.user), note = JSON.stringify(reminder(u.lang, r));
+        const u = s.users.find(x => x.id === r.user), note = JSON.stringify(reminder(u.lang, r, spokenTo(u, u.lang)));
         for (const sub of u.push) jobs.push({ sub, note, ttl: TTL.reminder });
       }
       if (s.alarm.at <= now() + MINUTE) s.alarm = null; // this was it; a call left over from an older alarm leaves the one that stands alone
@@ -164,7 +164,7 @@ export function createHandler({ store, clock = null, admin = null, now = () => D
       hit(s, key);
       if (!boss) return reply(400, { error: 'closed' }, { dirty: true });
       if (!goodPassword(body.password)) return reply(400, { error: 'weak' }, { dirty: true });
-      try { return signIn(s, signUp(s, { role: body.role, name: body.name, email: body.email, studentId: body.studentId, staffId: body.staffId, whatsapp: body.whatsapp, lang: body.lang, figure: body.figure, pass: scrypt(body.password) }, now()), secure); }
+      try { return signIn(s, signUp(s, { role: body.role, gender: body.gender, first: body.first, name: body.name, email: body.email, studentId: body.studentId, staffId: body.staffId, whatsapp: body.whatsapp, lang: body.lang, figure: body.figure, pass: scrypt(body.password) }, now()), secure); }
       catch (e) { if (e instanceof AppError) return reply(400, { error: e.code }, { dirty: true }); throw e; }
     }
     const email = String(body.email ?? '').trim().toLowerCase();
@@ -249,7 +249,7 @@ export function createHandler({ store, clock = null, admin = null, now = () => D
       hit(s, key);
       return reply(200, { ok: true }, { dirty: true, after: async () => {
         await new Promise(done => setTimeout(done, testWait)); // time to lock the screen
-        return await ring(vapid, [{ sub, note: JSON.stringify(testNote(me.lang)), ttl: TTL.test }]) ? {} : reply(502, { error: 'push_failed' });
+        return await ring(vapid, [{ sub, note: JSON.stringify(testNote(me.lang, spokenTo(me, me.lang))), ttl: TTL.test }]) ? {} : reply(502, { error: 'push_failed' });
       } });
     }
     return reply(404, { error: 'not_found' });

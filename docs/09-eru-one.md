@@ -12,6 +12,9 @@ Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build ste
 | The course's Excel file and the PDF of marks | `public/workbook.js`, `public/xlsx.js`, `public/pdf.js`, `public/files.js` |
 | The three looks | `public/style.css`, `public/looks.css`, `public/theme.js`, `public/views/looks.js` |
 | The opening | `public/intro.js`, `public/scene.js`, `public/brand.js` |
+| What is said, to a man or a woman, by name | `public/i18n.js`, `public/tips.js` |
+| The link into a course | `public/join.js` |
+| What a new account is asked once | `public/views/first.js` |
 | Single-file preview with trial data | `preview/`, `build-demo.mjs` |
 
 Decision D-19: keep this stack; it is tested, small and fast on phones.

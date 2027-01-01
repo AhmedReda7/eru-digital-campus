@@ -1,11 +1,13 @@
 // Account: reminders, language, WhatsApp, the university's own sites, the look, signing out and deleting the account.
 import { sample } from '../net.js';
-import { S, on, t, h, esc, icon, bdi, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, face, mode, redress, figurePicker, field, line, celebrate, toast, $, $$, oops } from '../ui.js';
+import { S, on, t, h, esc, icon, bdi, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, avatar, face, genderPicker, figurePicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed } from '../util.js';
-import { LANGS } from '../i18n.js';
+import { LANGS, spokenTo } from '../i18n.js';
 import { welcome, remember } from '../intro.js';
-import { looksSection, paintPhones } from './looks.js';
+import { freshLine } from '../quote.js';
+import { downloadExcel } from '../files.js';
+import { looksSection, paintPhones, modes, setMode } from './looks.js';
 
 // Signs out on this device, after a question unless `ask` is false.
 export async function signOut(ask = true) {
@@ -19,24 +21,57 @@ export async function signOut(ask = true) {
 function whatsappSheet() {
   const s = sheet(`<h2>${h('whatsapp')}</h2><p class="muted">${h(`whatsapp_why_${S.me.role}`)}</p>
     <form data-do="save" data-tip="save_whatsapp">${line('whatsapp', t('whatsapp_user'), 'maxlength="40" dir="ltr"', S.me.whatsapp)}<button class="primary wide">${h('save')}</button></form>`, {
-    save: async f => { if (await call('setPrefs', { whatsapp: f.elements.whatsapp.value })) { s.close(); celebrate(); S.render(); } },
+    save: async f => { if (await call('setPrefs', { whatsapp: f.elements.whatsapp.value }, f)) { s.close(); celebrate(); S.render(); } },
   });
   s.$('textarea').focus();
 }
 
-// Deleting says what goes and what stays, then asks for the password.
+// What the site calls someone, and whether it speaks to a man or to a woman. Settles once the sheet is closed.
+export const callSheet = () => new Promise(done => {
+  const { role, gender, first, figure } = S.me;
+  const figures = g => g === 'female' ? `<p class="faces-title">${h('your_figure')}</p>${figurePicker(role, figure, 'required')}` : '';
+  const s = sheet(`<h2>${h('call_ask')}</h2><p class="muted">${h('call_text')}</p>
+    <form data-do="save" data-tip="save_call">${genderPicker(role, gender, 'required')}<div data-figures>${figures(gender)}</div>
+    ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', first)}<p class="hint">${h('first_why')}</p>
+    <button class="primary wide">${h('save')}</button></form>`, {
+    input: el => { if (el.name === 'gender') s.$('[data-figures]').innerHTML = figures(el.value); },
+    save: async f => {
+      if (!await call('setPrefs', Object.fromEntries(['gender', 'figure', 'first'].map(k => [k, f.elements[k]?.value])), f)) return;
+      S.me = await call('me') || S.me; remember(S.me);
+      s.close(); celebrate(`${t('hello')} ${spokenTo(S.me, S.lang).name}`); S.render();
+    },
+  }, { onClose: done });
+});
+
+// Deleting says what goes and what stays, hands over the file of every course, and asks for the password. Whoever forgot it gets a new one right here.
 async function eraseSheet() {
   const ta = S.me.role === 'ta', courses = ta ? await call('courses') : [];
   if (!courses) return;
-  const alone = courses.filter(c => c.tas === 1).map(c => isolate(c.name));
-  const s = sheet(`<h2>${h('erase_ask')}</h2><p class="muted">${h(ta ? 'erase_ta' : 'erase_student')}</p>
+  const alone = courses.filter(c => c.tas === 1).map(c => isolate(c.name)), saved = new Set();
+  const files = () => courses.map((c, i) => row({ lead: avatar(c.name), title: named(c.name), sub: h('n_students', { n: c.students }), end: icon(saved.has(c.id) ? 'check' : 'download'), attrs: `data-do="excel_one" data-id="${c.id}" ${saved.has(c.id) ? 'data-saved' : ''}`, i })).join('');
+  const ask = () => `<h2>${h('erase_ask')}</h2><p class="muted">${h(ta ? 'erase_ta' : 'erase_student')}</p>
     ${alone.length ? `<p class="note warn">${h('erase_courses', { names: listed(alone) })}</p>` : ''}
-    <form data-do="erase" data-tip="erase_yes">${field('password', t('erase_password'), 'type="password" required autocomplete="current-password" dir="ltr"')}
-    <button class="wide soft red">${icon('trash')}${h('erase_yes')}</button></form><button class="wide soft" data-close>${h('cancel')}</button>`, {
+    ${courses.length ? `<p class="ask">${h('erase_files')}</p><div class="list files">${files()}</div>` : ''}
+    <form data-do="erase" data-tip="erase_yes">${secret(t('erase_password'), 'current-password', '')}
+    <button type="button" class="link" data-do="erase_forgot">${h('forgot')}</button>
+    <button class="wide soft red">${icon('trash')}${h('erase_yes')}</button></form><button class="wide soft" data-close>${h('cancel')}</button>`;
+  // The same way back in as on the sign-in page: the admin makes a code and sends it to the WhatsApp of the account.
+  const reset = code => `<h2>${h('forgot_title')}</h2><p class="muted">${h('erase_code')}</p>${code ? `<p class="note center">${h('preview_code', { code })}</p>` : ''}
+    <form data-do="erase_reset">${field('code', t('code'), 'required maxlength="6" inputmode="numeric" autocomplete="one-time-code" dir="ltr" class="codebox"')}${secret(t('password_new'), 'new-password')}
+    <button class="wide primary">${h('change_password')}</button></form><button class="wide soft" data-do="erase_back" data-tip="back">${h('back')}</button>`;
+  const s = sheet(ask(), {
+    peek,
+    excel_one: async b => { if (await downloadExcel(b.dataset.id)) { saved.add(b.dataset.id); s.$('.files').innerHTML = files(); } },
+    erase_forgot: async () => { try { const r = await S.api.forgot({ email: S.me.email }); s.set(reset(r?.code)); } catch (e) { oops(e); } },
+    erase_back: () => s.set(ask()),
+    erase_reset: async f => {
+      try { await S.api.reset({ email: S.me.email, code: f.elements.code.value, password: f.elements.password.value }); } catch (e) { return oops(e, f); }
+      toast(t('password_changed')); s.set(ask());
+    },
     erase: async f => {
-      try { await S.api.erase({ password: f.elements.password.value }); }
-      catch (e) { oops(e); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); return; }
-      s.close(); S.me = null; remember(null); toast(t('erased')); restart();
+      try { await S.api.erase({ password: f.elements.password.value }); } catch (e) { return oops(e, f); }
+      const bye = t('erased');
+      s.close(); S.me = null; remember(null); toast(bye); restart();
     },
   });
 }
@@ -49,28 +84,25 @@ const LINKS = [
   { ic: 'robot', title: 'bot_faculty', hint: 'bot_faculty_hint', href: 'https://t.me/AI_ERU_BOT', only: 'student' },
 ];
 
-const MODES = [['light', 'sun', 'light'], ['dark', 'moon', 'dark'], ['', 'device', 'system']];
 export async function account() {
-  const me = S.me;
+  const me = S.me, { name } = spokenTo(me, S.lang);
   const bell = ringing();
   on.notify = async b => { if (await setNotify(!bell)) S.render(); else b.blur(); };
   on.try = async b => { b.disabled = true; await tryOne(); b.disabled = false; };
   on.steps = () => installSteps();
   on.whatsapp = whatsappSheet;
+  on.call_me = callSheet;
   on.erase = eraseSheet;
   on.figure = async input => {
     if (!await call('setPrefs', { figure: input.value })) return;
     S.me.figure = input.value;
     welcome(S.me, { again: true });
   };
-  on.mode = b => redress('mode', b.dataset.v, b, () => {
-    for (const x of $$('.modes button')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
-    paintPhones($('.looks'));
-  });
+  on.mode = b => setMode(b, $('.looks'));
   on.after = () => paintPhones($('.looks'));
   // The quotations and the opening can each be turned off for good.
-  const flip = async key => { if (!await call('setPrefs', { [key]: !me[key] })) return; S.me = await call('me') || S.me; remember(S.me); S.render(); };
-  on.quotes = () => flip('quotes');
+  const flip = async key => { if (!await call('setPrefs', { [key]: !me[key] })) return false; S.me = await call('me') || S.me; remember(S.me); S.render(); return S.me[key]; };
+  on.quotes = async () => { if (await flip('quotes')) { freshLine(); toast(t('quotes_back')); } };
   on.intro = () => flip('intro');
   const lever = isOn => `<span class="switch ${isOn ? 'on' : ''}"><i></i></span>`;
   on.logout = () => signOut();
@@ -80,6 +112,7 @@ export async function account() {
   return `${topbar(h('account'))}
     <section class="hero">${face(me, 'xl')}<h2>${bdi(me.name)}</h2><p><bdi dir="ltr">${esc(me.email)}</bdi></p><p class="id"><bdi dir="ltr">${esc(me.studentId || me.staffId)}</bdi></p></section>
     <div class="list">
+      ${row({ ic: 'user', title: h('call_me'), sub: h('call_as', { name }), end: icon('next'), attrs: 'data-do="call_me"', i: 0 })}
       ${row({ ic: 'bell', title: h('notifications'), sub: h('notify_hint'), end: lever(bell), attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}
       ${bell ? row({ ic: 'send', title: h('try_note'), sub: h('try_hint'), end: icon('next'), attrs: 'data-do="try"', i: 1 }) : ''}
       ${steps ? row({ ic: 'device', title: h('ios_title'), sub: h('ios_row'), end: icon('next'), attrs: 'data-do="steps"', i: 1 }) : ''}
@@ -92,9 +125,8 @@ export async function account() {
     <div class="list">${LINKS.filter(x => !x.only || x.only === me.role).map((x, i) => row({ ic: x.ic, title: h(x.title), sub: x.hint ? h(x.hint) : `<bdi dir="ltr">${x.sub}</bdi>`, end: icon('out'), tag: 'a', attrs: `href="${x.href}" target="_blank" rel="noopener"`, i })).join('')}</div>
     ${looksSection()}
     <h3 class="section">${h('look')}</h3>
-    <div class="modes">${MODES.map(([v, ic, key]) => `<button data-do="mode" data-tip="look_${v || 'system'}" data-v="${v}" class="${mode() === v ? 'on' : ''}" aria-pressed="${mode() === v}">${icon(ic)}<span>${h(key)}</span></button>`).join('')}</div>
-    <h3 class="section">${h('your_figure')}</h3>
-    ${figurePicker(me.role, me.figure, 'data-on="figure"')}
+    ${modes()}
+    ${me.gender === 'female' ? `<h3 class="section">${h('your_figure')}</h3>${figurePicker(me.role, me.figure, 'data-on="figure"')}` : ''}
     <button class="wide soft" data-do="logout">${icon('exit')}${h('logout')}</button>
     <button class="wide soft red" data-do="erase">${icon('trash')}${h('erase')}</button>
     ${S.api.preview ? `<p class="fine">${h('preview_note')}</p><button class="link" data-do="try_net">${h('try_net')}</button><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}

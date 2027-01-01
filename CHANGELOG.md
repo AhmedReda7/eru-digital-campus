@@ -1,5 +1,15 @@
 # سجل التغييرات
 
+## 1.17.0 — The site knows your name, and speaks to women as women
+- Signing up asks male or female, with the reason under it: how to speak to them. For a woman every sentence is feminine, on every page, in every message and notification, for students and assistants. It also asks for their first name in Arabic; the full name stays in English. The site greets with "Engineer" and says the name wherever it speaks to someone, in both languages. Accounts from before are asked once. It can be changed on the account page.
+- No more bubbles from the browser. What is missing or wrong is written in the site's own words under its box, everywhere.
+- A course's link: one tap sends it on WhatsApp, and whoever opens it is in the course, after signing in or up if they have to. It survives a lost connection, and the code box also takes the link, or the whole message, pasted into it.
+- Everyone chooses the look on their first visit. It now belongs to the account and goes with it to any phone; light or dark stays on the device.
+- Office and quality hours can say where they are held, which their students see. A free period can say what it is for, which only its owner sees. All optional.
+- Deleting an account offers the Excel file of every course first, and a way in for whoever forgot their password.
+- Motivational lines: fixed, once turned off they did not come back when turned on again until the site was reopened. 395 lines and 125 true stories now, with Messi, Salah, Mbappé, Federer, LeBron James, Umm Kulthum, Naguib Mahfouz, Farouk El-Baz, Stephen Hawking and others, each with a link to read about them.
+- Under the scan: a student can keep the code as a picture for when there is no internet. Above the names: tap a name to add the other marks.
+
 ## 1.16.0 — Three looks, three ways to record, and no Google Sheet
 - The site has three looks, each light and dark, chosen on the account page and kept on the device. Moscow wears the colours of the Russian flag, with rings around the days. Cairo is the calm black and white of before, and stays the first one. Badr is green and yellow, and every day is a moon as full as its timetable. Each is shown as a small live picture, then large in light and in dark, before it is chosen.
 - The Google Sheet and everything about scripts are gone. The Excel file is the sheet.

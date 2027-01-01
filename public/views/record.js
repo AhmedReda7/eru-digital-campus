@@ -173,8 +173,9 @@ export async function attend(id) {
       <div class="why" data-tip="why_id"><strong>${icon('fast', true)}${h('by_id_best')}</strong><ul><li>${h('by_id_1')}</li><li>${h('by_id_2')}</li></ul></div>`,
     qr: () => `<div id="cam" class="cam" hidden></div><button class="wide primary camera" data-do="camera">${icon('scan')}${h('open_camera')}</button>
       <button class="wide no-net" data-do="no_net">${icon('wifi_off')}${h('no_net_student')}</button>
+      <p class="hint center">${h('qr_kept_hint')}</p>
       <div id="student" aria-live="polite"></div>`,
-    names: () => `${c.students.length > 8 ? searchBox() : ''}<ol id="names" class="names">${names()}</ol>`,
+    names: () => `${c.students.length > 8 ? searchBox() : ''}<p class="note center tap-hint">${icon('press')}${h('names_hint')}</p><ol id="names" class="names">${names()}</ol>`,
   };
   return `${topbar(h('attendance'), { back: `#/course/${id}` })}
     <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('present')}</span><bdi>${esc(c.name)}</bdi></p>
@@ -244,8 +245,8 @@ export async function grade(id) {
   tell.item = b => itemFacts(c, c.items.find(i => i.id === b.dataset.id), renderKeeping);
   on.bonus_put = () => bonusSheet(c, current, () => show(), item().id);
   on.save = async f => {
-    const p = current, x = item(), r = await call('score', { course: id, item: x.id, student: p.id, score: f.elements.score.value });
-    if (!r) { f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); return; }
+    const p = current, x = item(), r = await call('score', { course: id, item: x.id, student: p.id, score: f.elements.score.value }, f);
+    if (!r) return;
     Object.assign(p, r.record);
     celebrate(`${p.name} · ${p.scores[x.id]}`); tellBack(r);
     current = null; saved = p;

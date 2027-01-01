@@ -22,7 +22,7 @@ async function start(t, options) {
   // Signs someone up, and has the admin let them in.
   let n = 0;
   const join = async who => {
-    const made = await post('signup', { name: 'Ahmed Samy', password: password(), [who.role === 'ta' ? 'staffId' : 'studentId']: String(700001 + n++), ...who });
+    const made = await post('signup', { gender: 'male', first: 'أحمد', name: 'Ahmed Samy', password: password(), [who.role === 'ta' ? 'staffId' : 'studentId']: String(700001 + n++), ...who });
     await rpc((await post('login', BOSS)).cookie, 'decide', { ids: [(await rpc(made.cookie, 'me')).body.result.id], approve: true });
     await rpc(made.cookie, 'begin');
     return made;
@@ -34,14 +34,15 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   const { base, post, rpc } = await start(t, { store: make() });
   assert.deepEqual((await post('status')).body, { closed: false });
   const taPw = password(), stPw = password();
-  const ta = { role: 'ta', name: 'Ahmed Samy', staffId: '700001', email: 'ta@eru.test', password: taPw };
+  const ta = { role: 'ta', gender: 'female', figure: 'scarf', first: 'منى', name: 'Mona Samy', staffId: '700001', email: 'ta@eru.test', password: taPw };
+  for (const [more, why] of [[{ gender: undefined }, 'gender'], [{ first: 'Mona' }, 'arabic']]) assert.equal((await post('signup', { ...ta, ...more })).body.error, why);
   assert.equal((await post('signup', { ...ta, staffId: '' })).body.error, 'bad_id');
-  assert.equal((await post('signup', { ...ta, name: 'Ahmed' })).body.error, 'full_name');
+  assert.equal((await post('signup', { ...ta, name: 'Mona' })).body.error, 'full_name');
   assert.equal((await post('signup', { ...ta, password: 'short' })).body.error, 'weak');
-  const made = await post('signup', { ...ta, figure: 'scarf' });
+  const made = await post('signup', ta);
   assert.match(made.raw, /HttpOnly; SameSite=Strict/);
   assert.equal((await post('signup', { ...ta, email: 'TA@eru.test' })).body.error, 'email_taken');
-  const stu = await post('signup', { role: 'student', name: 'Mariam Fathy', studentId: '900001', email: 'm@eru.test', password: stPw });
+  const stu = await post('signup', { role: 'student', gender: 'female', first: 'مريم', name: 'Mariam Fathy', studentId: '900001', email: 'm@eru.test', password: stPw });
   assert.equal(stu.status, 200);
 
   // Nothing opens until the admin, who signs in on the same page, has said yes.
@@ -52,7 +53,7 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
   assert.match(boss.raw, /HttpOnly; SameSite=Strict/);
   assert.deepEqual([(await rpc(boss.cookie, 'me')).body.result.role, (await rpc(boss.cookie, 'courses')).body.error], ['admin', 'forbidden']);
   const asks = (await rpc(boss.cookie, 'accounts')).body.result;
-  assert.deepEqual(asks.map(a => [a.role, a.name, a.number]), [['ta', 'Ahmed Samy', '700001'], ['student', 'Mariam Fathy', '900001']]);
+  assert.deepEqual(asks.map(a => [a.role, a.name, a.number]), [['ta', 'Mona Samy', '700001'], ['student', 'Mariam Fathy', '900001']]);
   assert.equal(JSON.stringify(asks).includes('hash'), false);
   assert.deepEqual((await rpc(boss.cookie, 'decide', { ids: asks.map(a => a.id), approve: true })).body.result, { left: [] });
   assert.equal((await rpc(made.cookie, 'me')).body.result.state, 'new');
@@ -102,7 +103,7 @@ test('nobody can sign up while there is no admin to let them in', async t => {
   for (const admin of [null, { email: 'a@eru.test', password: 'short' }, { email: '', password: 'long enough' }]) {
     const { post } = await start(t, { store: fileStore(null), admin });
     assert.equal((await post('status')).body.closed, true);
-    for (const role of ['ta', 'student']) assert.equal((await post('signup', { role, name: 'X Y', staffId: '700001', studentId: '900001', email: 's@eru.test', password: password() })).body.error, 'closed');
+    for (const role of ['ta', 'student']) assert.equal((await post('signup', { role, gender: 'male', first: 'أحمد', name: 'X Y', staffId: '700001', studentId: '900001', email: 's@eru.test', password: password() })).body.error, 'closed');
     if (admin) assert.equal((await post('login', admin)).status, 401);
   }
 });
@@ -120,7 +121,7 @@ test('the admin is whoever knows the password set for the site, and a new passwo
   assert.equal((await (await start(t, { store, admin: null })).rpc(now.cookie, 'accounts')).status, 401);
 
   // An account with the admin's address is an account like any other, and its password cannot be used to become the admin.
-  const own = { email: NEXT.email, password: password() }, made = await after.post('signup', { role: 'ta', name: 'The Boss', staffId: '700001', ...own });
+  const own = { email: NEXT.email, password: password() }, made = await after.post('signup', { role: 'ta', gender: 'male', first: 'أحمد', name: 'The Boss', staffId: '700001', ...own });
   assert.equal((await after.rpc(made.cookie, 'accounts')).body.error, 'pending');
   assert.equal((await after.rpc((await after.post('login', own)).cookie, 'me')).body.result.role, 'ta');
   assert.equal((await after.rpc((await after.post('login', NEXT)).cookie, 'me')).body.result.role, 'admin');
@@ -136,7 +137,7 @@ test('guessing the admin password is slowed down like any other', async t => {
 test('a refused account can be corrected at once, and is forgotten after a month', async t => {
   let now = Date.UTC(2026, 11, 31, 8, 0);
   const { post, rpc } = await start(t, { store: fileStore(null), now: () => now });
-  const who = { role: 'student', name: 'Mariam Adel', studentId: '900001', email: 'm@eru.test', password: password() }, first = await post('signup', who), boss = await post('login', BOSS);
+  const who = { role: 'student', gender: 'female', first: 'مريم', name: 'Mariam Adel', studentId: '900001', email: 'm@eru.test', password: password() }, first = await post('signup', who), boss = await post('login', BOSS);
   const refuse = async () => rpc(boss.cookie, 'decide', { ids: (await rpc(boss.cookie, 'accounts')).body.result.map(a => a.id), approve: false });
   await refuse();
   assert.equal((await rpc(first.cookie, 'me')).body.result.state, 'refused');
@@ -197,7 +198,7 @@ test('timetable reminders are pushed to the phone, and dead phones are forgotten
   await rpc(ta.cookie, 'saveSlot', { day: 4, period: 'p2', kind: 'office' });
   assert.equal(clock.rung.at(-1), now); // ten minutes before it is now
   assert.equal((await tick()).sent, 1);
-  assert.deepEqual(sent[0].note, { title: 'Office hours in 10 minutes', body: '10:30 am', tag: 'eru-10:30' });
+  assert.deepEqual(sent[0].note, { title: 'Office hours in 10 minutes', body: 'Ahmed, 10:30 am', tag: 'eru-10:30' });
   assert.equal(sent[0].key, key);
   assert.equal((await tick()).sent, 0); // once only, however often it is called
   now += 7 * 864e5;
@@ -264,7 +265,7 @@ test('a phone can be tried: only your own, not without end, and urgently', async
   assert.equal((await post('push-test', { endpoint: sub('mine').endpoint })).status, 401);
   assert.equal((await post('push-test', { endpoint: sub('theirs').endpoint }, people[0])).body.error, 'push_failed');
   assert.equal((await post('push-test', { endpoint: sub('mine').endpoint }, people[0])).status, 200);
-  assert.deepEqual(sent, [[sub('mine').endpoint, 'Notifications work on this phone', 60]]);
+  assert.deepEqual(sent, [[sub('mine').endpoint, 'Notifications work on this phone, Ahmed', 60]]);
   for (let i = 0; i < 9; i++) await post('push-test', { endpoint: sub('mine').endpoint }, people[0]);
   assert.equal((await post('push-test', { endpoint: sub('mine').endpoint }, people[0])).status, 429);
   gone = true;
@@ -304,7 +305,7 @@ test('an invitation rings the colleague once, and neither codes nor staff IDs ca
   const course = (await rpc(ta.cookie, 'createCourse', { name: 'DS' })).body.result.id;
   assert.equal((await rpc(ta.cookie, 'findTa', { number: '700002' })).body.result.name, 'Mona Adel');
   for (let i = 0; i < 2; i++) assert.equal((await rpc(ta.cookie, 'inviteTa', { course, number: '700002' })).status, 200);
-  assert.deepEqual(sent, [['https://fcm.googleapis.com/fcm/send/hers', { title: 'Ahmed Samy adds you to DS', body: 'Open Courses to accept', tag: `eru-invite-${course}` }]]);
+  assert.deepEqual(sent, [['https://fcm.googleapis.com/fcm/send/hers', { title: 'Ahmed Samy adds you to DS', body: 'Open Courses to accept, Mona', tag: `eru-invite-${course}` }]]);
   assert.equal((await rpc(mona.cookie, 'answerInvite', { course, accept: true })).body.result.id, course);
 
   for (let i = 0; i < 4; i++) assert.equal((await rpc(ta.cookie, 'findTa', { number: '799999' })).body.error, 'no_ta');

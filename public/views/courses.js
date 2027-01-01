@@ -1,6 +1,8 @@
 // The list of courses, and everything an assistant sets up inside one.
 import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, line, empty, row, avatar, searchBox, ENGLISH_INPUT } from '../ui.js';
 import { downloadExcel } from '../files.js';
+import { joinLink } from '../join.js';
+import { codeIn } from '../util.js';
 import { FACULTY, KEPT_DAYS } from '../core.js';
 import { standing } from '../workbook.js';
 import { studentCourse } from './student.js';
@@ -37,7 +39,7 @@ export async function courses() {
     ${list.length || asking ? `<button class="fab" data-do="add" data-tip="add_course" aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
 }
 
-const CODE_BOX = 'required maxlength="7" dir="ltr" autocapitalize="characters" class="codebox"';
+const CODE_BOX = 'required maxlength="400" dir="ltr" autocapitalize="characters" class="codebox"';   // room for the whole message the code came in
 const courseFields = (c = {}) => `${line('name', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, c.name)}
   ${line('groupLink', t('group_link'), 'maxlength="200" dir="ltr" inputmode="url"', c.groupLink)}
   ${line('whatsapp', t('whatsapp_user'), 'maxlength="40" dir="ltr"', S.me.whatsapp)}
@@ -55,22 +57,27 @@ function addCourse() {
     <button class="choice" data-do="join">${icon('people')}<span><strong>${h('join_course')}</strong><small>${h('join_course_hint')}</small></span></button>`, {
     fresh: () => s.set(`<h2>${h('new_course')}</h2><form data-do="create">${courseFields()}<button class="primary wide">${h('create')}</button></form>`),
     join: () => s.set(`<h2>${h('join_course')}</h2><p class="muted">${h('join_course_hint')}</p><form data-do="enter">${line('code', t('code'), CODE_BOX)}<button class="primary wide">${h('join')}</button></form>`),
-    create: async f => { const r = await call('createCourse', values(f)); if (r) { s.close(); celebrate(); go(`#/course/${r.id}`); } },
-    enter: async f => { const r = await call('joinCourse', { code: f.elements.code.value }); if (r) { s.close(); celebrate(); go(`#/course/${r.id}`); } },
+    create: async f => { const r = await call('createCourse', values(f), f); if (r) { s.close(); celebrate(); go(`#/course/${r.id}`); } },
+    // Whoever pastes the link, or the message around it, gets the code out of it.
+    input: el => { const code = el.name === 'code' && codeIn(el.value); if (code) el.value = code; },
+    enter: async f => { const r = await call('joinCourse', { code: f.elements.code.value }, f); if (r) { s.close(); celebrate(); go(`#/course/${r.id}`); } },
   });
 }
 
-// Who teaches the course, and two ways to bring in someone else: ask them by their ID, or give them the code.
+// Who teaches the course, and the ways to bring in someone else: ask them by their ID, send them a link that takes them in, or give them the code.
 function teamSheet(c) {
   let found = null;
-  const message = t('code_message', { course: c.name, code: c.code, link: S.api.preview ? '' : location.origin }).trim();
+  const link = joinLink(c.code), message = t('code_message', { course: c.name, code: c.code, link });
   const team = () => `<h2>${h('course_tas')}</h2>
     <div class="list">${c.tas.map((x, i) => row({ lead: avatar(x.name), title: named(x.name), sub: bdi(x.email), end: x.me ? `<em>${h('you')}</em>` : '', tag: 'div', i })).join('')}
       ${c.invites.map((x, i) => row({ lead: avatar(x.name), title: named(x.name), sub: h('invite_waiting'), end: `<button class="round" data-do="cancel_invite" data-id="${x.user}" aria-label="${h('cancel_invite')}">${icon('x')}</button>`, tag: 'div', i: c.tas.length + i })).join('')}</div>
     <button class="wide primary" data-do="add_ta">${icon('user_add')}${h('add_ta')}</button>
     <p class="hint center or-code">${h('invite_hint')}</p>
-    <button class="code-chip" data-do="copy" dir="ltr">${esc(c.code)}${icon('copy')}</button>
-    <a class="wa wide" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('send_code_on')}</span></a>`;
+    <a class="wa wide" data-tip="send_join" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('send_link_on')}</span></a>
+    <button class="wide soft" data-do="copy_join">${icon('copy')}${h('copy_link')}</button>
+    ${S.api.preview ? `<p class="note center">${h('link_later')}</p>` : ''}
+    <p class="hint center or-code">${h('or_code')}</p>
+    <button class="code-chip" data-do="copy" dir="ltr">${esc(c.code)}${icon('copy')}</button>`;
   const search = () => `<h2>${h('add_ta')}</h2><p class="muted">${h('add_ta_hint')}</p>
     <form data-do="find_ta">${line('number', t('their_staff_id'), 'required maxlength="20" dir="ltr" inputmode="numeric" class="codebox"', found?.number)}
     ${found ? '' : `<button class="primary wide">${icon('search')}${h('add_ta_find')}</button>`}</form>
@@ -78,11 +85,12 @@ function teamSheet(c) {
       <button class="wide primary" data-do="send_ta">${icon('send')}${h('add_ta_send')}</button>` : ''}`;
   const s = sheet(team(), {
     copy: () => copyText(c.code),
+    copy_join: () => copyText(link),
     add_ta: () => { found = null; s.set(search()); s.$('textarea').focus(); },
     // Another number after someone was found starts the search again.
     input: el => { if (found && el.name === 'number') { const typed = el.value; found = null; s.set(search()); s.$('textarea').value = typed; s.$('textarea').focus(); } },
     // Their name is read before anything is sent, as with a student's ID.
-    find_ta: async f => { const number = f.elements.number.value.trim(), r = await call('findTa', { number }); if (r) { found = { ...r, number }; s.set(search()); } },
+    find_ta: async f => { const number = f.elements.number.value.trim(), r = await call('findTa', { number }, f); if (r) { found = { ...r, number }; s.set(search()); } },
     send_ta: async () => {
       const r = await call('inviteTa', { course: c.id, number: found.number }); if (!r) return;
       if (r.fresh) c.invites.push({ user: r.user, name: r.name });
@@ -123,7 +131,7 @@ export async function course(id) {
   on.team = () => teamSheet(c);
   const info = (details = false) => {
     const s = sheet(`<h2>${h('course_info')}</h2><form data-do="save" data-tip="save_course">${courseFields(c)}<button class="primary wide">${h('save')}</button></form>`, {
-      save: async f => { if (await call('saveCourse', { course: id, ...values(f) })) { s.close(); celebrate(); S.render(); } },
+      save: async f => { if (await call('saveCourse', { course: id, ...values(f) }, f)) { s.close(); celebrate(); S.render(); } },
     });
     s.$('details').open = details;
   };
@@ -153,7 +161,7 @@ export async function students(id) {
   const c = await call('course', { course: id }); if (!c) return '';
 
   on.add = async f => {
-    const r = await call('addStudents', { course: id, text: f.elements.list.value }); if (!r) return;
+    const r = await call('addStudents', { course: id, text: f.elements.list.value }, f); if (!r) return;
     celebrate(t('added_n', { n: r.added + r.changed }));
     await S.render();
     // What was left out stays in the box, to be fixed and added again.
@@ -192,7 +200,7 @@ export function editItem(c, item, done = S.render) {
     ${line('max', t('item_max'), 'inputmode="decimal" maxlength="6" dir="ltr"', item.max)}
     <button class="primary wide">${h('save')}</button></form>
     ${item.id ? `<button class="wide soft red" data-do="remove" data-tip="remove_item">${icon('trash')}${h('delete')}</button>` : ''}`, {
-    save: async f => { if (await call('saveItem', { course: c.id, item: item.id, name: f.elements.name.value, max: f.elements.max.value })) { s.close(); celebrate(); done(); } },
+    save: async f => { if (await call('saveItem', { course: c.id, item: item.id, name: f.elements.name.value, max: f.elements.max.value }, f)) { s.close(); celebrate(); done(); } },
     remove: async () => {
       if (!await confirmSheet(t('remove_item_ask', { name: item.name }), t('delete'), true)) return;
       if (await call('removeItem', { course: c.id, item: item.id })) { s.close(); done(); }

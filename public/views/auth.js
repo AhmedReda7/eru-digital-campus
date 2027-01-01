@@ -1,28 +1,28 @@
 // Sign in, ask for an account, and get back in after forgetting the password.
-import { S, on, t, h, esc, icon, ring, call, go, oops, restart, field, line, langButton, figurePicker, foot, ENGLISH_INPUT } from '../ui.js';
+import { S, on, t, h, esc, icon, ring, call, go, oops, restart, field, secret, peek, line, langButton, genderPicker, figurePicker, renderKeeping, wear, foot, $, ENGLISH_INPUT } from '../ui.js';
 import { NAME, FIGURES } from '../core.js';
 import { nameLetters } from '../brand.js';
 import { welcome, remember } from '../intro.js';
 import { portrait } from '../scene.js';
+import { asked } from '../join.js';
+import { freshLine } from '../quote.js';
 
 const title = () => `<h1 class="campus-name" dir="ltr" aria-label="${esc(NAME)}">${nameLetters()}</h1>`;
 const shell = (body, { back } = {}) => `<div class="auth">
   <header>${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : '<span></span>'}${langButton('pill')}</header>
   <main class="auth-body">${body}</main>${foot()}</div>`;
-const password = (label = t('password'), auto = 'current-password') => `<div class="secret">${field('password', label, `type="password" required minlength="8" autocomplete="${auto}" dir="ltr"`)}<button type="button" class="peek" data-do="peek" aria-label="${h('show_password')}">${icon('eye')}</button></div>`;
 const email = (value = '') => field('email', t('email'), `type="email" required autocomplete="email" inputmode="email" dir="ltr" value="${esc(value)}"`);
 
-// Runs a sign-in style request with the button busy, and shakes the form if it is refused.
+// Runs a sign-in style request with the button busy. What was refused is said on the form.
 async function send(form, job) {
   const button = form.querySelector('button.primary');
   if (button.classList.contains('busy')) return;
   button.classList.add('busy');
-  try { await job(); }
-  catch (e) { oops(e); form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake'); }
-  finally { button.classList.remove('busy'); }
+  try { await job(); } catch (e) { oops(e, form); } finally { button.classList.remove('busy'); }
 }
 async function enter() {
-  S.me = await S.api.call('me');
+  S.me = await S.api.call('me'); S.guest = null;
+  wear(S.me); freshLine();
   if (S.me.lang !== S.lang) await call('setPrefs', { lang: S.lang });
   document.getElementById('toast').className = '';
   S.day = undefined;
@@ -31,25 +31,31 @@ async function enter() {
 }
 
 export function auth(page, arg) {
-  on.peek = b => { const input = b.parentElement.querySelector('input'); input.type = input.type === 'password' ? 'text' : 'password'; b.innerHTML = icon(input.type === 'password' ? 'eye' : 'eye_off'); };
+  on.peek = peek;
+  if (page !== 'new') S.guest = null;
 
   // Without an admin nobody could be let in, so nobody is asked to sign up.
   if (page === 'new' && S.status?.closed) return shell(`${ring('lock')}<h1>${h('new_account')}</h1><p class="muted center">${h('e_closed')}</p>`, { back: '#/' });
   if (page === 'new' && (arg === 'ta' || arg === 'student')) {
     const number = arg === 'ta' ? 'staffId' : 'studentId', draft = S.draft?.role === arg ? S.draft : {};   // whoever was refused finds what they wrote
+    const { gender } = S.guest ||= { gender: draft.gender };
     on.signup = f => send(f, async () => {
-      await S.api.signup({ role: arg, name: f.elements.name.value, [number]: f.elements[number].value, whatsapp: f.elements.whatsapp.value, figure: f.elements.figure.value, email: f.email.value, password: f.password.value, lang: S.lang });
+      const typed = Object.fromEntries(['gender', 'figure', 'first', 'name', number, 'whatsapp', 'email', 'password'].map(k => [k, f.elements[k]?.value]));
+      await S.api.signup({ ...typed, role: arg, lang: S.lang });
       S.draft = null;
       await enter();
     });
+    // From here on the page itself speaks to a man or to a woman.
+    on.gender = async input => { S.guest = { gender: input.value }; await renderKeeping(); $(`input[value=${input.value}]`).focus({ preventScroll: true }); };
     const filled = v => v ? `value="${esc(v)}"` : '';
     return shell(`<h1>${h(arg === 'ta' ? 'new_ta' : 'new_student')}</h1>
-      <form data-do="signup"><p class="faces-title">${h('your_figure')}</p>${figurePicker(arg, draft.figure, 'required')}
-      <p class="hint center">${h('as_on_card')}</p>
+      <form data-do="signup"><p class="faces-title">${h('gender')}</p>${genderPicker(arg, gender, 'required data-on="gender"')}<p class="hint center">${h('gender_why')}</p>
+      ${gender === 'female' ? `<div class="pop-in"><p class="faces-title">${h('your_figure')}</p>${figurePicker(arg, draft.figure, 'required')}</div>` : ''}
+      ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', draft.first)}<p class="hint">${h('first_why')}</p>
       ${field('name', t('full_name'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
-      ${line(number, t(arg === 'ta' ? 'staff_id' : 'student_id'), `required maxlength="20" ${arg === 'student' ? 'inputmode="numeric"' : ''} dir="ltr"`, draft.number)}
+      ${line(number, t(arg === 'ta' ? 'staff_id' : 'student_id'), `required maxlength="20" ${arg === 'student' ? 'inputmode="numeric"' : ''} dir="ltr"`, draft.number)}<p class="hint">${h('as_on_card')}</p>
       ${line('whatsapp', t('whatsapp_user'), 'maxlength="40" dir="ltr"', draft.whatsapp)}<p class="hint">${h(`whatsapp_why_${arg}`)}</p>
-      ${email(draft.email)}${password(t('password_new'), 'new-password')}
+      ${email(draft.email)}${secret(t('password_new'), 'new-password')}
       <button class="primary wide">${h('create_account')}</button></form>`, { back: '#/new' });
   }
   const role = (name, i) => `<a class="role" href="#/new/${name}" style="--i:${i}"><span class="pile" aria-hidden="true">${FIGURES.map(f => `<img src="${portrait(name, f)}" alt="">`).join('')}</span><strong>${h(name)}</strong>${icon('next')}</a>`;
@@ -62,7 +68,7 @@ export function auth(page, arg) {
       on.reset = f => send(f, async () => { await S.api.reset({ email: f.email.value, code: f.code.value, password: f.password.value }); S.resetEmail = S.previewCode = null; await enter(); });
       return shell(`${ring(asked ? 'send' : 'lock')}<h1>${h(asked ? 'asked_title' : 'enter_code')}</h1><p class="muted center">${h(asked ? 'asked_text' : 'enter_code_text')}</p>
         ${S.previewCode ? `<p class="note center">${h('preview_code', { code: S.previewCode })}</p>` : ''}
-        <form data-do="reset">${email(asked || '')}${field('code', t('code'), 'required maxlength="6" inputmode="numeric" autocomplete="one-time-code" dir="ltr" class="codebox"')}${password(t('password_new'), 'new-password')}<button class="primary wide">${h('change_password')}</button></form>`, { back: '#/forgot' });
+        <form data-do="reset">${email(asked || '')}${field('code', t('code'), 'required maxlength="6" inputmode="numeric" autocomplete="one-time-code" dir="ltr" class="codebox"')}${secret(t('password_new'), 'new-password')}<button class="primary wide">${h('change_password')}</button></form>`, { back: '#/forgot' });
     }
     on.forgot = f => send(f, async () => { const r = await S.api.forgot({ email: f.email.value }); S.resetEmail = f.email.value.trim(); S.previewCode = r?.code; go('#/forgot/code'); });
     return shell(`${ring('lock')}<h1>${h('forgot_title')}</h1><p class="muted center">${h('forgot_text')}</p><form data-do="forgot">${email()}<button class="primary wide">${h('ask_code')}</button></form>
@@ -72,7 +78,8 @@ export function auth(page, arg) {
   on.login = f => send(f, async () => { await S.api.login({ email: f.email.value, password: f.password.value }); await enter(); });
   on.demo = b => { const who = S.api.demo(b.dataset.v), f = document.querySelector('form[data-do=login]'); f.email.value = who.email; f.password.value = who.pass; };
   return shell(`${title()}
-    <form data-do="login">${email()}${password()}<button class="primary wide">${h('login')}</button></form>
+    ${asked() ? `<p class="note center">${h('join_first')}</p>` : ''}
+    <form data-do="login">${email()}${secret(t('password'))}<button class="primary wide">${h('login')}</button></form>
     <a class="link center" href="#/forgot">${h('forgot')}</a>
     ${S.api.demo ? `<div class="trial"><small>${h('trial')}</small><button class="pill" data-do="demo" data-v="ta">${h('ta')}</button><button class="pill" data-do="demo" data-v="student">${h('student')}</button><button class="pill" data-do="demo" data-v="admin">${h('admin')}</button></div>` : ''}
     <a class="wide line" href="#/new">${h('new_account')}</a>

@@ -29,5 +29,5 @@ export const canShare = type => { try { return !!navigator.canShare?.({ files: [
 // Everything the course holds right now, laid out like the department's sheet.
 export async function downloadExcel(id) {
   const r = await call('gradebook', { course: id });
-  if (r) await saveFile(fileName(r.course.name, 'xlsx'), new Blob([xlsx(gradeBook(r.course, { staff: r.staff, weeks: OPEN_WEEKS }))], { type: XLSX_MIME }));
+  return !!r && await saveFile(fileName(r.course.name, 'xlsx'), new Blob([xlsx(gradeBook(r.course, { staff: r.staff, weeks: OPEN_WEEKS }))], { type: XLSX_MIME }));
 }

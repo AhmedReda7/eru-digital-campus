@@ -1,6 +1,7 @@
 // The admin's only page: students who ask for an account in one box, assistants in the other, and a yes or a no for each.
 // Above them, while there are any, stand the people who forgot their password and wait for a code.
 import { S, on, tell, t, h, esc, icon, bdi, avatar, topbar, call, confirmSheet, copyText, toast, empty, still, locale, restart, $, $$ } from '../ui.js';
+import { spokenTo } from '../i18n.js';
 import { signOut } from './account.js';
 
 const LOOK = 15_000;   // how often new requests are looked for while the page is on screen
@@ -26,7 +27,7 @@ let forgot = [];
 const codes = new Map();   // codes made on this page: each is shown here only, until the admin is done with it
 // The code goes to the WhatsApp in the account, which whoever asked cannot change. Without one the admin finds the person.
 function resetCard(r) {
-  const code = codes.get(r.id), message = t('reset_message', { code, link: S.api.preview ? '' : `${location.origin}/#/forgot/code` }).trim();
+  const code = codes.get(r.id), message = t('reset_message', { code, link: S.api.preview ? '' : `${location.origin}/#/forgot/code` }, spokenTo(r, S.lang)).trim();   // it is read by the owner of the account
   return `<article class="applicant" data-tip="reset_card" data-id="${r.id}">
     <div class="who-head">${avatar(r.name)}<div class="grow"><h2>${bdi(r.name)}</h2><p class="id"><bdi dir="ltr">${esc(r.number)}</bdi></p><div class="says-hint"><span class="chip">${h(r.role)}</span></div></div></div>
     ${code ? `<button class="code-chip" data-do="copy_code" dir="ltr">${code}${icon('copy')}</button><p class="hint center">${h(r.whatsapp ? 'reset_to_owner' : 'reset_no_wa')}</p>

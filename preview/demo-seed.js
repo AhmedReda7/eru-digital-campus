@@ -9,7 +9,7 @@ export const hashed = (password, salt = Math.random().toString(36).slice(2)) => 
 // Fixed, so that a trial student's code shown on one device can be scanned on another. Made-up data, this preview only.
 export const SECRET = 'local-preview';
 
-const asks = (s, now, { role, name, number, email, figure, whatsapp, password = Math.random().toString(36) }) => signUp(s, { role, name, email, studentId: number, staffId: number, whatsapp, figure, lang: 'ar', pass: hashed(password) }, now);
+const asks = (s, now, { role, first, name, number, email, figure, whatsapp, password = Math.random().toString(36) }) => signUp(s, { role, gender: figure === 'man' ? 'male' : 'female', first, name, email, studentId: number, staffId: number, whatsapp, figure, lang: 'ar', pass: hashed(password) }, now);
 // Someone who is approved, and let in already.
 function person(s, now, who) {
   const id = asks(s, now, who), at = (user, name, args) => run(s, user, name, args, now);
@@ -17,9 +17,14 @@ function person(s, now, who) {
   return id;
 }
 const PEOPLE = {
-  ta: { role: 'ta', name: 'Ahmed Hassan (trial)', number: '700001', email: TRIAL.ta.email, figure: 'man', whatsapp: 'eru.trial.ta', password: TRIAL.ta.pass },
-  student: { role: 'student', name: 'Mariam Adel (trial)', number: '900002', email: TRIAL.student.email, figure: 'scarf', whatsapp: 'eru.trial.mariam', password: TRIAL.student.pass },
+  ta: { role: 'ta', first: 'أحمد', name: 'Ahmed Hassan (trial)', number: '700001', email: TRIAL.ta.email, figure: 'man', whatsapp: 'eru.trial.ta', password: TRIAL.ta.pass },
+  student: { role: 'student', first: 'مريم', name: 'Mariam Adel (trial)', number: '900002', email: TRIAL.student.email, figure: 'scarf', whatsapp: 'eru.trial.mariam', password: TRIAL.student.pass },
 };
+// A preview kept from before people had a name in Arabic.
+export function named(s) {
+  for (const who of Object.values(PEOPLE)) { const u = s.users.find(x => x.email === who.email); if (u) u.first ||= who.first; }
+  return s;
+}
 // One of the two signs up again after their account was deleted, under another number if theirs has been taken since.
 export function revive(s, role, now = Date.now()) {
   try { return person(s, now, PEOPLE[role]); }
@@ -30,8 +35,8 @@ export function seed(now = Date.now()) {
   const s = emptyState(SECRET);
   const at = (user, name, args) => run(s, user, name, args, now);
   const ta = person(s, now, PEOPLE.ta), student = person(s, now, PEOPLE.student);
-  const second = person(s, now, { role: 'ta', name: 'Mona Adel (trial)', number: '700002', email: 'mona@demo.test', figure: 'scarf' });
-  person(s, now, { role: 'ta', name: 'Hossam Fathy (trial)', number: '700005', email: 'hossam@demo.test', figure: 'man' }); // on no course yet: someone to ask in
+  const second = person(s, now, { role: 'ta', first: 'منى', name: 'Mona Adel (trial)', number: '700002', email: 'mona@demo.test', figure: 'scarf' });
+  person(s, now, { role: 'ta', first: 'حسام', name: 'Hossam Fathy (trial)', number: '700005', email: 'hossam@demo.test', figure: 'man' }); // on no course yet: someone to ask in
 
   const names = ['Ahmed Samy', 'Mariam Adel', 'Youssef Khaled', 'Sara Mahmoud', 'Omar Hassan', 'Nour Tarek', 'Karim Wael', 'Malak Ashraf', 'Ziad Hany', 'Farah Ehab'];
   const ids = names.map((_, i) => String(900001 + i));
@@ -59,25 +64,27 @@ export function seed(now = Date.now()) {
   at(ta, 'saveScores', { course: courses[0], student: ids[0], scores: { [scored[0].id]: 6, [scored[1].id]: 9, [scored[2].id]: 9 } });
   at(ta, 'adjust', { course: courses[0], week: 4, student: ids[0], kind: 'bonus', amount: 15 });
   // New accounts for the admin to answer: one whose name is on a course's list, one nobody knows, one under another name.
-  [['student', 'Omar Hassan Ali (trial)', '900005', 'omar', 'man'], ['student', 'Laila Mostafa Kamal (trial)', '900021', 'laila', 'scarf'], ['student', 'Khaled Samir Nabil (trial)', '900007', 'khaled', 'man'],
-    ['ta', 'Youssef Nabil Adel (trial)', '700003', 'youssef', 'man'], ['ta', 'Salma Tarek Fouad (trial)', '700004', 'salma', 'hair']]
-    .forEach(([role, name, number, box, figure], i) => asks(s, now - (50 - i * 9) * 60_000, { role, name, number, email: `${box}@demo.test`, figure }));
+  [['student', 'عمر', 'Omar Hassan Ali (trial)', '900005', 'omar', 'man'], ['student', 'ليلى', 'Laila Mostafa Kamal (trial)', '900021', 'laila', 'scarf'], ['student', 'خالد', 'Khaled Samir Nabil (trial)', '900007', 'khaled', 'man'],
+    ['ta', 'يوسف', 'Youssef Nabil Adel (trial)', '700003', 'youssef', 'man'], ['ta', 'سلمى', 'Salma Tarek Fouad (trial)', '700004', 'salma', 'hair']]
+    .forEach(([role, first, name, number, box, figure], i) => asks(s, now - (50 - i * 9) * 60_000, { role, first, name, number, email: `${box}@demo.test`, figure }));
 
   // Someone who forgot their password, for the admin to send a code to.
-  person(s, now, { role: 'student', name: 'Nour Tarek (trial)', number: '900006', email: 'nour@demo.test', figure: 'hair', whatsapp: 'eru.trial.nour' });
+  person(s, now, { role: 'student', first: 'نور', name: 'Nour Tarek (trial)', number: '900006', email: 'nour@demo.test', figure: 'hair', whatsapp: 'eru.trial.nour' });
   askReset(s, 'nour@demo.test', now - 12 * 60_000);
 
   // `places`: building and lab, one pair after another.
   const slot = (user, day, period, kind, course = '', ...places) => at(user, 'saveSlot', { day, period, kind, course, places: places.map(([building, lab]) => ({ building, lab })) });
+  const plan = (user, day, period, note) => at(user, 'saveSlot', { day, period, kind: '', note });
   const [c1, c2] = courseNames;
   DAYS.forEach((day, i) => {
     slot(ta, day, 'p1', i % 2 ? 'office' : 'section', c1, ['B', '3'], ...(i ? [] : [['C', '5']])); // the first day's section is held in two places
     if (i % 3 !== 2) slot(ta, day, 'p2', 'section', i % 2 ? c1 : c2, ['A', '1']);
-    if (i % 2 === 0) slot(ta, day, 'p4', i % 4 ? 'quality' : 'office');
+    if (i % 2 === 0) slot(ta, day, 'p4', i % 4 ? 'quality' : 'office', '', ['B', '12']);
     slot(student, day, 'p1', i % 2 ? 'section' : 'lecture', i % 2 ? c1 : c2, ['B', i % 2 ? '3' : '']);
     if (i % 3 !== 1) slot(student, day, 'p2', 'section', c1, ['A', '1']);
     if (i % 2) slot(second, day, 'p2', 'section', c1, ['C', '2']);
-    slot(second, day, 'p4', 'office');
+    slot(second, day, 'p4', 'office', '', ['C', '7']);
+    if (i % 2) { plan(ta, day, 'p3', 'قهوة وتحضير السكشن الجاى (تجربة)'); plan(student, day, 'p3', 'مراجعة فى المكتبة (تجربة)'); }
   });
   at(second, 'saveDay', { day: 1, type: 'research' });
   for (const user of [ta, second]) at(user, 'saveWeek', { week: 5 }); // the midterm week comes next

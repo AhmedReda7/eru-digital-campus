@@ -28,3 +28,6 @@ export function personOf(name, people, lang) {
     href: own ? article(lang, own) : p.wiki_en ? article('en', p.wiki_en) : `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(name)}`,
   };
 }
+
+// The code inside a course's link, or inside the whole message that carries the link.
+export const codeIn = text => text.match(/#\/join\/(\w+)/)?.[1];

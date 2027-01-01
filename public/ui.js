@@ -1,14 +1,15 @@
 // State and the building blocks every screen uses: toasts, bottom sheets, pickers, avatars, the camera.
-import { translate, knownLang, LANGS } from './i18n.js';
+import { translate, speak, spokenTo, knownLang, LANGS } from './i18n.js';
 import { esc } from './util.js';
 import { icon } from './icons.js';
-import { FIGURES, NAME } from './core.js';
+import { FIGURES_OF, NAME } from './core.js';
 import { TIPS } from './tips.js';
 import { portrait } from './scene.js';
 export { esc, icon };
 
 export const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
-export const S = { lang: knownLang(store.get('lang')), api: null, me: null, timers: [], camera: null };
+// guest: what someone who is signing up has said of themselves so far.
+export const S = { lang: knownLang(store.get('lang')), api: null, me: null, guest: null, timers: [], camera: null };
 export const on = {};
 // What a tap does is in `on`; what a long press says about the same thing is in `tell`, when the screen knows more than the fixed tip in tips.js.
 export const tell = {};
@@ -17,9 +18,11 @@ export const $ = s => app.querySelector(s);
 export const $$ = s => [...app.querySelectorAll(s)];
 
 export const isolate = v => `\u2068${v}\u2069`;   // a name or a sum keeps its own direction inside a sentence of the other language
-export const t = (key, vars) => translate(S.lang, key, vars && 'name' in vars ? { ...vars, name: isolate(vars.name) } : vars);
+// Every sentence is spoken to whoever is signed in, by name and as a man or a woman; `to` is for one that someone else will read.
+const reader = () => spokenTo(S.me || S.guest, S.lang);
+export const t = (key, vars, to = reader()) => translate(S.lang, key, vars && 'name' in vars ? { ...vars, name: isolate(vars.name) } : vars, to);
 export const h = (key, vars) => esc(t(key, vars));
-export const tip = key => TIPS[S.lang][key];
+export const tip = key => TIPS[S.lang][key] && speak(S.lang, TIPS[S.lang][key], {}, reader());
 export const bdi = v => `<bdi>${esc(v)}</bdi>`;
 // A name alone on its line. One that is too long is cut at its own end, so an English name on an Arabic page keeps its first letters.
 export const named = v => `<bdi class="named">${esc(v)}</bdi>`;
@@ -30,20 +33,23 @@ export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellch
 export const QUIET = 'data-line rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"';
 // Your figure in the opening, as a round picture. Whoever has none yet gets their letters.
 export const face = (me, cls = '') => { const src = portrait(me.role, me.figure); return src ? `<span class="avatar ${cls}"><img src="${src}" alt=""></span>` : avatar(me.name, cls); };
-// Three figures, one picked. Native radios, so forms and screen readers know them.
-export const figurePicker = (role, picked, attrs) => `<div class="faces" role="radiogroup" aria-label="${h('your_figure')}">${FIGURES.map(f => `<label><input type="radio" name="figure" value="${f}" aria-label="${h('figure_' + f)}" ${f === picked ? 'checked' : ''} ${attrs}><img src="${portrait(role, f)}" alt=""></label>`).join('')}</div>`;
+// A man or a woman, and for a woman which of two figures. Native radios, so forms and screen readers know them.
+const person = (role, f) => `<img src="${portrait(role, f)}" alt="">`;
+export const genderPicker = (role, picked, attrs) => `<div class="genders" role="radiogroup" aria-label="${h('gender')}">${Object.entries(FIGURES_OF).map(([g, figures]) => `<label data-tip="gender"><input type="radio" name="gender" value="${g}" ${g === picked ? 'checked' : ''} ${attrs}><span class="pile" aria-hidden="true">${figures.map(f => person(role, f)).join('')}</span><b>${h('gender_' + g)}</b></label>`).join('')}</div>`;
+export const figurePicker = (role, picked, attrs) => `<div class="faces" role="radiogroup" aria-label="${h('your_figure')}">${FIGURES_OF.female.map(f => `<label><input type="radio" name="figure" value="${f}" aria-label="${h('figure_' + f)}" ${f === picked ? 'checked' : ''} ${attrs}>${person(role, f)}</label>`).join('')}</div>`;
 export const locale = () => ({ ar: 'ar-EG-u-nu-latn', en: 'en-GB' }[S.lang]);
 export const dayName = (d, style = 'long') => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2026, 7, 2 + d)); // 2 August 2026 is a Sunday
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // How the site is dressed on this device (see theme.js): one of the looks, and '' to follow the phone, or 'light' / 'dark'.
-export const LOOKS = ['moscow', 'cairo', 'badr'];
 export const look = () => document.documentElement.dataset.look;
 export const mode = () => { const v = store.get('mode'); return v === 'light' || v === 'dark' ? v : ''; };
+// The look goes with the account: whoever signs in on another device finds the site as they left it.
+export const wear = me => { if (me.look && me.look !== look()) { store.set('look', me.look); window.dress(); } };
 // The new choice opens in a circle from the button that was pressed, which keeps its place on the screen although everything around it changes size.
 // `after` runs together with the change, so the old picture still shows the old choice.
 export function redress(key, value, from, after) {
   store.set(key, value);
-  const apply = () => { const was = from.getBoundingClientRect().top; window.dress(); after?.(); scrollBy({ top: from.getBoundingClientRect().top - was, behavior: 'instant' }); };
+  const apply = () => { const was = from.getBoundingClientRect().top; window.dress(); after?.(); if (!from.closest('.sheet')) scrollBy({ top: from.getBoundingClientRect().top - was, behavior: 'instant' }); };
   if (!document.startViewTransition || still()) return apply();
   const b = from.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   document.startViewTransition(apply).ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 550, easing: 'cubic-bezier(.4, 0, .2, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
@@ -57,14 +63,15 @@ export function toast(msg, bad) {
   el.textContent = msg; el.className = bad ? 'bad show' : 'show';
   clearTimeout(el._t); el._t = setTimeout(() => el.className = '', 3200);
 }
-export const oops = e => toast(t('e_' + (e?.code || 'network')), true);
+// What went wrong is said under the box it is about, if `form` has one, or else at the foot of the screen.
+export const oops = (e, form) => { const code = e?.code || 'network'; if (!form || !blame(form, code)) toast(t('e_' + code), true); };
 export const LOST = ['network', 'offline', 'server'];
-export async function call(name, args) {
+export async function call(name, args, form) {
   try { return await S.api.call(name, args); }
   catch (e) {
     // Where the page itself could not be read, the page says so. A change that may or may not have arrived is read again later.
     if (S.drawing ? LOST.includes(e.code) : e.code === 'network') S.lost = e.code;
-    if (!(S.drawing && S.lost)) oops(e);
+    if (!(S.drawing && S.lost)) oops(e, form);
     if (e.code === 'auth') { S.me = null; restart(); }
     return null;
   }
@@ -126,6 +133,9 @@ const TABS = {
 export const tabbar = (tab, asking = S.me.invites?.length) => `<nav class="tabs"><b class="tabs-mark" dir="ltr">${esc(NAME)}</b>${TABS[S.me.role].map(([page, label, ic]) => `<a href="#/${page === 'home' ? '' : page}" class="${page === tab ? 'on' : ''} tab-${page}" ${page === tab ? 'aria-current="page"' : ''}>${ic === 'user' ? face(S.me) : icon(ic, page === tab || ic === 'qr')}${page === 'courses' && asking ? `<b class="badge">${asking}</b>` : ''}<span>${h(label)}</span></a>`).join('')}</nav>`;
 // A box for signing in, which a password manager may fill.
 export const field = (name, label, attrs = '') => `<label class="field"><input name="${name}" placeholder=" " ${attrs}><span>${esc(label)}</span></label>`;
+// One for a password, with an eye to see what was typed.
+export const secret = (label, auto = 'current-password', attrs = 'minlength="8"') => `<div class="secret">${field('password', label, `type="password" required ${attrs} autocomplete="${auto}" dir="ltr"`)}<button type="button" class="peek" data-do="peek" aria-label="${h('show_password')}">${icon('eye')}</button></div>`;
+export const peek = b => { const input = b.parentElement.querySelector('input'), shown = input.type === 'text'; input.type = shown ? 'password' : 'text'; b.innerHTML = icon(shown ? 'eye' : 'eye_off'); };
 // Any other box. A phone's password manager takes every <input> for a possible user name and offers a saved password over it, but leaves a text area alone.
 export const line = (name, label, attrs = '', value = '') => `<label class="field"><textarea name="${name}" placeholder=" " ${attrs} ${QUIET}>${esc(value)}</textarea><span>${esc(label)}</span></label>`;
 // The foot of every page: a line that tells of press and hold, and who made the site.
@@ -150,6 +160,54 @@ function onEnter(e) {
 }
 addEventListener('keydown', onEnter, true); addEventListener('beforeinput', onEnter, true);
 addEventListener('input', e => { if (single(e.target) && /[\r\n\t]/.test(e.target.value)) e.target.value = e.target.value.replace(/^[\r\n\t]+|[\r\n\t]+$/g, '').replace(/[\r\n\t]+/g, ' '); }, true);
+
+/* ---------- what is missing or wrong in a box ---------- */
+// It is written under the box itself, in the words of the site: the browser's own bubbles never show.
+addEventListener('click', e => { const b = e.target.closest?.('button'); if (b?.form && b.type === 'submit') b.form.noValidate = true; }, true);
+addEventListener('submit', e => { if (!complete(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+addEventListener('input', e => clear(e.target), true);
+
+const note = box => document.getElementById(`wrong-${box.name}`);
+function clear(box) {
+  if (!box.name || !note(box)) return;
+  note(box).remove();
+  for (const el of [box.form?.elements[box.name] ?? box].flatMap(x => x instanceof RadioNodeList ? [...x] : [x])) { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
+}
+function complain(box, words) {
+  clear(box);
+  const el = document.createElement('p');
+  el.className = 'wrong'; el.id = `wrong-${box.name}`; el.textContent = words; el.setAttribute('role', 'alert');
+  (box.closest('.secret, .field, .scorebox, .mark-line, .faces, .genders') || box).after(el);
+  box.setAttribute('aria-invalid', 'true'); box.setAttribute('aria-describedby', el.id);
+}
+const goOn = box => { box.focus({ preventScroll: true }); (note(box) || box).scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' }); };
+const shake = el => { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); };
+
+const SAYS = { gender: 'need_gender', figure: 'need_figure', list: 'need_list' };   // the rest are asked for by the name on the box
+const LETTERS = { en: /^[^\u0600-\u06ff\u0400-\u04ff]+$/, ar: /^[\u0600-\u06ff\s]+$/ };
+function missing(box) {
+  const typed = box.type === 'radio' ? box.form.elements[box.name].value : box.value.trim();
+  if (!typed) return box.required ? t(SAYS[box.name] || 'need', { what: box.closest('.field')?.querySelector('span').textContent || box.getAttribute('aria-label') }) : '';
+  if (box.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(typed)) return t('e_bad_email');
+  if (box.minLength > 0 && box.value.length < box.minLength) return t('e_weak');
+  return LETTERS[box.lang]?.test(typed) === false ? t(box.lang === 'ar' ? 'e_arabic' : 'e_english') : '';
+}
+// Every box that is not right says so, and the typing goes on in the first of them.
+function complete(form) {
+  const boxes = [...form.elements].filter((box, i, all) => box.name && all.findIndex(x => x.name === box.name) === i), wrong = boxes.map(box => [box, missing(box)]).filter(x => x[1]);
+  for (const [box, words] of wrong) complain(box, words);
+  if (wrong.length) { shake(form); goOn(wrong[0][0]); }
+  return !wrong.length;
+}
+// What the server would not take, and the box that is about.
+const ABOUT = { bad_email: 'email', email_taken: 'email', weak: 'password', wrong_password: 'password', login: 'password', full_name: 'name', item_exists: 'name', arabic: 'first', gender: 'gender', bad_id: 'studentId staffId number', id_taken: 'studentId staffId', no_ta: 'number', already_ta: 'number', bad_code: 'code', bad_group: 'groupLink', bad_whatsapp: 'whatsapp', bad_max: 'max', max_low: 'max', bad_score: 'score', no_students: 'list' };
+function blame(form, code) {
+  const name = ABOUT[code]?.split(' ').find(n => form.elements[n]);
+  if (!name) return false;
+  const box = form.elements[name] instanceof RadioNodeList ? form.elements[name][0] : form.elements[name];
+  complain(box, t('e_' + code)); shake(form); goOn(box);
+  return true;
+}
 
 // Draws the page again without losing what is being typed on it.
 const boxes = () => $$('input, textarea').map(el => ({ el, key: el.name || el.id || el.dataset.on, choice: el.type === 'radio' }));
@@ -254,13 +312,13 @@ export function pickTime(title, value) {
   });
 }
 
-// A tick that bursts, for anything saved.
-export function celebrate(text) {
+// A tick that bursts, for anything saved, with a word to whoever saved it.
+export function celebrate(text = t('all_done')) {
   navigator.vibrate?.(40);
   document.getElementById('toast').className = ''; // an old message must not sit over the tick
   const el = document.createElement('div');
   el.className = 'burst'; el.setAttribute('role', 'status');
-  el.innerHTML = `<div class="burst-mark">${Array.from({ length: 14 }, (_, i) => `<i class="b${i % 3}" style="--a:${i * 360 / 14}deg"></i>`).join('')}<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-17"/></svg></div>${text ? `<p>${esc(text)}</p>` : ''}`;
+  el.innerHTML = `<div class="burst-mark">${Array.from({ length: 14 }, (_, i) => `<i class="b${i % 3}" style="--a:${i * 360 / 14}deg"></i>`).join('')}<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-17"/></svg></div><p>${esc(text)}</p>`;
   document.body.append(el);
   setTimeout(() => el.remove(), 950);
 }

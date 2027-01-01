@@ -41,7 +41,8 @@ export const WEEKS = 12, MIDTERM = 6;
 export const OPEN_WEEKS = Array.from({ length: WEEKS }, (_, i) => i + 1).filter(w => w !== MIDTERM);
 export const NAME = 'Egyptian Russian University';
 export const KINDS = { ta: ['section', 'office', 'quality'], student: ['lecture', 'section'] };
-export const CLASSES = ['section', 'lecture']; // the kinds that have a course and a place
+export const CLASSES = ['section', 'lecture']; // the kinds that have a course. Every kind may say where it is held
+const NOTE = 90; // letters of what someone plans for a free period
 // An assistant's whole day that holds nothing: a day off, or a day kept for research.
 export const DAY_TYPES = { ta: ['off', 'research'], student: ['off'] };
 const DEFAULT_PERIODS = [['09:00', '10:30'], ['10:30', '12:00'], ['12:00', '12:30'], ['12:30', '15:00']];
@@ -53,11 +54,13 @@ export const ASKED_LIFE = 7 * 864e5; // a request for one is forgotten after a w
 export const KEPT_DAYS = 7, KEPT = KEPT_DAYS * 864e5; // a removed course can still be brought back this long
 const LOG_LIMIT = 4000; // the newest lines of each history are kept
 export const FACULTY = 'Faculty of Artificial Intelligence';
-// How a person appears in the opening, picked as a face at sign-up. Only its owner is told.
+// How a person appears in the opening: a man has one figure, a woman picks one of two. Only its owner is told.
 export const FIGURES = ['man', 'scarf', 'hair'];
+export const FIGURES_OF = { male: ['man'], female: ['scarf', 'hair'] };
+export const LOOKS = ['moscow', 'cairo', 'badr']; // how the site can be dressed (see theme.js)
 const DETAILS = ['courseCode', 'department', 'faculty']; // the course card of the sheet
 
-export const emptyState = secret => ({ v: 4, secret, seq: 0, users: [], courses: [], bin: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
+export const emptyState = secret => ({ v: 5, secret, seq: 0, users: [], courses: [], bin: [], logins: {}, failures: {}, resets: {}, sent: {}, audit: [] });
 // Brings a state kept by an earlier version up to date.
 export function upgrade(s) {
   // A WhatsApp name belongs to a person now, not to a course, and nobody waits to be confirmed.
@@ -79,6 +82,12 @@ export function upgrade(s) {
     s.resets = {}; delete s.wake;
     s.v = 4;
   }
+  // The site speaks to each person by name, as a man or as a woman. Whoever picked a figure has said which; the rest are asked.
+  if (!(s.v >= 5)) {
+    for (const u of s.users) u.gender ||= Object.keys(FIGURES_OF).find(g => FIGURES_OF[g].includes(u.figure)) || '';
+    for (const slot of s.users.flatMap(u => Object.values(u.schedule))) slot.places ||= []; // office and quality hours may say where, too
+    s.v = 5;
+  }
   return s;
 }
 const sign = (s, msg) => sha256(s.secret + '|' + msg + '|' + s.secret).slice(0, 16);
@@ -94,6 +103,13 @@ const ENGLISH = /^[\p{Script=Latin}\d(][\p{Script=Latin}\d .,'()&+\-\/#:_]*$/u;
 // Without the invisible direction marks and curly punctuation that phones and Excel put in.
 const plain = v => String(v ?? '').normalize('NFC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u2013\u2014]/g, '-');
 const english = (v, max, optional) => { const t = text(digits(plain(v)), max, optional); if (t && !ENGLISH.test(t)) fail('english'); return t; };
+// What someone is called, in Arabic letters: their first name alone, even if they wrote more.
+const COMPOUND = /^(?:عبد|[أا]بو|[أا]م) ?\S+|^\S+ الدين(?= |$)|^\S+/;
+function arabicName(v) {
+  const name = text(plain(v).replace(/[\u0640\u064b-\u0652\u0670]/g, ''), 60);
+  if (!/^[\u0621-\u063a\u0641-\u064a\u0671-\u06d3 ]{2,}$/.test(name)) fail('arabic');
+  return name.match(COMPOUND)[0].slice(0, 20);
+}
 export const cleanId = v => { const id = digits(v).trim(); if (!/^(?=.*\d)[A-Za-z0-9-]{3,20}$/.test(id)) fail('bad_id'); return id; };
 export function cleanEmail(v) {
   const email = String(v ?? '').trim().toLowerCase();
@@ -142,17 +158,23 @@ export const approved = u => !u.state || u.state === 'new';
 const numberOf = u => u.role === 'ta' ? u.staffId : u.studentId;
 const holderOf = (s, role, number) => s.users.find(u => u.role === role && numberOf(u) === number && approved(u));
 export const defaultPeriods = () => DEFAULT_PERIODS.map(([from, to], i) => ({ id: 'p' + (i + 1), from, to }));
-export function signUp(s, { role, name, email, studentId, staffId, whatsapp, pass, lang, figure }, now = Date.now()) {
+export function signUp(s, { role, gender, first, name, email, studentId, staffId, whatsapp, pass, lang, figure }, now = Date.now()) {
   if (!Object.hasOwn(KINDS, role)) fail('bad_input');
-  email = cleanEmail(email); name = english(name, 80); whatsapp = cleanWhatsapp(whatsapp);
+  figure = figureOf(gender, figure); first = arabicName(first); name = english(name, 80);
   if (!name.includes(' ')) fail('full_name');
+  email = cleanEmail(email); whatsapp = cleanWhatsapp(whatsapp);
   const number = cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
   if (before && before.state !== 'refused') fail('email_taken');
   if (holderOf(s, role, number)) fail('id_taken');
   if (before) dropAccount(s, before.id);
-  const u = { id: nid(s, 'u'), role, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, whatsapp, pass, state: 'pending', at: now, lang: knownLang(lang), figure: FIGURES.includes(figure) ? figure : '', notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
+  const u = { id: nid(s, 'u'), role, gender, first, name, [role === 'ta' ? 'staffId' : 'studentId']: number, email, whatsapp, pass, state: 'pending', at: now, lang: knownLang(lang), figure, notify: false, periods: defaultPeriods(), schedule: {}, push: [] };
   s.users.push(u);
   return u.id;
+}
+// The figure of a man needs no asking. A woman's is empty until she picks one.
+function figureOf(gender, figure) {
+  const all = Object.hasOwn(FIGURES_OF, gender) ? FIGURES_OF[gender] : fail('gender');
+  return all.includes(figure) ? figure : all.length === 1 ? all[0] : '';
 }
 // The one account nobody signs up for: it belongs to whoever knows the admin's password. It has no email here, so nothing can be reset or taken through it.
 export function adminAccount(s) {
@@ -307,11 +329,14 @@ const actions = {
     u.firstWeek = weekIndex(now) - week + 1;
     return { ok: true };
   },
-  setPrefs(s, u, { notify, lang, figure, quotes, intro, whatsapp }) {
+  setPrefs(s, u, { notify, lang, gender, first, figure, look, quotes, intro, whatsapp }) {
     if (whatsapp !== undefined) u.whatsapp = cleanWhatsapp(whatsapp);
+    // How they are spoken to. The figure goes with it, so changing one can change the other.
+    if (first !== undefined) u.first = arabicName(first);
+    if (gender !== undefined || figure !== undefined) { const g = gender ?? u.gender; u.figure = figureOf(g, figure ?? u.figure); u.gender = g; }
+    if (LOOKS.includes(look)) u.look = look;
     // The quotations and the opening are on until someone turns them off.
     for (const [key, v] of Object.entries({ quotes, intro })) if (typeof v === 'boolean') { u.hide ||= {}; if (v) delete u.hide[key]; else u.hide[key] = true; }
-    if (FIGURES.includes(figure)) u.figure = figure;
     if (typeof notify === 'boolean') u.notify = notify;
     if (LANGS.some(l => l[0] === lang)) u.lang = lang;
     return { ok: true };
@@ -330,16 +355,18 @@ const actions = {
     for (const key of Object.keys(u.schedule)) if (!used.has(key.split(':')[1])) delete u.schedule[key];
     return { ok: true };
   },
-  // An empty kind clears the box.
-  saveSlot(s, u, { day, period, kind, course, places = [] }) {
+  // An empty kind clears the box. A free one may keep a word about what its owner will do with the time, for their eyes only.
+  saveSlot(s, u, { day, period, kind, course, places = [], note }) {
     if (!DAYS.includes(day) || !u.periods.some(p => p.id === period)) fail('bad_input');
-    const key = `${day}:${period}`;
-    if (!kind) delete u.schedule[key];
+    const key = `${day}:${period}`, plan = text(note, NOTE, true);
+    if (!kind && !plan) delete u.schedule[key];
+    else if (!kind) u.schedule[key] = { kind: 'free', note: plan };
     else {
       if (!KINDS[u.role].includes(kind)) fail('bad_input');
-      if (!Array.isArray(places) || places.length > (u.role === 'ta' ? MAX_PLACES : 1)) fail('bad_input');
+      const held = CLASSES.includes(kind);
+      if (!Array.isArray(places) || places.length > (held && u.role === 'ta' ? MAX_PLACES : 1)) fail('bad_input');
       const at = places.map(p => ({ building: text(p?.building, 40, true), lab: text(p?.lab, 40, true) })).filter(p => p.building || p.lab);
-      u.schedule[key] = CLASSES.includes(kind) ? { kind, course: english(course, 80), places: at } : { kind };
+      u.schedule[key] = { kind, ...(held ? { course: english(course, 80) } : {}), places: at };
     }
     return { ok: true };
   },
@@ -365,7 +392,7 @@ const actions = {
     const c = s.courses.find(x => joinCode(s, x) === wanted) || fail('bad_code');
     c.invites = c.invites.filter(x => x.user !== u.id);
     if (!c.tas.includes(u.id)) c.tas.push(u.id);
-    return { id: c.id };
+    return { id: c.id, name: c.name };
   },
   // The other way in: an assistant asks a colleague by their staff ID. Nothing opens until the colleague says yes.
   inviteTa(s, u, { course, number }, now) {
@@ -551,7 +578,7 @@ const binOf = (s, u, now) => s.bin.filter(x => x.by === u.id && now - x.at < KEP
 
 const queries = {
   me(s, u, _, now) {
-    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, whatsapp: u.whatsapp || '', notify: u.notify, lang: u.lang, figure: u.figure || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
+    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, whatsapp: u.whatsapp || '', notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: u.figure || '', look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
       term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined,
       ...(u.role === 'ta' ? {
         invites: s.courses.flatMap(c => c.invites.filter(x => x.user === u.id).map(x => ({ id: c.id, name: c.name, from: person(s, x.by)?.name || '' }))),
@@ -573,7 +600,7 @@ const queries = {
     need(u, 'admin');
     return s.users.filter(x => s.resets[x.email] && !resetStale(s.resets[x.email], now)).map(x => {
       const r = s.resets[x.email];
-      return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, whatsapp: x.whatsapp || '', at: r.at, given: r.until > now && r.tries < CODE_TRIES };
+      return { id: x.id, role: x.role, name: x.name, number: numberOf(x), email: x.email, whatsapp: x.whatsapp || '', first: x.first || '', gender: x.gender || '', at: r.at, given: r.until > now && r.tries < CODE_TRIES };
     }).sort((a, b) => a.at - b.at);
   },
   // The weeks of the assistants who teach a student.
@@ -582,7 +609,8 @@ const queries = {
     const tas = new Map();
     for (const c of s.courses.filter(c => lists(c, u))) {
       for (const ta of c.tas.map(id => person(s, id)).filter(Boolean)) {
-        const days = ta.days || {}, open = Object.entries(ta.schedule).filter(([key]) => !days[key.split(':')[0]]);
+        // What an assistant plans for a free period is theirs alone: to the student it is simply free.
+        const days = ta.days || {}, open = Object.entries(ta.schedule).filter(([key, slot]) => !days[key.split(':')[0]] && slot.kind !== 'free');
         const row = tas.get(ta.id) || { id: ta.id, name: ta.name, courses: [], periods: ta.periods, days, term: termOfUser(s, ta, now), schedule: Object.fromEntries(open) };
         row.courses.push(c.name);
         tas.set(ta.id, row);
@@ -649,14 +677,14 @@ export function wallClock(now, zone = 'Africa/Cairo') {
 }
 export const minutesOf = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 export const LEAD = 10; // minutes before a period
-// Today's filled boxes that have not rung yet, with the minutes left to each. Empty boxes never ring.
+// Today's filled boxes that have not rung yet, with the minutes left to each. A free period never rings.
 function* toRing(s, now) {
   const at = wallClock(now);
   for (const u of s.users) {
     if (!u.notify || !u.push?.length || u.days?.[at.day] || termOfUser(s, u, now).week === MIDTERM) continue;
     for (const p of u.periods) {
       const slot = u.schedule[`${at.day}:${p.id}`], left = minutesOf(p.from) - at.minutes, key = `${at.date}|${u.id}|${p.id}|${p.from}`;
-      if (slot && left > -5 && !s.sent[key]) yield { user: u.id, slot, from: p.from, left, key };
+      if (slot && slot.kind !== 'free' && left > -5 && !s.sent[key]) yield { user: u.id, slot, from: p.from, left, key };
     }
   }
 }

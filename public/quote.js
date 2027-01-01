@@ -4,6 +4,7 @@
 import { S, t, h, esc, bdi, icon, store, still, slideAway, call, toast, $ } from './ui.js';
 import { pickLine, personOf, speaker } from './util.js';
 import { introOver } from './intro.js';
+import { spokenTo } from './i18n.js';
 
 const AWAY = 10_000;   // out of sight this long, coming back counts as opening the site again
 const BEAT = 70;       // milliseconds between two words
@@ -27,7 +28,7 @@ export async function nextLine(kind) {
 
 // What a line is. A lesson is nobody's words, so it never stands in quotation marks.
 export const lineKind = line => line.person ? 'moment' : line.attribution_status === 'lesson' ? 'lesson' : 'quote';
-const kindHtml = line => { const kind = lineKind(line); return `<p class="q-kind">${icon(kind, true)}${kind === 'moment' ? `<span>${h('moment')}</span>` : ''}</p>`; };
+const kindHtml = line => { const kind = lineKind(line); return `<p class="q-kind">${icon(kind, true)}${kind === 'moment' || spokenTo(S.me, S.lang).name ? `<span>${h(kind === 'moment' ? 'moment' : 'for_you')}</span>` : ''}</p>`; };
 // Each line stands on a colour of its own, with white on it at 6:1 or better.
 const TONES = ['#8f1d2c', '#1d6b45', '#8a5300', '#842a4c', '#3c3c41', '#a33c12', '#5c3d2e', '#0f5f57'];
 const tone = line => TONES[Number(String(line.id).replace(/\D/g, '')) % TONES.length];
@@ -72,6 +73,7 @@ export const standing = () => chosen;
 // Fills the place kept for it on the home page. It plays once per opening; after that it simply stands there.
 export async function showQuote() {
   if (!S.me.quotes) return;   // turned off on the account page
+  await S.asking;             // nothing plays behind a question
   const line = await (chosen ||= nextLine()), slot = $('#quote');
   if (!line || !slot) return;
   const el = draw(slot, line);
@@ -109,7 +111,9 @@ async function change(slot, kind) {
   play(draw(slot, line), line);
 }
 
-// Gone until the next opening, or until it is wanted again; what is below moves up.
+// A new line is waiting the next time the home page shows, and plays.
+export function freshLine() { chosen = null; played = false; }
+// Gone until the next opening, or until the lines are turned on again; what is below moves up.
 function dismiss(slot) {
   chosen = Promise.resolve(null);
   slot.style.height = `${slot.offsetHeight}px`;
@@ -122,6 +126,6 @@ function dismiss(slot) {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { leftAt = Date.now(); return; }
   if (!S.me || !leftAt || Date.now() - leftAt < AWAY) return;
-  chosen = null; played = false;
+  freshLine();
   showQuote();
 });

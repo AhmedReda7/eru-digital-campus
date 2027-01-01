@@ -1,6 +1,6 @@
 // Turning reminders on and off, and trying one.
 import { S, t, h, icon, call, toast, banner, sheet } from './ui.js';
-import { reminder } from './i18n.js';
+import { reminder, spokenTo } from './i18n.js';
 import { DAYS, NAME } from './core.js';
 
 // The next filled box of the timetable, to show what a reminder will look like.
@@ -11,14 +11,14 @@ export function nextSlot(me, now = new Date()) {
     if (!DAYS.includes(day) || me.days?.[day]) continue;
     for (const p of me.periods) {
       const slot = me.schedule[`${day}:${p.id}`];
-      if (slot && (ahead || Number(p.from.slice(0, 2)) * 60 + Number(p.from.slice(3)) > minutes)) return { slot, from: p.from, left: 10 };
+      if (slot && slot.kind !== 'free' && (ahead || Number(p.from.slice(0, 2)) * 60 + Number(p.from.slice(3)) > minutes)) return { slot, from: p.from, left: 10 };
     }
   }
   return null;
 }
 // The preview has no real notifications, so it draws one.
 function sample() {
-  const next = nextSlot(S.me), note = next ? reminder(S.lang, next) : { title: NAME, body: t('notify_sample') };
+  const next = nextSlot(S.me), note = next ? reminder(S.lang, next, spokenTo(S.me, S.lang)) : { title: NAME, body: t('notify_sample') };
   banner(note.title, note.body, t('notify_preview'));
 }
 
