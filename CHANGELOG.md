@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 1.20.1 — «كايرو»
+- The look called Cairo is «كايرو» on the Arabic side.
+
 ## 1.20.0 — The timetable of a course, files of timetables, and lines to keep
 - A course has a timetable of its own: who gives each section, when and where. The sections in the assistants' own timetables appear in it by themselves. Any assistant of the course adds the rest from «إضافة مكان السكشن»: their own, a colleague's, or of someone who is not on the site. One's own goes into one's own timetable too, so it is written once. Everything can change at any time, and the students read it as it stands. All of it is optional.
 - The same person is never in two sections at once. Another section in the same place at the same hour is asked about first.

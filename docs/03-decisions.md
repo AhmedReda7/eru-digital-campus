@@ -105,3 +105,4 @@
 - D-101 (2027-01-01): a button saves a quotation or a story, and the saved ones are in the account (owner's request). Only the number of each is kept, with the account, so they follow it to any device.
 - D-102 (2027-01-01): a mark that is there already is said in large letters, as he asked, so that the assistant knows it went in. The same words tell of one that has just been saved: Claude's choice, for the same reason.
 - D-103 (2027-01-01): the sentence under the three looks is gone, and the look called Cairo gets another name once the owner has approved one (his request). Until then the name stays: see O-13.
+- D-104 (2027-01-01): the look called Cairo is «كايرو» in Arabic instead of «القاهرة» (the owner's choice; closes O-13). In English it stays Cairo.
