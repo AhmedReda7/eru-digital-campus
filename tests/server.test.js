@@ -181,7 +181,7 @@ for (const [label, make] of [['memory', memory], ['postgres', pglite]]) test(`${
   const made = await post('signup', ta);
   assert.equal((await rpc(made.cookie, 'accounts')).body.error, 'pending');
   // Signing up is no way around the limit on guesses either.
-  for (let i = 0; i < 3; i++) await post('signup', { ...ta, password: 'guess-' + i });
+  for (let i = 0; i < 3; i++) await post('signup', { ...ta, password: 'guess-number-' + i });
   assert.deepEqual([(await post('signup', { ...ta, password: NEXT.password })).status, (await post('login', NEXT)).status], [429, 429]);
   now += 16 * 60_000;
   assert.deepEqual([(await rpc((await post('login', own)).cookie, 'me')).body.result.role, (await rpc((await post('login', NEXT)).cookie, 'me')).body.result.role], ['ta', 'admin']);
