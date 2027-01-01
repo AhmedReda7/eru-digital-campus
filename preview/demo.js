@@ -1,6 +1,6 @@
 // Single-device preview: the same rules as the server, with everything kept in this browser and trial accounts.
 import { boot } from '../public/app.js';
-import { run, upgrade, signUp, adminAccount, dropAccount, askReset, codeFits, cleanEmail, sha256 } from '../public/core.js';
+import { run, upgrade, signUp, adminAccount, dropAccount, setPicture, picturesOf, askReset, codeFits, cleanEmail, sha256 } from '../public/core.js';
 import { seed, revive, named, hashed, TRIAL, SECRET } from './demo-seed.js';
 import quotes from '../public/quotes.json';
 import moments from '../public/moments.json';
@@ -12,6 +12,10 @@ try { state = JSON.parse(localStorage.getItem(KEY)); [who, asking] = JSON.parse(
 state = state?.v >= 2 ? named(upgrade(state)) : seed();
 state.secret = SECRET; // also for a preview saved before the key was fixed
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(KEY + '-who', JSON.stringify([who, asking])); } catch {} };
+// Pictures lie beside the rest, as on the server, and the ones nobody has any more go.
+let pics = {};
+try { pics = JSON.parse(localStorage.getItem(KEY + '-pics')) || {}; } catch {}
+const savePics = () => { const used = picturesOf(state); pics = Object.fromEntries(Object.entries(pics).filter(([id]) => used.includes(id))); try { localStorage.setItem(KEY + '-pics', JSON.stringify(pics)); } catch {} };
 const stop = code => { throw Object.assign(new Error(code), { code }); };
 const strong = v => { if (typeof v !== 'string' || v.length < 8) stop('weak'); return hashed(v); };
 const fits = (password, p) => !!p && p.sha === sha256(p.salt + password);
@@ -54,10 +58,19 @@ boot({
   }),
   erase: async v => {
     if (!fits(v.password, state.users.find(u => u.id === who)?.pass)) stop('wrong_password');
-    change(s => { dropAccount(s, who); who = asking = null; });
+    change(s => { dropAccount(s, who); who = asking = null; }); savePics();
   },
+  picture: async ({ course, data }) => {
+    if (data && !data.startsWith('data:image/jpeg;base64,')) stop('bad_picture');
+    const id = data ? [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('') : '';
+    change(s => setPicture(s, who, course, id));
+    if (id) pics[id] = data;
+    savePics();
+    return id;
+  },
+  pic: id => pics[id] || '',
   logout: async () => { who = asking = null; save(); },
-  wipe: () => { state = seed(); who = asking = null; save(); },
+  wipe: () => { state = seed(); who = asking = null; save(); savePics(); },
   call: async (name, args) => {
     if (!who || !state.users.some(u => u.id === who)) stop('auth');
     return change(s => structuredClone(run(s, who, name, args)));

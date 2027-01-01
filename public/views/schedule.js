@@ -1,16 +1,14 @@
-// The week's timetable: days as tabs, periods as a list. This is the home screen.
-import { S, on, tell, tip, t, h, esc, icon, bdi, call, go, sheet, pick, pickTime, celebrate, topbar, line, empty, ring, avatar, colorOf, row, tabbar, renderTab, dayName, toast, still, ENGLISH_INPUT } from '../ui.js';
-import { DAYS, DAY_TYPES, KINDS, CLASSES, WEEKS, MIDTERM, MAX_PLACES, defaultPeriods, minutesOf } from '../core.js';
+// The week's timetable, which is the home screen: on a phone days as tabs and periods as a list, and the whole week at once where there is room for it.
+import { S, $, on, tell, tip, t, h, esc, icon, bdi, call, go, sheet, pick, pickTime, celebrate, topbar, line, empty, ring, avatar, courseTile, colorOf, row, tabbar, renderTab, dayName, toast, still, roomy, ENGLISH_INPUT } from '../ui.js';
+import { DAYS, DAY_TYPES, KINDS, CLASSES, WEEKS, MIDTERM, MAX_PLACES, defaultPeriods, minutesOf, held, inMidterms, allOff, hardWeek } from '../core.js';
 import { placeWords, spokenTo } from '../i18n.js';
 import { setNotify, ringing } from '../notify.js';
-import { showQuote } from '../quote.js';
+import { showQuote, quoteDue } from '../quote.js';
 import { eng } from '../util.js';
 
 const ICONS = { section: 'board', lecture: 'cap', office: 'office', quality: 'quality' };
-// A day that holds nothing: its picture, its name on the choice, and its title.
-const AWAY = { off: { icon: 'cup', name: 'day_off', title: 'away_off' }, research: { icon: 'book', name: 'day_research', title: 'away_research' }, midterm: { icon: 'mark', name: 'midterm', title: 'away_midterm', own: 'midterm_mine', theirs: 'midterm_theirs' } };
-// In the midterm week every day is empty, whatever is written on it.
-const inMidterms = who => who.term.week === MIDTERM;
+// A day that holds nothing: its picture, its name on the choice, its title, and what it says to whoever it belongs to.
+const AWAY = { off: { icon: 'cup', name: 'day_off', title: 'away_off', own: 'away_off_mine' }, research: { icon: 'book', name: 'day_research', title: 'away_research', own: 'away_research_mine' }, midterm: { icon: 'mark', name: 'midterm', title: 'away_midterm', own: 'midterm_mine', theirs: 'midterm_theirs' } };
 const typeOf = (who, day) => inMidterms(who) ? 'midterm' : who.days?.[day] || '';
 export const clock = time => {
   const [hour, minute] = time.split(':').map(Number);
@@ -18,48 +16,85 @@ export const clock = time => {
 };
 // Where a period is held, one line for each place.
 const placesOf = slot => (slot.places || []).map(p => placeWords(S.lang, slot, p).join(' · '));
-// A period that something is held in. A free one may still say what its owner plans for it.
-const held = slot => !!slot && slot.kind !== 'free';
 const today = () => { const d = new Date().getDay(); return DAYS.includes(d) ? d : DAYS[0]; };
 
-// What stands at the start of a period: the course's letters with the kind on their corner, the kind alone, or a place to fill.
-const lead = (slot, own) => slot?.kind === 'free' ? `<span class="lead none">${icon('cup')}</span>` : slot?.course ? `<span class="lead">${avatar(slot.course)}<i>${icon(ICONS[slot.kind], true)}</i></span>`
+// The picture of a course, which a timetable knows by its name.
+const cover = name => S.me.covers?.[name.toLowerCase()];
+// What stands at the start of a period: the course's picture or letters with the kind on their corner, the kind alone, or a place to fill.
+const lead = (slot, own) => slot?.kind === 'free' ? `<span class="lead none">${icon('cup')}</span>` : slot?.course ? `<span class="lead">${courseTile(slot.course, '', cover(slot.course))}<i>${icon(ICONS[slot.kind], true)}</i></span>`
   : slot ? `<span class="lead alone">${icon(ICONS[slot.kind], true)}</span>` : `<span class="lead none">${icon(own ? 'plus' : 'cup')}</span>`;
+
+// What is written of a period: what it is, and under it its kind and every place it is held in. In a narrow cell the kind has a line of its own.
+function words(slot, narrow) {
+  if (!held(slot)) return `${slot ? `<strong class="plan">${bdi(slot.note)}</strong>` : ''}<small>${h('empty_slot')}</small>`;
+  const kind = slot.course ? h('k_' + slot.kind) : '', places = placesOf(slot).map(esc), lines = narrow ? [kind, ...places] : [[kind, places[0]].filter(Boolean).join(' · '), ...places.slice(1)];
+  return `<strong>${slot.course ? bdi(slot.course) : h('k_' + slot.kind)}</strong>${lines.filter(Boolean).map(x => `<small>${x}</small>`).join('')}`;
+}
+// What a day without periods shows instead: its picture, its name, and a word about it.
+const restCard = (type, own) => { const away = AWAY[type]; return `<div class="away ${type === 'midterm' ? '' : 'shut'}"><div>${ring(away.icon)}<strong>${h(away.title)}</strong><span>${h(own ? away.own : away.theirs || 'away_theirs')}</span></div></div>`; };
+// A whole week off is a joke, and there is a way back from it.
+const jokeCard = () => `<div class="away shut"><div>${ring('game')}<strong>${h('all_off')}</strong><span>${h('all_off_text')}</span><button class="primary" data-do="open_days">${h('all_off_back')}</button></div></div>`;
+// In place of the periods: for the whole week in the midterms or when every day is off, and for one day when that day is.
+const instead = (who, own) => inMidterms(who) ? restCard('midterm', own) : own && allOff(who) ? jokeCard() : '';
+const isLive = (now, d, p) => { const minutes = now.getHours() * 60 + now.getMinutes(); return d === now.getDay() && minutes >= minutesOf(p.from) && minutes < minutesOf(p.to); };
+
+// Holding a day lists what is in it; holding a period says what, where and when.
+function explain(who, day, own, now) {
+  tell.day = tell.daykind = b => {
+    const d = Number(b.dataset.d), gone = AWAY[typeOf(who, d)], filled = gone ? [] : who.periods.filter(p => who.schedule[`${d}:${p.id}`]);
+    return { title: d === now.getDay() ? `${dayName(d)} (${t('today')})` : dayName(d), note: gone ? t(gone.title) : filled.length ? '' : tip('day_empty'), list: filled.map(p => { const slot = who.schedule[`${d}:${p.id}`]; return [clock(p.from), slot.course || slot.note || t('k_' + slot.kind), placesOf(slot).join(' / ')]; }) };
+  };
+  tell.slot = b => {
+    const p = who.periods.find(x => x.id === b.dataset.p), slot = who.schedule[`${b.dataset.d ?? day}:${p.id}`], hours = `${clock(p.from)} – ${clock(p.to)}`;
+    return slot ? { title: slot.course || slot.note || t('k_' + slot.kind), text: [slot.course ? t('k_' + slot.kind) : slot.note && t('empty_slot'), ...placesOf(slot), hours], note: own ? tip('slot_mine') : '' } : { title: hours, note: tip(own ? 'slot_free' : 'slot_theirs') };
+  };
+}
 
 // One person's week: the days, and what one of them holds. Only your own week can be changed.
 function week(who, day, own, now = new Date()) {
   // A day off or a research day is hatched, in the row of days and when it is open.
   const shut = d => !!who.days?.[d] && !inMidterms(who);
-  const names = t('days_short').split(','), minutes = now.getHours() * 60 + now.getMinutes();
+  const names = t('days_short').split(',');
   const days = DAYS.map((d, n) => {
     const away = AWAY[typeOf(who, d)], isToday = d === now.getDay();
     const count = away ? 0 : who.periods.filter(p => held(who.schedule[`${d}:${p.id}`])).length;
     return `<button class="day ${d === day ? 'on' : ''} ${isToday ? 'today' : ''} ${shut(d) ? 'shut' : ''}" style="--n:${Math.min(count, 4)}" data-do="day" data-d="${d}" aria-pressed="${d === day}" aria-label="${esc(dayName(d))}${isToday ? ` (${h('today')})` : ''}${away ? ` - ${h(away.name)}` : ''}"><b>${esc(names[n])}</b><small aria-hidden="true">${!away ? '<i></i>'.repeat(Math.min(count, 4)) : inMidterms(who) ? '' : icon(away.icon)}</small></button>`;
   }).join('');
-  const type = typeOf(who, day), away = AWAY[type];
-  // Holding a day lists what is in it; holding a period says what, where and when.
-  tell.day = b => {
-    const d = Number(b.dataset.d), gone = AWAY[typeOf(who, d)], filled = gone ? [] : who.periods.filter(p => who.schedule[`${d}:${p.id}`]);
-    return { title: d === now.getDay() ? `${dayName(d)} (${t('today')})` : dayName(d), note: gone ? t(gone.title) : filled.length ? '' : tip('day_empty'), list: filled.map(p => { const slot = who.schedule[`${d}:${p.id}`]; return [clock(p.from), slot.course || slot.note || t('k_' + slot.kind), placesOf(slot).join(' / ')]; }) };
-  };
-  tell.slot = b => {
-    const p = who.periods.find(x => x.id === b.dataset.p), slot = who.schedule[`${day}:${p.id}`], hours = `${clock(p.from)} – ${clock(p.to)}`;
-    return slot ? { title: slot.course || slot.note || t('k_' + slot.kind), text: [slot.course ? t('k_' + slot.kind) : slot.note && t('empty_slot'), ...placesOf(slot), hours], note: own ? tip('slot_mine') : '' } : { title: hours, note: tip(own ? 'slot_free' : 'slot_theirs') };
-  };
+  const type = typeOf(who, day), tag = own ? 'button' : 'div';
+  explain(who, day, own, now);
   const periods = () => who.periods.map((p, n) => {
-    const slot = who.schedule[`${day}:${p.id}`], live = day === now.getDay() && minutes >= minutesOf(p.from) && minutes < minutesOf(p.to);
-    const [first, ...others] = slot ? placesOf(slot) : [], under = held(slot) ? [slot.course && h('k_' + slot.kind), first && esc(first)].filter(Boolean).join(' · ') : '';
-    const text = held(slot)
-      ? `<strong>${slot.course ? bdi(slot.course) : h('k_' + slot.kind)}</strong>${[under, ...others.map(esc)].filter(Boolean).map(x => `<small>${x}</small>`).join('')}`
-      : `${slot ? `<strong class="plan">${bdi(slot.note)}</strong>` : ''}<small>${h('empty_slot')}</small>`;
-    const tag = own ? 'button' : 'div';
-    return `<li class="${live ? 'live' : ''}" style="--i:${n}"><${tag} class="slot ${held(slot) ? colorOf(slot.course || slot.kind) : 'free'}" ${held(slot) ? `data-kind="${slot.kind}"` : ''} ${own ? 'data-do="slot"' : 'data-tip="slot"'} data-p="${p.id}"><span class="at">${lead(slot, own)}${live ? `<em>${h('now')}</em>` : ''}</span><span class="grow">${text}</span><time><b>${esc(clock(p.from))}</b><span>${esc(clock(p.to))}</span></time></${tag}></li>`;
+    const slot = who.schedule[`${day}:${p.id}`], live = isLive(now, day, p);
+    return `<li class="${live ? 'live' : ''}" style="--i:${n}"><${tag} class="slot ${held(slot) ? colorOf(slot.course || slot.kind) : 'free'}" ${held(slot) ? `data-kind="${slot.kind}"` : ''} ${own ? 'data-do="slot"' : 'data-tip="slot"'} data-p="${p.id}"><span class="at">${lead(slot, own)}${live ? `<em>${h('now')}</em>` : ''}</span><span class="grow">${words(slot)}</span><time><b>${esc(clock(p.from))}</b><span>${esc(clock(p.to))}</span></time></${tag}></li>`;
   }).join('');
   return {
     days: `<div class="days">${days}</div>`,
-    body: away ? `<div class="away ${shut(day) ? 'shut' : ''}"><div>${ring(away.icon)}<strong>${h(away.title)}</strong><span>${h(own ? away.own || 'away_mine' : away.theirs || 'away_theirs')}</span></div></div>` : `<ol class="slots">${periods()}</ol>`,
+    body: instead(who, own) || (type ? restCard(type, own) : `<ol class="slots">${periods()}</ol>`),
   };
 }
+
+// The same week on one page: a column for each day and a line for each period. A day off closes its column, and its kind is changed from its name.
+function board(who, own, now = new Date()) {
+  const short = t('days_short').split(','), rows = who.periods.length, tag = own ? 'button' : 'div', whole = instead(who, own), change = own && !inMidterms(who);
+  explain(who, null, own, now);
+  const head = (d, n) => {
+    const away = AWAY[typeOf(who, d)], isToday = d === now.getDay(), says = `${dayName(d)}${isToday ? ` (${t('today')})` : ''}${away ? ` - ${t(away.name)}` : ''}`;
+    const inside = `<b class="long">${esc(dayName(d))}</b><b class="short">${esc(short[n])}</b>${away && !inMidterms(who) ? icon(away.icon) : ''}${change ? icon('down') : ''}`, cls = `col ${isToday ? 'today' : ''} ${away && !inMidterms(who) ? 'shut' : ''}`;
+    return change ? `<button class="${cls}" style="grid-column:${n + 2}" data-do="daykind" data-d="${d}" aria-label="${esc(says)}">${inside}</button>` : `<div class="${cls}" style="grid-column:${n + 2}" data-tip="daykind" data-d="${d}">${inside}</div>`;
+  };
+  const cells = (d, n) => {
+    const away = AWAY[typeOf(who, d)], place = (from, all = 1) => `style="grid-area:${from + 2}/${n + 2}/span ${all};--i:${n + from}"`;
+    if (away) return `<${tag} class="cell rest" ${place(0, rows)} ${own ? 'data-do="daykind"' : 'data-tip="daykind"'} data-d="${d}"><span>${ring(away.icon)}<strong>${h(away.title)}</strong>${own ? `<small>${h(away.own)}</small>` : ''}</span></${tag}>`;
+    return who.periods.map((p, r) => {
+      const slot = who.schedule[`${d}:${p.id}`], live = isLive(now, d, p);
+      return `<${tag} class="cell ${held(slot) ? colorOf(slot.course || slot.kind) : 'free'} ${live ? 'on-now' : ''}" ${place(r)} ${held(slot) ? `data-kind="${slot.kind}"` : ''} ${own ? 'data-do="slot"' : 'data-tip="slot"'} data-d="${d}" data-p="${p.id}" ${own ? `aria-label="${esc(dayName(d))} ${esc(clock(p.from))}: ${esc(slot ? slot.course || slot.note || t('k_' + slot.kind) : t('empty_slot'))}"` : ''}>${held(slot) ? lead(slot, own) : slot ? icon('cup') : own ? icon('plus') : ''}${live ? `<em>${h('now')}</em>` : ''}${slot ? `<span>${words(slot, true)}</span>` : ''}</${tag}>`;
+    }).join('');
+  };
+  return `<div class="week" style="--rows:${rows}">${DAYS.map(head).join('')}
+    ${who.periods.map((p, r) => `<time style="grid-row:${r + 2}"><b>${esc(clock(p.from))}</b><span>${esc(clock(p.to))}</span></time>`).join('')}
+    ${whole ? `<div class="whole" style="grid-row:2/span ${rows}">${whole}</div>` : DAYS.map(cells).join('')}</div>`;
+}
+// A tablet that is turned, or a window that is made wider, changes one into the other.
+roomy.addEventListener?.('change', () => { if ($('.days, .week')) S.render(); });
 
 // Everyone is an engineer here, and their own name is the largest word on the page.
 const hello = () => `<small>${h('hello')}</small><span>${esc(spokenTo(S.me, S.lang).name)}</span>`;
@@ -97,27 +132,32 @@ function termStrip({ week, fixed }, now = new Date()) {
 // A student switches between their own week and their assistants'.
 const switcher = own => `<nav class="pages">${[['#/', 'my_schedule', own], ['#/tas', 'ta_schedules', !own]].map(([to, label, current]) => `<button data-do="page" data-tip="${label === 'my_schedule' ? 'page_mine' : 'page_theirs'}" data-v="${to}" class="${current ? 'on' : ''}" ${current ? 'aria-current="page"' : ''}>${h(label)}</button>`).join('')}</nav>`;
 
-const typesRow = (role, type) => `<div class="chips types">${['', ...DAY_TYPES[role]].map(v => `<button data-do="daytype" data-tip="daytype_${v || 'work'}" data-v="${v}" class="chip-btn ${type === v ? 'on' : ''}" aria-pressed="${type === v}">${h(v ? AWAY[v].name : 'day_work')}</button>`).join('')}</div>`;
+const kindsOfDay = role => ['', ...DAY_TYPES[role]].map(v => [v, t(v ? AWAY[v].name : 'day_work')]);
+const typesRow = (role, type) => `<div class="chips types">${kindsOfDay(role).map(([v, label]) => `<button data-do="daytype" data-tip="daytype_${v || 'work'}" data-v="${v}" class="chip-btn ${type === v ? 'on' : ''}" aria-pressed="${type === v}">${esc(label)}</button>`).join('')}</div>`;
 
+let strained = null;   // whether the week was a hard one already when the page was last drawn
 export async function schedule() {
-  const me = S.me, midterms = inMidterms(me), day = S.day ?? today(), type = me.days?.[day] || '', top = greeting(), { days, body } = week(me, day, true);
+  const me = S.me, midterms = inMidterms(me), day = S.day ?? today(), type = me.days?.[day] || '', top = greeting(), all = roomy.matches, hard = hardWeek(me), news = hard && strained === false;
+  strained = hard;
 
+  const phoneWeek = () => { const { days, body } = week(me, day, true); return `${days}${midterms ? '' : typesRow(me.role, type)}${body}`; };
   on.after = showQuote;
   on.periods = () => editPeriods();
-  on.slot = b => editSlot(day, me.periods.find(p => p.id === b.dataset.p));
-  on.daytype = async b => {
-    if (b.dataset.v === type || !await call('saveDay', { day, type: b.dataset.v })) return;
-    S.me = await call('me') || S.me;
-    S.render().then(() => { if (!still()) document.querySelector('.away')?.classList.add('pop-in'); });
+  on.slot = b => editSlot(Number(b.dataset.d ?? day), me.periods.find(p => p.id === b.dataset.p));
+  const show = async () => { S.me = await call('me') || S.me; await S.render(); if (!still()) $('.away')?.classList.add('pop-in'); };
+  on.daytype = async b => { if (b.dataset.v !== type && await call('saveDay', { day, type: b.dataset.v })) show(); };
+  // The same choice from the name of a day, where the whole week is on the page.
+  on.daykind = async b => {
+    const d = Number(b.dataset.d), now = me.days?.[d] || '', chosen = await pick(dayName(d), kindsOfDay(me.role).map(([v, label]) => [v, label]), now);
+    if (chosen !== undefined && chosen !== now && await call('saveDay', { day: d, type: chosen })) show();
   };
+  on.open_days = async () => { if (await call('openDays')) show(); };
 
   return `${top}${me.role === 'student' ? switcher(true) : ''}
-    <div id="quote" class="quote-slot"></div>
-    ${termStrip(me.term)}
-    ${days}
-    ${Object.values(me.schedule).some(held) || midterms ? '' : `<div class="nudge">${icon('edit')}<p><strong>${h('write_schedule')}</strong><span>${h('write_schedule_hint')}</span></p></div>`}
-    ${midterms ? '' : typesRow(me.role, type)}
-    ${body}
+    <div class="home-top ${quoteDue() ? 'two-up' : ''}"><div id="quote" class="quote-slot"></div><div>${termStrip(me.term)}
+    ${hard ? `<p class="hard ${news && !still() ? 'pop-in' : ''}" data-tip="hard">${h('hard_week')}</p>` : ''}
+    ${Object.values(me.schedule).some(held) || midterms ? '' : `<div class="nudge">${icon('edit')}<p><strong>${h('write_schedule')}</strong><span>${h(all ? 'write_schedule_all' : 'write_schedule_hint')}</span></p></div>`}</div></div>
+    ${all ? board(me, true) : phoneWeek()}
     ${midterms ? '' : row({ ic: 'tune', title: h('edit_periods'), end: icon('next'), attrs: 'data-do="periods"', i: me.periods.length })}`;
 }
 
@@ -139,13 +179,13 @@ export async function tas() {
   const r = await call('taSchedules'); if (!r) return '';
   const top = `${greeting()}${switcher(false)}`;
   if (!r.tas.length) return `${top}${empty('people', t('tas_none'))}`;
-  const ta = r.tas.find(x => x.id === S.ta) || r.tas[0], day = S.day ?? today(), { days, body } = week(ta, day, false);
+  const ta = r.tas.find(x => x.id === S.ta) || r.tas[0], { days, body } = roomy.matches ? { days: '', body: board(ta, false) } : week(ta, S.day ?? today(), false);
   const written = Object.keys(ta.schedule).length || Object.keys(ta.days).length;
 
   on.ta = b => { S.ta = b.dataset.id; S.render(); };
   tell.ta = b => { const x = r.tas.find(y => y.id === b.dataset.id); return { title: eng(x.name), text: x.courses }; };
   return `${top}
-    <div class="tas">${r.tas.map(x => `<button class="ta ${x.id === ta.id ? 'on' : ''}" data-do="ta" data-id="${x.id}" aria-pressed="${x.id === ta.id}">${avatar(x.name)}<span>${bdi(eng(x.name))}</span></button>`).join('')}</div>
+    <div class="tas">${r.tas.map(x => `<button class="ta ${x.id === ta.id ? 'on' : ''}" data-do="ta" data-id="${x.id}" aria-pressed="${x.id === ta.id}">${avatar(x.name, '', x.photo)}<span>${bdi(eng(x.name))}</span></button>`).join('')}</div>
     <p class="ta-courses">${ta.courses.map(bdi).join(' · ')}</p>
     ${written ? `${days}${body}` : empty('clock', t('ta_no_schedule'))}`;
 }

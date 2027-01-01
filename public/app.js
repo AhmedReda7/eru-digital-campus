@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, tell, app, t, h, ring, store, call, closeSheets, stopCamera, tabbar, foot, langButton, switchLang, wear, LOST } from './ui.js';
+import { S, on, tell, app, h, ring, store, call, closeSheets, stopCamera, tabbar, foot, langButton, switchLang, wear, LOST } from './ui.js';
 import { NAME } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';

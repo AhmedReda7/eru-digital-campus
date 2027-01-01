@@ -2,16 +2,21 @@
 import { S, on, t, h, esc, icon, ring, call, go, oops, restart, field, secret, peek, line, langButton, genderPicker, figurePicker, renderKeeping, wear, foot, $, ENGLISH_INPUT } from '../ui.js';
 import { NAME, FIGURES } from '../core.js';
 import { nameLetters } from '../brand.js';
-import { welcome, remember } from '../intro.js';
-import { portrait } from '../scene.js';
+import { welcome, remember, lastCast } from '../intro.js';
+import { portrait, meeting } from '../scene.js';
 import { asked } from '../join.js';
 import { freshLine } from '../quote.js';
-import { contactPicker, toggleWay, waysOpen, waysIn } from '../contact.js';
+import { asks, contactPicker, toggleWay, waysOpen, waysIn } from '../contact.js';
 
 const title = () => `<h1 class="campus-name" dir="ltr" aria-label="${esc(NAME)}">${nameLetters()}</h1>`;
+// On a computer the student and the assistant of the opening stand beside the form.
+const broad = matchMedia('(min-width: 960px)');
+broad.addEventListener?.('change', () => { if (!S.me && $('.auth')) renderKeeping(); });
+let scene = '';
+const beside = () => broad.matches ? `<div class="auth-side" aria-hidden="true"><img src="${scene ||= meeting(lastCast())}" alt=""><i></i></div>` : '';
 const shell = (body, { back } = {}) => `<div class="auth">
   <header>${back ? `<a class="round back" href="${back}" aria-label="${h('back')}">${icon('back')}</a>` : '<span></span>'}${langButton('pill')}</header>
-  <main class="auth-body">${body}</main>${foot()}</div>`;
+  ${beside()}<main class="auth-body">${body}</main>${foot()}</div>`;
 const email = (value = '') => field('email', t('email'), `type="email" required autocomplete="email" inputmode="email" dir="ltr" value="${esc(value)}"`);
 
 // Runs a sign-in style request with the button busy. What was refused is said on the form.
@@ -41,8 +46,8 @@ export function auth(page, arg) {
     const ta = arg === 'ta', number = ta ? 'staffId' : 'studentId', draft = S.draft?.role === arg ? S.draft : {};   // whoever was refused finds what they wrote
     const { gender, ways } = S.guest ||= { gender: draft.gender, ways: Object.keys(draft.contacts || {}) };
     on.signup = f => send(f, async () => {
-      const typed = Object.fromEntries(['gender', 'figure', 'first', 'name', number, 'whatsapp', 'email', 'password'].map(k => [k, f.elements[k]?.value]));
-      await S.api.signup({ ...typed, ...(ta ? waysIn(f) : {}), role: arg, lang: S.lang });
+      const typed = Object.fromEntries(['gender', 'figure', 'first', 'name', number, 'email', 'password'].map(k => [k, f.elements[k]?.value]));
+      await S.api.signup({ ...typed, ...waysIn(f), role: arg, lang: S.lang });
       S.draft = null;
       await enter();
     });
@@ -56,9 +61,8 @@ export function auth(page, arg) {
       ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', draft.first)}<p class="hint">${h('first_why')}</p>
       ${field('name', t('full_name'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
       ${line(number, t(ta ? 'staff_id' : 'student_id'), `required maxlength="20" ${ta ? '' : 'inputmode="numeric"'} dir="ltr"`, draft.number)}<p class="hint">${h('as_on_card')}</p>
-      ${ta ? '' : `${line('whatsapp', t('whatsapp_user'), 'maxlength="60" dir="ltr"', draft.contacts?.whatsapp)}<p class="hint">${h('whatsapp_why')}</p>`}
       ${email(draft.email)}${secret(t('password_new'), 'new-password')}
-      ${ta ? `<p class="faces-title reach-title">${h('reach')}</p><p class="hint center">${h('reach_hint')}</p>${contactPicker(draft.contacts, ways)}` : ''}
+      <p class="faces-title reach-title">${h(asks(arg).title)}</p><p class="hint center">${h(asks(arg).hint)}</p>${contactPicker(arg, draft.contacts, ways)}
       <button class="primary wide">${h('create_account')}</button></form>`, { back: '#/new' });
   }
   const role = (name, i) => `<a class="role" href="#/new/${name}" style="--i:${i}"><span class="pile" aria-hidden="true">${FIGURES.map(f => `<img src="${portrait(name, f)}" alt="">`).join('')}</span><strong>${h(name)}</strong>${icon('next')}</a>`;

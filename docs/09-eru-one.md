@@ -11,10 +11,12 @@ Plain Node and vanilla JavaScript modules, one PostgreSQL database, no build ste
 | Screens | `public/app.js`, `public/views/` |
 | The course's Excel file and the PDF of marks | `public/workbook.js`, `public/xlsx.js`, `public/pdf.js`, `public/files.js` |
 | The three looks | `public/style.css`, `public/looks.css`, `public/theme.js`, `public/views/looks.js` |
+| What a tablet and a computer do differently | `public/wide.css` |
 | The opening | `public/intro.js`, `public/scene.js`, `public/brand.js` |
 | What is said, to a man or a woman, by name | `public/i18n.js`, `public/tips.js` |
 | The link into a course | `public/join.js` |
-| The ways to reach an assistant | `public/contact.js` |
+| The ways to reach someone | `public/contact.js` |
+| Choosing a picture; keeping, checking and showing it | `public/photo.js`; `server.js` (table `app_pictures`, or `data/pictures/` on one machine) |
 | What a new account is asked once | `public/views/first.js` |
 | Single-file preview with trial data | `preview/`, `build-demo.mjs` |
 

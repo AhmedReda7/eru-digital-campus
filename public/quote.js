@@ -11,7 +11,7 @@ const BEAT = 70;       // milliseconds between two words
 const SPREAD = 1200;   // from the first word to the last at most, however long the line is
 const READING = 280;   // milliseconds to read a word: a story's name waits until the story has been read
 const GUESSING = 1700; // and a moment more to guess
-let library = null, people = {}, chosen = null, played = false, leftAt = 0;
+let library = null, people = {}, chosen = null, played = false, gone = false, leftAt = 0;   // gone: put away until the next opening
 
 // The next line nobody has seen on this device: of any kind, or only a quotation, or only a story.
 export async function nextLine(kind) {
@@ -70,6 +70,8 @@ const card = line => `<section class="quote" aria-label="${h(lineKind(line))}" s
 // The line standing on the home page, for whoever holds it.
 export const standing = () => chosen;
 
+// Whether the home page should keep a place for it.
+export const quoteDue = () => S.me.quotes && !gone;
 // Fills the place kept for it on the home page. It plays once per opening; after that it simply stands there.
 export async function showQuote() {
   if (!S.me.quotes) return;   // turned off on the account page
@@ -112,14 +114,14 @@ async function change(slot, kind) {
 }
 
 // A new line is waiting the next time the home page shows, and plays.
-export function freshLine() { chosen = null; played = false; }
+export function freshLine() { chosen = null; played = gone = false; }
 // Gone until the next opening, or until the lines are turned on again; what is below moves up.
 function dismiss(slot) {
-  chosen = Promise.resolve(null);
+  chosen = Promise.resolve(null); gone = true;
   slot.style.height = `${slot.offsetHeight}px`;
   slot.innerHTML = '';
   requestAnimationFrame(() => { slot.style.height = '0px'; });
-  setTimeout(() => slot.removeAttribute('style'), 300);
+  setTimeout(() => { slot.removeAttribute('style'); slot.parentElement?.classList.remove('two-up'); }, 300);
 }
 
 // On a phone the site often stays open behind other apps, so returning to it is an opening too.

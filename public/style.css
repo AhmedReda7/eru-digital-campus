@@ -1,6 +1,7 @@
 /* Egyptian Russian University. This file is the shape of every screen, in the look called Cairo: black on white, and the university's red for the one
    thing that matters most. Everything is flat: one colour to a shape, thin lines, and an icon that fills in when it is chosen.
-   The other looks, in looks.css, set these same names again and change some shapes. theme.js puts data-look, and the class "dark", on the page. */
+   The other looks, in looks.css, set these same names again and change some shapes. theme.js puts data-look, and the class "dark", on the page.
+   All of it is drawn for a phone. What a tablet and a computer do differently is in wide.css. */
 :root, [data-look=cairo] {
   --bg: #fff; --fill: #f2f2f3; --fill-2: #e2e2e5; --ink: #000; --muted: #69696e; --line: #e7e7e9; --edge: #cbcbd0;
   --accent: #d90f1e; --on-accent: #fff;                     /* the main button */
@@ -156,17 +157,6 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .tabs:has(~ .in-tab) a.on :is(.ic, .avatar) { animation: pop .4s var(--spring); }
 .tabs .tab-qr .ic { width: 48px; height: 31px; margin-block: -2px; padding: 5px; border-radius: 10px; background: var(--pick); color: var(--on-pick); }
 .tabs-mark { display: none; }
-@media (min-width: 960px) {
-  .tabs { top: 0; bottom: 0; inset-inline-end: auto; width: 240px; height: auto; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 24px 12px; border-top: 0; border-inline-end: 1px solid var(--line); }
-  .tabs-mark { display: block; margin: 0 12px 20px; font-size: 21px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
-  [dir=rtl] .tabs-mark { text-align: right; }
-  .tabs a { flex: none; flex-direction: row; justify-content: flex-start; gap: 16px; min-height: 52px; padding: 8px 12px; border-radius: 14px; font-size: 16px; }
-  .tabs a > span:last-child { color: var(--ink); }
-  .tabs .badge { position: static; order: 1; margin-inline-start: auto; border: 0; }
-  .tabs .tab-qr .ic { width: 27px; height: 27px; margin: 0; padding: 0; background: none; color: inherit; }
-  .screen { padding-bottom: 60px; }
-  .fab { bottom: 36px !important; inset-inline-end: calc(50% - 280px) !important; }
-}
 
 /* ---------- timetable ---------- */
 /* A student switches between two weeks by their names alone. */
@@ -196,6 +186,9 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .tabline button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 48px; white-space: nowrap; }
 .tabline button.on::after { width: 64px; }
 .tabline .ic { width: 22px; height: 22px; }
+/* A kind word to whoever has a hard week. */
+.hard { margin-block: 0 8px; font-size: 14.5px; font-weight: 600; text-align: center; text-wrap: balance; }
+.hard.pop-in { animation: pop .55s var(--spring) both; }
 .nudge { display: flex; align-items: center; gap: 14px; padding: 16px 0 4px; }
 .nudge > .ic { width: 28px; height: 28px; animation: nudge 2.2s ease-in-out infinite; }
 .nudge span { display: block; color: var(--muted); font-size: 14px; }
@@ -249,7 +242,8 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .away.shut { margin-block: 14px 10px; padding: 18px; border-radius: 24px; background: repeating-linear-gradient(-45deg, var(--fill-2) 0 5px, var(--fill) 0 14px); }
 .away.shut > div { padding: 26px 16px 24px; border-radius: 16px; background: var(--bg); }
 .away .ring { margin-bottom: 12px; }
-.away strong { font-size: 19px; }
+.away .primary { margin-top: 16px; }
+.away strong { font-size: 19px; text-wrap: balance; }
 .away span { max-width: 34ch; color: var(--muted); font-size: 14.5px; text-wrap: balance; }
 .screen:not(.still) .away, .away.pop-in { animation: rise .4s var(--out) both; }
 
@@ -265,8 +259,22 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .glyph { display: grid; place-items: center; width: 34px; flex: none; }
 .glyph .ic { width: 26px; height: 26px; }
 .screen:not(.still) .row-item, .sheet-body .row-item { animation: rise .38s var(--out) both; animation-delay: calc(var(--i, 0) * 40ms); }
-.avatar { width: 54px; height: 54px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; overflow: hidden; background: var(--c); color: #fff; font-weight: 600; font-size: 19px; line-height: 1; }
+.avatar { position: relative; width: 54px; height: 54px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; overflow: hidden; background: var(--c); color: #fff; font-weight: 600; font-size: 19px; line-height: 1; }
 .avatar img { width: 100%; height: 100%; display: block; }
+.avatar .of3 { font-size: .82em; } .avatar .of4 { font-size: .66em; }
+/* A picture someone chose lies over the letters, which show again if it cannot be loaded. The one that can be changed wears a small camera. */
+.avatar .photo { position: absolute; inset: 0; object-fit: cover; }
+.photo-edit { position: relative; display: block; }
+.photo-edit > i { position: absolute; inset-inline-end: -4px; bottom: 4px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--bg); background: var(--pick); color: var(--on-pick); }
+.photo-edit > i .ic { width: 18px; height: 18px; }
+.photo-now { display: grid; place-items: center; margin-block: 18px 16px; }
+.photo-now .avatar.xl { width: 132px; height: 132px; font-size: 46px; }
+.avatar.photo-frame { display: block; width: min(74vw, 272px); height: auto; aspect-ratio: 1; margin: 16px auto 12px; background: var(--fill); touch-action: none; cursor: grab; }
+.photo-frame:active { cursor: grabbing; }
+.photo-frame canvas { display: block; width: 100%; height: 100%; }
+.zoom { display: flex; align-items: center; gap: 12px; max-width: 320px; margin: 0 auto 4px; color: var(--muted); }
+.zoom .ic:first-child { width: 17px; height: 17px; }
+.zoom input { flex: 1; min-width: 0; height: 44px; accent-color: var(--pick); cursor: pointer; }
 .avatar.xl { width: 96px; height: 96px; font-size: 34px; }
 .badge { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 99px; background: var(--hot); color: var(--on-hot); font-size: 13px; font-weight: 700; display: inline-grid; place-items: center; animation: pop .5s var(--spring); }
 .gone .avatar { filter: grayscale(1); opacity: .55; }
@@ -450,6 +458,9 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .cam .corners { position: absolute; inset: 14% 22%; border-radius: 22px; box-shadow: 0 0 0 2000px #00000066; border: 3px solid #fff; }
 .cam .beam { position: absolute; inset-inline: 25%; height: 3px; border-radius: 3px; background: #ff3b48; animation: beam 2s ease-in-out infinite; }
 
+/* Only where there are two columns, or a dialog in place of a sheet: see wide.css. */
+.await, .add-card, .shut-sheet { display: none; }
+
 /* ---------- student ---------- */
 /* Your code on your own colour, the way you would hold it up to somebody. */
 .qr-card { display: grid; justify-items: center; margin-top: 8px; padding: 24px 24px 22px; border-radius: 28px; background: var(--c); color: #fff; text-align: center; }
@@ -460,12 +471,25 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .screen:not(.still) .qr-card { animation: pop .55s var(--spring) both; }
 .contacts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 /* An assistant by name, and a round button for every way to reach them. */
-.reach h3 { font-size: 15.5px; text-align: center; overflow-wrap: anywhere; }
+.reach h3 { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 15.5px; overflow-wrap: anywhere; }
+.reach .avatar { width: 34px; height: 34px; font-size: 12.5px; }
+.sheet .reach { margin-top: 18px; }
 .reach .kinds { margin-block: 11px 0; }
 .wa { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 8px 18px; border-radius: 99px; background: var(--fill); font-weight: 600; text-align: center; transition: transform .18s var(--spring); }
 .wa .ic { color: var(--green); }
 .wa.next-step { background: var(--ok); color: #fff; }   /* the file is saved: now the group */
 .wa.next-step .ic { color: #fff; }
+/* A cheer for good marks, and a small cup beside each full one. */
+.cheer { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; padding: 14px 16px; border-radius: 20px; background: var(--warn); }
+.cheer > i { display: grid; place-items: center; flex: none; width: 50px; height: 50px; border-radius: 50%; background: #ffc933; color: #3a2600; }
+.cheer .ic { width: 28px; height: 28px; }
+.cheer p { min-width: 0; }
+.cheer strong { display: block; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.cheer span { display: block; color: var(--amber); font-size: 14.5px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.screen:not(.still) .cheer { animation: pop .55s var(--spring) .12s both; }
+.screen:not(.still) .cheer > i { animation: nudge 1.5s ease-in-out .5s 2; }
+.grade .full { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 9px; color: var(--amber); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.grade .full .ic { width: 15px; height: 15px; }
 /* A mark is a line of the list, and the line under it fills up to it. */
 .grade { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 12px 0 14px; }
 .grade::before, .grade::after { content: ''; position: absolute; bottom: 0; inset-inline-start: 0; width: 100%; height: 3px; border-radius: 3px; background: var(--fill-2); }

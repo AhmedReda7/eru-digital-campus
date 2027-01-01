@@ -16,18 +16,29 @@ function person(s, now, who) {
   at(adminAccount(s), 'decide', { ids: [id], approve: true }); at(id, 'begin');
   return id;
 }
-// Made-up ways to reach the trial assistants. Nobody is behind them.
+// Made-up ways to reach the trial people. Nobody is behind them.
 const REACH = { whatsapp: 'eru.trial.ta', telegram: 'eru_trial_ta', teams: 'ta@demo.test', discord: 'eru.trial.ta', mail: 'ta@demo.test' };
+const REACH_S = { whatsapp: 'eru.trial.mariam', telegram: 'eru_trial_mariam', teams: 'student@demo.test', discord: 'eru.trial.mariam', mail: 'student@demo.test' };
 const PEOPLE = {
   ta: { role: 'ta', first: 'أحمد', name: 'Ahmed Hassan (trial)', number: '700001', email: TRIAL.ta.email, figure: 'man', ...REACH, password: TRIAL.ta.pass },
-  student: { role: 'student', first: 'مريم', name: 'Mariam Adel (trial)', number: '900002', email: TRIAL.student.email, figure: 'scarf', whatsapp: 'eru.trial.mariam', password: TRIAL.student.pass },
+  student: { role: 'student', first: 'مريم', name: 'Mariam Adel (trial)', number: '900002', email: TRIAL.student.email, figure: 'scarf', ...REACH_S, password: TRIAL.student.pass },
 };
-// A preview kept from before people had a name in Arabic, or an assistant more than one way to be reached. Those are put in once: whoever takes them out finds them gone.
+// The trial student has a full mark in the second course, so that there is something to cheer.
+const CHEERED = 'Computer Graphics (trial)';
+function marks(s, now) {
+  const c = s.courses.find(x => x.name === CHEERED), ta = s.users.find(u => c?.tas.includes(u.id)), { number: student } = PEOPLE.student;
+  if (!ta || !c.students.some(p => p.id === student)) return;
+  for (const [name, score] of [['Quiz 1', 10], ['Practical quiz', 9]]) { const item = c.items.find(i => i.name === name); if (item && c.scores[item.id]?.[student] === undefined) run(s, ta.id, 'score', { course: c.id, item: item.id, student, score }, now); }
+}
+// A preview kept from before people had a name in Arabic, or more than one way to be reached. Those are put in once: whoever takes them out finds them gone.
 export function named(s) {
   for (const who of Object.values(PEOPLE)) { const u = s.users.find(x => x.email === who.email); if (u) u.first ||= who.first; }
   const ta = s.users.find(x => x.email === TRIAL.ta.email);
   if (ta && !s.reached) for (const [k, v] of Object.entries(REACH)) ta[k] ||= v;
-  s.reached = true;
+  const student = s.users.find(x => x.email === TRIAL.student.email);
+  if (student && !s.cheered) for (const [k, v] of Object.entries(REACH_S)) student[k] ||= v;
+  if (!s.cheered) try { marks(s, Date.now()); } catch {}
+  s.reached = s.cheered = true;
   return s;
 }
 // One of the two signs up again after their account was deleted, under another number if theirs has been taken since.
@@ -38,7 +49,7 @@ export function revive(s, role, now = Date.now()) {
 
 export function seed(now = Date.now()) {
   const s = emptyState(SECRET);
-  s.reached = true;
+  s.reached = s.cheered = true;
   const at = (user, name, args) => run(s, user, name, args, now);
   const ta = person(s, now, PEOPLE.ta), student = person(s, now, PEOPLE.student);
   const second = person(s, now, { role: 'ta', first: 'منى', name: 'Mona Adel (trial)', number: '700002', email: 'mona@demo.test', figure: 'scarf', telegram: 'eru_trial_mona', mail: 'mona@demo.test' });
@@ -47,7 +58,7 @@ export function seed(now = Date.now()) {
   const names = ['Ahmed Samy', 'Mariam Adel', 'Youssef Khaled', 'Sara Mahmoud', 'Omar Hassan', 'Nour Tarek', 'Karim Wael', 'Malak Ashraf', 'Ziad Hany', 'Farah Ehab'];
   const ids = names.map((_, i) => String(900001 + i));
   const list = names.map((n, i) => `${ids[i]}\t${n} (trial)`).join('\n');
-  const courseNames = ['Data Structures (trial)', 'Computer Graphics (trial)'];
+  const courseNames = ['Data Structures (trial)', CHEERED];
   const courses = courseNames.map((name, k) => {
     const id = at(ta, 'createCourse', { name, courseCode: `TRIAL${101 + k}`, department: 'Data Science', groupLink: k ? '' : 'https://chat.whatsapp.com/TrialGroupLink' }).id;
     at(ta, 'addStudents', { course: id, text: list });
@@ -66,6 +77,7 @@ export function seed(now = Date.now()) {
     if (i < 7) at(ta, 'score', { course: courses[0], item: scored[1].id, student: id, score: 7 + (i % 3) });
   });
   at(ta, 'adjust', { course: courses[0], week: 3, student: ids[1], kind: 'minus', from: scored[0].id }); // one taken off a quiz
+  marks(s, now);
   // The first student has fifteen of bonus to put somewhere, and room for it on every mark.
   at(ta, 'saveScores', { course: courses[0], student: ids[0], scores: { [scored[0].id]: 6, [scored[1].id]: 9, [scored[2].id]: 9 } });
   at(ta, 'adjust', { course: courses[0], week: 4, student: ids[0], kind: 'bonus', amount: 15 });

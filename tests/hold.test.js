@@ -5,7 +5,7 @@ import { TIPS } from '../public/tips.js';
 
 const root = new URL('../public/', import.meta.url);
 const read = file => readFileSync(new URL(file, root), 'utf8');
-const views = readdirSync(new URL('views/', root)).map(f => `views/${f}`), source = [...views, 'ui.js', 'contact.js', 'quote.js', 'app.js', 'intro.js'].map(f => [f, read(f)]);
+const views = readdirSync(new URL('views/', root)).map(f => `views/${f}`), source = [...views, 'ui.js', 'contact.js', 'photo.js', 'quote.js', 'app.js', 'intro.js'].map(f => [f, read(f)]);
 const known = new Set(source.flatMap(([, s]) => [...s.matchAll(/\btell\.(\w+) = /g)].map(m => m[1])));
 // The words a key can turn into: either itself, or the choices inside its template.
 const keys = value => value.includes('${') ? [...value.matchAll(/[?:] '(\w+)'/g)].map(m => m[1]) : [value];

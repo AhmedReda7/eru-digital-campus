@@ -148,11 +148,11 @@ export function cleanDiscord(v) {
   return name;
 }
 const address = code => v => { const email = plain(v).trim(); if (!email) return ''; try { return cleanEmail(email); } catch { return fail(code); } };
-// The ways an assistant may give their students to reach them, every one optional. A student gives WhatsApp alone, to their assistants.
+// The ways someone may give to be reached, every one optional: an assistant to their students, a student to their assistants.
 const WAYS = { whatsapp: cleanWhatsapp, telegram: cleanTelegram, teams: address('bad_teams'), discord: cleanDiscord, mail: address('bad_mail') };
 export const CONTACTS = Object.keys(WAYS);
 // What was given of them, cleaned. What was not mentioned stays as it is.
-const reach = (role, given) => Object.fromEntries(CONTACTS.filter(k => given[k] !== undefined && (role === 'ta' || k === 'whatsapp')).map(k => [k, WAYS[k](given[k])]));
+const reach = given => Object.fromEntries(CONTACTS.filter(k => given[k] !== undefined).map(k => [k, WAYS[k](given[k])]));
 // The ones that are filled in, for whoever may use them.
 const contactsOf = u => Object.fromEntries(CONTACTS.filter(k => u?.[k]).map(k => [k, u[k]]));
 // One student per line, in either order: "900001 Ahmed Ali", "Ahmed Ali<tab>900001", "1, 900001, Ahmed".
@@ -182,7 +182,7 @@ export function signUp(s, { role, gender, first, name, email, studentId, staffId
   figure = figureOf(gender, figure); first = arabicName(first); name = english(name, 80);
   if (!name.includes(' ')) fail('full_name');
   email = cleanEmail(email);
-  const contacts = reach(role, given);
+  const contacts = reach(given);
   const number = cleanId(role === 'ta' ? staffId : studentId), before = s.users.find(u => u.email === email);
   if (before && before.state !== 'refused') fail('email_taken');
   if (holderOf(s, role, number)) fail('id_taken');
@@ -235,6 +235,29 @@ const soundOf = name => String(name).normalize('NFD').toLowerCase().replace(/\([
 export function sameName(a, b) {
   const [short, long] = [soundOf(a), soundOf(b)].sort((x, y) => x.length - y.length);
   return short.length > 5 && long.startsWith(short);
+}
+
+/* ---------- pictures ---------- */
+// A person or a course may have one. The state keeps only its name, which nobody can guess; the picture itself lies beside the state (see server.js).
+export function setPicture(s, userId, course, id) {
+  const u = person(s, userId) || fail('auth');
+  if (u.role === 'admin') fail('forbidden');
+  if (!approved(u)) fail('pending');
+  const at = course ? mine(s, u, course) : u;
+  if (id) at.photo = id; else delete at.photo;
+}
+// The names of all that are in use. Whatever else lies there can go.
+export const picturesOf = s => [...s.users, ...s.courses, ...s.bin.map(x => x.course)].map(x => x.photo).filter(Boolean);
+// A person's picture is seen by themselves and by whoever meets them in a course: an assistant by the students and the other assistants, a student by the assistants alone.
+// A course's is seen by everyone in it, and by whoever may still bring it back.
+export function maySee(s, userId, id) {
+  const u = person(s, userId), owner = s.users.find(x => x.photo === id);
+  if (!u || !id || !approved(u) || u.role === 'admin') return false;
+  if (owner === u) return true;
+  const inside = s.courses.filter(c => u.role === 'ta' ? c.tas.includes(u.id) : lists(c, u));
+  if (owner?.role === 'student') return u.role === 'ta' && approved(owner) && inside.some(c => lists(c, owner));
+  if (owner) return inside.some(c => c.tas.includes(owner.id));
+  return [...inside, ...s.bin.filter(x => x.by === u.id).map(x => x.course)].some(c => c.photo === id);
 }
 
 /* ---------- courses ---------- */
@@ -350,7 +373,7 @@ const actions = {
     return { ok: true };
   },
   setPrefs(s, u, { notify, lang, gender, first, figure, look, quotes, intro, ...given }) {
-    Object.assign(u, reach(u.role, given));
+    Object.assign(u, reach(given));
     // How they are spoken to. The figure goes with it, so changing one can change the other.
     if (first !== undefined) u.first = arabicName(first);
     if (gender !== undefined || figure !== undefined) { const g = gender ?? u.gender; u.figure = figureOf(g, figure ?? u.figure); u.gender = g; }
@@ -399,10 +422,17 @@ const actions = {
     return { ok: true };
   },
 
+  // Every day is off: those that have something written on them are working days again, or all of them when nothing is written anywhere.
+  openDays(s, u) {
+    const days = u.days || {}, written = Object.keys(days).filter(d => Object.entries(u.schedule).some(([key, slot]) => key.startsWith(`${d}:`) && slot.kind !== 'free'));
+    for (const d of written.length ? written : Object.keys(days)) delete days[d];
+    return { ok: true };
+  },
+
   createCourse(s, u, given) {
     need(u, 'ta');
     const c = { id: nid(s, 'c'), name: english(given.name, 80), ...details(given, { faculty: FACULTY }), tas: [u.id], invites: [], students: [], items: [], att: {}, scores: {}, gifts: {}, log: { grades: [], attendance: [] }, groupLink: cleanGroup(given.groupLink) };
-    Object.assign(u, reach(u.role, given)); // the same for all of an assistant's courses
+    Object.assign(u, reach(given)); // the same for all of an assistant's courses
     s.courses.push(c);
     return { id: c.id };
   },
@@ -440,7 +470,7 @@ const actions = {
   saveCourse(s, u, given) {
     const c = mine(s, u, given.course);
     const next = { name: english(given.name, 80), ...details(given, c) }, groupLink = cleanGroup(given.groupLink ?? c.groupLink);
-    Object.assign(u, reach(u.role, given));
+    Object.assign(u, reach(given));
     Object.assign(c, next, { groupLink });
     return { ok: true };
   },
@@ -596,13 +626,16 @@ const actions = {
 // The courses someone removed and may still bring back.
 const binOf = (s, u, now) => s.bin.filter(x => x.by === u.id && now - x.at < KEPT);
 
+// The pictures of someone's courses by name, for their timetable, which knows a course by its name alone.
+const coversOf = (s, u) => Object.fromEntries(s.courses.filter(c => c.photo && (u.role === 'ta' ? c.tas.includes(u.id) : lists(c, u))).map(c => [c.name.toLowerCase(), c.photo]));
+
 const queries = {
   me(s, u, _, now) {
-    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: u.figure || '', look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
+    return { id: u.id, role: u.role, state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: u.figure || '', photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro,
       term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined,
       ...(u.role === 'ta' ? {
         invites: s.courses.flatMap(c => c.invites.filter(x => x.user === u.id).map(x => ({ id: c.id, name: c.name, from: person(s, x.by)?.name || '' }))),
-        bin: binOf(s, u, now).map(x => ({ id: x.course.id, name: x.course.name, days: Math.ceil((x.at + KEPT - now) / 864e5) })),
+        bin: binOf(s, u, now).map(x => ({ id: x.course.id, name: x.course.name, photo: x.course.photo || '', days: Math.ceil((x.at + KEPT - now) / 864e5) })),
       } : {}) };
   },
   // New accounts that wait for the admin, oldest first, with what the courses' lists and the other accounts say about each ID.
@@ -631,7 +664,7 @@ const queries = {
       for (const ta of c.tas.map(id => person(s, id)).filter(Boolean)) {
         // What an assistant plans for a free period is theirs alone: to the student it is simply free.
         const days = ta.days || {}, open = Object.entries(ta.schedule).filter(([key, slot]) => !days[key.split(':')[0]] && slot.kind !== 'free');
-        const row = tas.get(ta.id) || { id: ta.id, name: ta.name, courses: [], periods: ta.periods, days, term: termOfUser(s, ta, now), schedule: Object.fromEntries(open) };
+        const row = tas.get(ta.id) || { id: ta.id, name: ta.name, photo: ta.photo || '', courses: [], periods: ta.periods, days, term: termOfUser(s, ta, now), schedule: Object.fromEntries(open) };
         row.courses.push(c.name);
         tas.set(ta.id, row);
       }
@@ -639,8 +672,8 @@ const queries = {
     return { tas: [...tas.values()] };
   },
   courses(s, u) {
-    if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, students: c.students.length, tas: c.tas.length }));
-    return s.courses.filter(c => lists(c, u)).map(c => ({ id: c.id, name: c.name, tas: staffOf(s, c) }));
+    if (u.role === 'ta') return s.courses.filter(c => c.tas.includes(u.id)).map(c => ({ id: c.id, name: c.name, photo: c.photo || '', students: c.students.length, tas: c.tas.length }));
+    return s.courses.filter(c => lists(c, u)).map(c => ({ id: c.id, name: c.name, photo: c.photo || '', tas: staffOf(s, c) }));
   },
   // Who has a staff ID, for an assistant about to ask them in.
   findTa(s, u, { number }) {
@@ -652,10 +685,10 @@ const queries = {
     if (u.role === 'ta') {
       const c = mine(s, u, course);
       return {
-        id: c.id, name: c.name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, owner: c.tas[0] === u.id,
-        tas: c.tas.map(id => ({ id, name: person(s, id)?.name || '', email: person(s, id)?.email || '', me: id === u.id })),
+        id: c.id, name: c.name, photo: c.photo || '', ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), code: joinCode(s, c), groupLink: c.groupLink, owner: c.tas[0] === u.id,
+        tas: c.tas.map(id => ({ id, name: person(s, id)?.name || '', photo: person(s, id)?.photo || '', email: person(s, id)?.email || '', me: id === u.id })),
         invites: c.invites.map(x => ({ user: x.user, name: person(s, x.user)?.name || '' })),
-        students: [...c.students].sort(byId).map(p => { const a = accountOf(s, p.id); return { id: p.id, name: p.name, member: !!a, whatsapp: a?.whatsapp || '', ...structuredClone(recordOf(c, p.id)) }; }),
+        students: [...c.students].sort(byId).map(p => { const a = accountOf(s, p.id); return { id: p.id, name: p.name, member: !!a, photo: a?.photo || '', contacts: contactsOf(a), ...structuredClone(recordOf(c, p.id)) }; }),
         items: c.items,
       };
     }
@@ -664,7 +697,7 @@ const queries = {
     if (!lists(c, u)) fail('forbidden');
     const own = structuredClone(recordOf(c, u.studentId)), now = standing(own);
     return {
-      id: c.id, name: c.name, groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', contacts: contactsOf(person(s, id)) })),
+      id: c.id, name: c.name, photo: c.photo || '', groupLink: c.groupLink, tas: c.tas.map(id => ({ name: person(s, id)?.name || '', photo: person(s, id)?.photo || '', contacts: contactsOf(person(s, id)) })),
       items: c.items.map(i => ({ id: i.id, name: i.name, max: i.max, score: now.mark(i.id), minus: now.off.items[i.id] || 0, plus: own.gifts[i.id] || 0 })), weeks: own.weeks, ...totals(own.weeks), left: now.left,
     };
   },
@@ -695,6 +728,14 @@ export function wallClock(now, zone = 'Africa/Cairo') {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now)).map(x => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday), minutes: Number(p.hour) * 60 + Number(p.minute) };
 }
+/* ---------- what a week is like, for whoever it belongs to (as `me` and `taSchedules` tell of it) ---------- */
+// A period that something is held in. A free one may still say what its owner plans for it.
+export const held = slot => !!slot && slot.kind !== 'free';
+// In the midterm week every day is empty, whatever is written on it.
+export const inMidterms = who => who.term.week === MIDTERM;
+// Nobody has a whole week off, and a week with five busy days or more is a hard one. The midterm week is neither.
+export const allOff = who => !inMidterms(who) && DAYS.every(d => who.days?.[d]);
+export const hardWeek = who => !inMidterms(who) && DAYS.filter(d => !who.days?.[d] && who.periods.some(p => held(who.schedule[`${d}:${p.id}`]))).length >= 5;
 export const minutesOf = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 export const LEAD = 10; // minutes before a period
 // Today's filled boxes that have not rung yet, with the minutes left to each. A free period never rings.

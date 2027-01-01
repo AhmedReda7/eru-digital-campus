@@ -4,10 +4,10 @@ import { createHash } from 'node:crypto';
 import * as core from '../public/core.js';
 import { STRINGS, LANGS, knownLang, reminder, translate, speak, spokenTo, inviteNote, testNote } from '../public/i18n.js';
 import { TIPS } from '../public/tips.js';
-import { codeIn, eng } from '../public/util.js';
+import { codeIn, eng, praise, framing, initials } from '../public/util.js';
 import { gradeBook, standing, recordOf } from '../public/workbook.js';
 
-const { run, emptyState, signUp, adminAccount, sameName, sha256, qrToken, joinCode, parseStudents, cleanWhatsapp, dueReminders, nextWake, wallClock } = core;
+const { run, emptyState, signUp, adminAccount, dropAccount, setPicture, picturesOf, maySee, sameName, sha256, qrToken, joinCode, parseStudents, cleanWhatsapp, dueReminders, nextWake, wallClock } = core;
 // The three sheets of the course's Excel file.
 const tabsOf = (s, c = s.courses[0]) => gradeBook(c, { staff: c.tas.map(id => s.users.find(u => u.id === id).name), weeks: core.OPEN_WEEKS });
 const code = c => e => e.code === c;
@@ -62,7 +62,7 @@ test('WhatsApp accepts a username or a number, and only real group links', () =>
   for (const link of ['https://evil.example/x', 'javascript:alert(1)', 'https://chat.whatsapp.com.evil.test/a']) assert.throws(() => at(ta, 'saveCourse', { course, name: 'DS', groupLink: link }), code('bad_group'), link);
 });
 
-test('an assistant may be reached in five ways, each of them optional, and only by the students of their courses', () => {
+test('an assistant or a student may be reached in five ways, each of them optional, and only across the courses they share', () => {
   const { at, ask, ta, other, stu, course, person, view } = setup(), seen = () => at(stu, 'course', { course }).tas[0].contacts;
   const given = { whatsapp: '', telegram: 'https://t.me/Ahmed_TA', teams: ' Ahmed.Samy@ERU.edu.eg ', discord: '@Ahmed.Samy', mail: 'ahmed@gmail.com' };
   at(ta, 'setPrefs', given);
@@ -73,17 +73,46 @@ test('an assistant may be reached in five ways, each of them optional, and only 
   for (const [way, bad] of Object.entries({ telegram: ['abc', '1ahmed', 'https://t.me/+AbCdEfGh12', 'https://t.me/joinchat/AbC', 'a b'], teams: ['ahmed', 'a@b'], discord: ['a', 'ahmed samy', 'a..b', 'ahmed#1234', 'أحمد'], mail: ['ahmed.eru.edu.eg'] })) {
     for (const v of bad) assert.throws(() => at(ta, 'setPrefs', { [way]: v }), code('bad_' + way), `${way}: ${v}`);
   }
-  // They can be given with the account, or with a course, and a student gives WhatsApp alone.
+  // They can be given with the account, or with a course. A student has the same five.
   const fresh = ask('ta', 'Karim Wael', 'karim@eru.test', '700003', { discord: 'karim_w', mail: 'k@eru.test' }), late = person('student', 'Lina Omar', 'lina@eru.test', '900044', { whatsapp: 'lina.o', telegram: 'lina_o', mail: 'lina@x.test' });
-  assert.deepEqual([at(fresh, 'me').contacts, at(late, 'me').contacts], [{ discord: 'karim_w', mail: 'k@eru.test' }, { whatsapp: 'lina.o' }]);
-  at(late, 'setPrefs', { telegram: 'lina_o' });
-  assert.deepEqual(at(late, 'me').contacts, { whatsapp: 'lina.o' });
+  assert.deepEqual([at(fresh, 'me').contacts, at(late, 'me').contacts], [{ discord: 'karim_w', mail: 'k@eru.test' }, { whatsapp: 'lina.o', telegram: 'lina_o', mail: 'lina@x.test' }]);
+  at(late, 'setPrefs', { telegram: '', discord: 'Lina.O' });
+  assert.deepEqual(at(late, 'me').contacts, { whatsapp: 'lina.o', discord: 'lina.o', mail: 'lina@x.test' });
   at(ta, 'saveCourse', { course, name: 'DS', discord: '' });
   assert.deepEqual(seen(), { telegram: '+201012345678', mail: 'ahmed@gmail.com' });
   // Nobody else hears of them: not a colleague in the course, and not a student who is not on its list.
   at(other, 'joinCourse', { code: view().code });
   for (const text of [JSON.stringify(at(other, 'course', { course })), JSON.stringify(at(stu, 'taSchedules'))]) assert.ok(!text.includes('201012345678') && !text.includes('ahmed@gmail.com'));
   assert.throws(() => at(late, 'course', { course }), code('forbidden'));
+  // A student's are for the assistants whose list they are on. A classmate never hears of them.
+  const lina = () => view().students.find(p => p.id === '900044');
+  assert.equal(JSON.stringify(view()).includes('lina.o'), false);
+  at(ta, 'addStudents', { course, text: '900044 Lina Omar' });
+  assert.deepEqual([lina().contacts, lina().member], [{ whatsapp: 'lina.o', discord: 'lina.o', mail: 'lina@x.test' }, true]);
+  for (const text of [JSON.stringify(at(stu, 'course', { course })), JSON.stringify(at(stu, 'taSchedules')), JSON.stringify(at(stu, 'courses'))]) assert.ok(!text.includes('lina'));
+});
+
+test('a picture is seen by those who meet its owner in a course, and by nobody else', () => {
+  const { s, at, ta, other, stu, course, person, view } = setup(), sees = (...ids) => ids.map(id => [ta, other, stu, late, outsider].filter(u => maySee(s, u, id)));
+  const late = person('student', 'Lina Omar', 'lina@eru.test', '900044'), outsider = person('ta', 'Karim Wael', 'karim@eru.test', '700009');
+  for (const [who, id] of [[ta, 'pic-ta'], [stu, 'pic-stu'], [late, 'pic-late']]) setPicture(s, who, undefined, id);
+  setPicture(s, ta, course, 'pic-course');
+  // Mariam is on the list and Lina is not. Hossam teaches nothing with them yet.
+  assert.deepEqual(sees('pic-ta', 'pic-stu', 'pic-late', 'pic-course', '', 'nothing'), [[ta, stu], [ta, stu], [late], [ta, stu], [], []]);
+  at(other, 'joinCourse', { code: view().code }); at(ta, 'addStudents', { course, text: '900044 Lina Omar' });
+  assert.deepEqual(sees('pic-ta', 'pic-stu', 'pic-late', 'pic-course'), [[ta, other, stu, late], [ta, other, stu], [ta, other, late], [ta, other, stu, late]]);   // no student sees another
+  assert.deepEqual([at(stu, 'me').photo, at(stu, 'courses')[0].photo, at(stu, 'course', { course }).tas.map(x => x.photo), at(stu, 'taSchedules').tas[0].photo], ['pic-stu', 'pic-course', ['pic-ta', ''], 'pic-ta']);
+  assert.deepEqual(view().students.filter(p => p.photo).map(p => [p.id, p.photo]), [['900001', 'pic-stu'], ['900044', 'pic-late']]);
+  for (const text of [JSON.stringify(at(stu, 'course', { course })), JSON.stringify(at(stu, 'courses'))]) assert.ok(!text.includes('pic-late'));
+  // Only the assistants of a course change its picture, and nobody does before they are let in.
+  assert.throws(() => setPicture(s, stu, course, 'x'), code('forbidden')); assert.throws(() => setPicture(s, outsider, course, 'x'), code('forbidden'));
+  const waiting = signUp(s, { role: 'ta', gender: 'male', first: 'زين', name: 'Zein Ali', email: 'z@eru.test', staffId: '700010', pass: {} }, T);
+  assert.throws(() => setPicture(s, waiting, undefined, 'x'), code('pending')); assert.equal(maySee(s, adminAccount(s), 'pic-stu'), false);
+  // A course that was removed keeps its picture for whoever may bring it back. What is in use is known, so the rest can go.
+  at(ta, 'dropCourse', { course });
+  assert.deepEqual([sees('pic-course', 'pic-stu'), at(ta, 'me').bin[0].photo, picturesOf(s).sort()], [[[ta], [stu]], 'pic-course', ['pic-course', 'pic-late', 'pic-stu', 'pic-ta']]);
+  setPicture(s, ta, undefined, ''); dropAccount(s, late);
+  assert.deepEqual([at(ta, 'me').photo, picturesOf(s).sort()], ['', ['pic-course', 'pic-stu']]);
 });
 
 test('a student reads an assistant with their title, once', () => {
@@ -233,7 +262,7 @@ test('the ID on the list is all it takes: whoever holds it sees their own marks,
   assert.deepEqual([at(late, 'courses'), at(late, 'taSchedules')], [[], { tas: [] }]);
   at(ta, 'addStudents', { course, text: '900000 Noor Tarek Ali' });
   at(ta, 'saveScores', { course, student: '900000', scores: { [item]: 7 } });
-  assert.deepEqual(at(late, 'courses'), [{ id: course, name: 'DS', tas: ['Ahmed Samy'] }]);
+  assert.deepEqual(at(late, 'courses'), [{ id: course, name: 'DS', photo: '', tas: ['Ahmed Samy'] }]);
   assert.equal(at(late, 'course', { course }).items[0].score, 7);
 
   // Who never signs up is recorded all the same, and finds it all there on signing up one day.
@@ -243,7 +272,7 @@ test('the ID on the list is all it takes: whoever holds it sees their own marks,
   const youssef = person('student', 'Youssef Ibrahim', 'y@eru.test', '900002', { whatsapp: '@Youssef.I' });
   assert.deepEqual([at(youssef, 'course', { course }).items[0].score, at(youssef, 'course', { course }).attended], [3, 1]);
   // The assistant can write to whoever left a WhatsApp name; the other students never see it.
-  assert.deepEqual(view().students.map(p => p.whatsapp), ['', '', 'youssef.i']);
+  assert.deepEqual(view().students.map(p => p.contacts), [{}, {}, { whatsapp: 'youssef.i' }]);
   assert.equal(JSON.stringify([at(stu, 'course', { course }), at(stu, 'taSchedules')]).includes('youssef.i'), false);
 });
 
@@ -520,6 +549,58 @@ test('a day off shows nothing and never rings, and only an assistant has researc
   assert.equal(dueReminders(s, T).length, 1);
 });
 
+test('five busy days make a hard week, six days away make none at all, and the midterm week is neither', () => {
+  const { at, ta, stu } = setup(), says = who => { const me = at(who, 'me'); return [core.hardWeek(me), core.allOff(me)]; };
+  for (const day of [6, 0, 1, 2]) at(ta, 'saveSlot', { day, period: 'p1', kind: 'office' });
+  at(ta, 'saveSlot', { day: 3, period: 'p3', kind: '', note: 'قهوة' });   // a free hour is no work, whatever is planned for it
+  assert.deepEqual(says(ta), [false, false]);
+  at(ta, 'saveSlot', { day: 3, period: 'p1', kind: 'quality' });
+  assert.deepEqual(says(ta), [true, false]);
+  at(ta, 'saveDay', { day: 3, type: 'research' });
+  assert.deepEqual(says(ta), [false, false]);
+  for (const day of core.DAYS) at(ta, 'saveDay', { day, type: 'off' });
+  assert.deepEqual(says(ta), [false, true]);
+  at(ta, 'openDays'); at(ta, 'saveWeek', { week: 6 });
+  assert.deepEqual([says(ta), says(stu)], [[false, false], [false, false]]);
+});
+
+test('a course is known by the first letter of each of its words, and a person by two', () => {
+  for (const [name, letters] of [['Computer Graphics', 'CG'], ['Object Oriented Programming (trial)', 'OOP'], ['Introduction to Data Structures and Algorithms', 'IDSA'], ['Object-Oriented Design & Analysis', 'OODA'], ['Math 2', 'M2'], ['Physics', 'P'], ['The', 'T'], ['', '?']]) assert.equal(initials(name, 4), letters, name);
+  for (const [name, letters] of [['Ahmed Hassan Ali', 'AH'], ['Mariam', 'M'], ['Ahmed (trial)', 'A'], ['أحمد', 'أ']]) assert.equal(initials(name), letters, name);
+});
+
+test('a full mark is praised by its name, and marks that are very good together without one', () => {
+  const item = (name, score, max = 10) => ({ name, score, max }), names = items => { const { full, great } = praise(items); return [full.map(x => x.name), great]; };
+  assert.deepEqual(names([item('Quiz 1', 10), item('Quiz 2', 4), item('Midterm', null, 20)]), [['Quiz 1'], false]);
+  assert.deepEqual(names([item('Quiz 1', 9), item('Midterm', 16.5, 20)]), [[], true]);   // 25.5 of 30
+  assert.deepEqual(names([item('Quiz 1', 9), item('Midterm', 16, 20)]), [[], false]);
+  assert.deepEqual(names([item('Quiz 1', 9)]), [[], false]);   // one mark is too little to go by
+  assert.deepEqual(names([item('Project', 7, null), item('Quiz 1', null)]), [[], false]);   // out of nothing, and not marked yet
+  assert.deepEqual(names([]), [[], false]);
+});
+
+test('a picture never leaves a gap in its frame, however it is moved', () => {
+  const f = framing(1600, 1000), edges = () => { const { x, y, side } = f.square(); return [x, y, x + side, y + side].map(Math.round); };
+  assert.deepEqual(edges(), [300, 0, 1300, 1000]);   // the middle of it, as large as it goes
+  f.move(-9, 9); assert.deepEqual(edges(), [600, 0, 1600, 1000]);
+  f.zoom(2); assert.deepEqual(edges(), [850, 250, 1350, 750]);
+  f.move(.5, .5); assert.deepEqual(edges(), [600, 0, 1100, 500]);
+  f.zoom(100); assert.equal(f.view.zoom, 4); f.zoom(0); assert.deepEqual(edges(), [350, 0, 1350, 1000]);
+});
+
+test('when every day is off, one step brings back the days that have something written on them', () => {
+  const { at, ta, stu } = setup(), days = who => at(who, 'me').days;
+  at(ta, 'saveSlot', { day: 0, period: 'p1', kind: 'section', course: 'DS' }); at(ta, 'saveSlot', { day: 3, period: 'p2', kind: 'office' });
+  at(ta, 'saveSlot', { day: 2, period: 'p2', kind: '', note: 'قهوة' });   // a plan for a free hour is not work
+  for (const day of core.DAYS) at(ta, 'saveDay', { day, type: day === 1 ? 'research' : 'off' });
+  at(ta, 'openDays');
+  assert.deepEqual(days(ta), { 1: 'research', 2: 'off', 4: 'off', 6: 'off' });
+  // With nothing written anywhere, all of them are ordinary days again.
+  for (const day of core.DAYS) at(stu, 'saveDay', { day, type: 'off' });
+  at(stu, 'openDays');
+  assert.deepEqual(days(stu), {});
+});
+
 test('a student sees the weeks of their own assistants only', () => {
   const { at, ta, other, stu, course, person } = setup();
   at(ta, 'saveSlot', { day: 6, period: 'p1', kind: 'section', course: 'DS', places: [{ building: 'B', lab: '3' }, { building: 'A', lab: '1' }] });
@@ -528,7 +609,7 @@ test('a student sees the weeks of their own assistants only', () => {
   at(other, 'createCourse', { name: 'Graphics' }); // Mariam is not in it
   const seen = at(stu, 'taSchedules');
   assert.deepEqual(seen.tas.map(x => [x.name, x.courses, x.days, Object.keys(x.schedule)]), [['Ahmed Samy', ['DS'], { 0: 'off' }, ['6:p1']]]);
-  assert.deepEqual(Object.keys(seen.tas[0]).sort(), ['courses', 'days', 'id', 'name', 'periods', 'schedule', 'term']); // no email, nothing else
+  assert.deepEqual(Object.keys(seen.tas[0]).sort(), ['courses', 'days', 'id', 'name', 'periods', 'photo', 'schedule', 'term']); // no email, nothing else
   assert.equal(seen.tas[0].schedule['6:p1'].places.length, 2); // every place, so nobody waits at the wrong door
   assert.throws(() => at(ta, 'taSchedules'), code('forbidden'));
   const outsider = person('student', 'Sara Mahmoud', 'sara@eru.test', '900009');
@@ -599,7 +680,7 @@ test('a course is left by any assistant, removed for all only by its owner, and 
   at(ta, 'dropCourse', { course });
   assert.deepEqual([at(ta, 'courses'), at(other, 'courses'), at(stu, 'courses'), at(stu, 'taSchedules').tas], [[], [], [], []]);
   for (const who of [ta, other, stu]) assert.throws(() => at(who, 'course', { course }), code('not_found'));
-  assert.deepEqual([at(ta, 'me').bin, at(other, 'me').bin], [[{ id: course, name: 'DS', days: 7 }], []]);
+  assert.deepEqual([at(ta, 'me').bin, at(other, 'me').bin], [[{ id: course, name: 'DS', photo: '', days: 7 }], []]);
   assert.equal(later(ta, 'me', {}, 6.5).bin[0].days, 1);
   assert.throws(() => at(other, 'restoreCourse', { course }), code('not_found')); // only for the one who removed it
   assert.throws(() => later(ta, 'restoreCourse', { course }, 7), code('not_found'));

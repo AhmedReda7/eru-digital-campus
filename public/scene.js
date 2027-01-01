@@ -362,6 +362,13 @@ export function drawScene(g, t, theme, who = {}) {
   if (leave > 0) card(g, phone.x, phone.y, phone.scale);
 }
 
+// The two of them in the middle of the scan, for the side of a wide sign-in page. What they stand behind is drawn by the page.
+export function meeting(who) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: STAGE.w * 2, height: (FLOOR.y - 90) * 2 }), g = canvas.getContext('2d');
+  g.scale(2, 2); g.translate(0, -90); drawScene(g, 1.92, { ink: '#0000' }, who);
+  return canvas.toDataURL('image/png');
+}
+
 // Someone's own figure as a round picture, for their account and for choosing one.
 const pictures = new Map();
 export function portrait(role, figure) {

@@ -72,8 +72,13 @@
 [data-look=moscow] .lead .avatar { display: none; }
 [data-look=moscow] .lead > i, [data-look=moscow] .live .lead > i { position: static; display: grid; width: auto; height: auto; border: 0; background: none; color: inherit; }
 [data-look=moscow] .lead .ic { width: 25px; height: 25px; }
+/* a course that has a picture of its own: the picture is the tile, with its kind on the corner */
+[data-look=moscow] .lead:has(.photo) .avatar { position: absolute; inset: 0; display: grid; width: 100%; height: 100%; border-radius: inherit; }
+[data-look=moscow] .lead:has(.photo) .avatar img { border-radius: inherit; }
+[data-look=moscow] .lead:has(.photo) > i { position: absolute; inset-inline-end: -6px; bottom: -6px; display: grid; width: 25px; height: 25px; border: 2px solid var(--fill); border-radius: 9px; background: var(--tile, var(--blue)); color: #fff; }
+[data-look=moscow] .lead:has(.photo) > i .ic { width: 14px; height: 14px; }
 [data-look=moscow] .lead.none { background: var(--fill); color: var(--muted); box-shadow: none; }
-[data-look=moscow] .slot[data-kind=lecture] { --tile: var(--flag-red); } [data-look=moscow] .slot[data-kind=office] { --tile: #47536e; } [data-look=moscow] .slot[data-kind=quality] { --tile: #0a7a43; }
+[data-look=moscow] [data-kind=lecture] { --tile: var(--flag-red); } [data-look=moscow] [data-kind=office] { --tile: #47536e; } [data-look=moscow] [data-kind=quality] { --tile: #0a7a43; }
 [data-look=moscow] .live .lead { box-shadow: 0 0 0 2.5px var(--fill), 0 0 0 5px var(--hot); }
 [data-look=moscow] .live .at::before { inset: -4px; border-radius: 19px; }
 [data-look=moscow] .live em { bottom: -11px; }
@@ -89,6 +94,7 @@
 [data-look=moscow] .kind.on i { background: var(--pick); color: var(--on-pick); }
 /* a course: attendance on blue, grades on red */
 [data-look=moscow] .hero .avatar.xl { width: 88px; height: 88px; margin-block: 10px 14px; }
+[data-look=moscow] .photo-edit > i { inset-inline-end: -12px; bottom: 8px; }
 [data-look=moscow] .action { background: var(--accent); color: #fff; box-shadow: none; }
 [data-look=moscow] .action + .action { background: var(--bad); }
 [data-look=moscow] .action .ic { color: inherit; }

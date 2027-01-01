@@ -26,13 +26,13 @@ const nobody = () => empty('checks', t('none_asking'));
 /* ---------- forgotten passwords ---------- */
 let forgot = [];
 const codes = new Map();   // codes made on this page: each is shown here only, until the admin is done with it
-// The code goes out only by what the account itself gives, which whoever asked cannot change. Without any of it the admin finds the person.
+// The code goes out only by what the account itself gives, which whoever asked cannot change: the ways to be reached, and the email they sign in with, which everyone has.
 function resetCard(r) {
-  const code = codes.get(r.id), ways = Object.entries(r.contacts), message = t('reset_message', { code, link: S.api.preview ? '' : `${location.origin}/#/forgot/code` }, spokenTo(r, S.lang)).trim();   // it is read by the owner of the account
+  const code = codes.get(r.id), ways = [...Object.entries(r.contacts), ...(r.contacts.mail === r.email ? [] : [['mail', r.email, 'way_own_mail']])], message = t('reset_message', { code, link: S.api.preview ? '' : `${location.origin}/#/forgot/code` }, spokenTo(r, S.lang)).trim();   // it is read by the owner of the account
   return `<article class="applicant" data-tip="reset_card" data-id="${r.id}">
     <div class="who-head">${avatar(r.name)}<div class="grow"><h2>${bdi(r.name)}</h2><p class="id"><bdi dir="ltr">${esc(r.number)}</bdi></p><div class="says-hint"><span class="chip">${h(r.role)}</span></div></div></div>
-    ${code ? `<button class="code-chip" data-do="copy_code" dir="ltr">${code}${icon('copy')}</button><p class="hint center">${h(ways.length ? 'reset_to_owner' : 'reset_no_way')}</p>
-      ${ways.map(([k, to], i) => wayTo(k, to, r.name, { say: message, big: 'send_code_on', first: !i })).join('')}
+    ${code ? `<button class="code-chip" data-do="copy_code" dir="ltr">${code}${icon('copy')}</button><p class="hint center">${h('reset_to_owner')}</p>
+      ${ways.map(([k, to, as], i) => wayTo(k, to, r.name, { say: message, big: 'send_code_on', as, first: !i })).join('')}
       <button class="wide soft" data-do="code_done">${h('done')}</button>`
     : `<div class="two"><button class="wide soft" data-do="drop_reset">${h('ignore')}</button><button class="wide primary" data-do="give_code">${h(r.given ? 'another_code' : 'make_code')}</button></div>`}</article>`;
 }

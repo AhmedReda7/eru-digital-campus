@@ -1,5 +1,14 @@
 # سجل التغييرات
 
+## 1.19.0 — Praise, pictures, and a site that fits a tablet and a laptop
+- A tablet and a computer have a layout of their own. From 720 pixels across the whole week is one table, with a column for each day: a tap on a period changes it, a tap on a day's name makes it a day off. Recording attendance and marks, the course, the student list, a student's details and the account stand in two columns, courses in cards, and questions open in the middle of the page. From 960 the tabs stand at the side, and the two people of the opening stand beside the sign-in form. Phones are as they were.
+- A student gives every way to be reached that an assistant has: WhatsApp, Telegram, Teams, Discord and email, when signing up and on the account page, all optional. Only the assistants of their courses see them, on the student's details.
+- A cheer for good marks, in ten phrases the owner wrote, with the student's name and the name of every item with its full mark. A new full mark bursts once. Marks that are very good together (85% or more of at least two) are cheered too.
+- The timetable talks back: «يا بختك» under a day off, a word for whoever studies on a research day, a joke and a way back when all six days are off, and «ربنا يعينك» over a week with five busy days or more.
+- Optional pictures, for a course and for an account: chosen from the device, moved and zoomed in its frame, and kept at 320 pixels without what a camera writes beside it. A course without one shows the first letter of each of its words (OOP, DSA). An account's picture is seen by the people it shares a course with, never by other students.
+- The pages about a forgotten password say where the code arrives: from the admin, by email, WhatsApp or any other way in the account. The admin can now always send it to the account's own email.
+- The box for a free period asks «هتعمل إيه فى الوقت ده 😅 (اختيارى)», without «اذكر هنا».
+
 ## 1.18.2 — Egyptian the way Egyptians write it
 - Every Arabic sentence on the site was read again, and about 365 of 916 were rewritten: on the screens, in what a long press says, in the notifications and in the true stories. Written as one word («مظهرش», «لسه متسجّلتش»), with the words people use («عشان», «وبعد كده», «روم», «فاضل»), and without the clipped sentences that read like a translation.
 - The days have their everyday names: «الحد», «الاتنين», «التلات», «الأربع».

@@ -1,13 +1,14 @@
-// Account: reminders, language, WhatsApp, the university's own sites, the look, signing out and deleting the account.
+// Account: reminders, language, how to be reached, the university's own sites, the look, signing out and deleting the account.
 import { sample } from '../net.js';
-import { S, on, t, h, esc, icon, bdi, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, avatar, face, genderPicker, figurePicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
+import { S, on, t, h, esc, icon, bdi, named, isolate, listed, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, figurePicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed } from '../util.js';
 import { LANGS, spokenTo } from '../i18n.js';
 import { welcome, remember } from '../intro.js';
 import { freshLine } from '../quote.js';
 import { downloadExcel } from '../files.js';
-import { contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
+import { asks, contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
+import { photoButton, photoSheet } from '../photo.js';
 import { looksSection, paintPhones, modes, setMode } from './looks.js';
 
 // Signs out on this device, after a question unless `ask` is false.
@@ -18,15 +19,14 @@ export async function signOut(ask = true) {
   if (ask) restart();
 }
 
-// How others may write to them: an assistant picks from five ways, a student has WhatsApp. All of it can be left out.
+// How others may write to them: five ways to pick from, and all of it can be left out.
 function reachSheet() {
-  const ta = S.me.role === 'ta', { contacts } = S.me;
-  const s = sheet(`<h2>${h(ta ? 'reach' : 'whatsapp')}</h2><p class="muted">${h(ta ? 'reach_hint' : 'whatsapp_why')}</p>
-    <form data-do="save" data-tip="save_reach">${ta ? contactPicker(contacts) : line('whatsapp', t('whatsapp_user'), 'maxlength="60" dir="ltr"', contacts.whatsapp)}<button class="primary wide">${h('save')}</button></form>`, {
+  const { role, contacts } = S.me, { title, hint } = asks(role);
+  const s = sheet(`<h2>${h(title)}</h2><p class="muted">${h(hint)}</p>
+    <form data-do="save" data-tip="save_reach">${contactPicker(role, contacts)}<button class="primary wide">${h('save')}</button></form>`, {
     way: toggleWay,
-    save: async f => { if (await call('setPrefs', ta ? waysIn(f) : { whatsapp: f.elements.whatsapp.value }, f)) { s.close(); celebrate(); S.render(); } },
+    save: async f => { if (await call('setPrefs', waysIn(f), f)) { s.close(); celebrate(); S.render(); } },
   });
-  if (!ta) s.$('textarea').focus();
 }
 
 // What the site calls someone, and whether it speaks to a man or to a woman. Settles once the sheet is closed.
@@ -51,7 +51,7 @@ async function eraseSheet() {
   const ta = S.me.role === 'ta', courses = ta ? await call('courses') : [];
   if (!courses) return;
   const alone = courses.filter(c => c.tas === 1).map(c => isolate(c.name)), saved = new Set();
-  const files = () => courses.map((c, i) => row({ lead: avatar(c.name), title: named(c.name), sub: h('n_students', { n: c.students }), end: icon(saved.has(c.id) ? 'check' : 'download'), attrs: `data-do="excel_one" data-id="${c.id}" ${saved.has(c.id) ? 'data-saved' : ''}`, i })).join('');
+  const files = () => courses.map((c, i) => row({ lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: h('n_students', { n: c.students }), end: icon(saved.has(c.id) ? 'check' : 'download'), attrs: `data-do="excel_one" data-id="${c.id}" ${saved.has(c.id) ? 'data-saved' : ''}`, i })).join('');
   const ask = () => `<h2>${h('erase_ask')}</h2><p class="muted">${h(ta ? 'erase_ta' : 'erase_student')}</p>
     ${alone.length ? `<p class="note warn">${h('erase_courses', { names: listed(alone) })}</p>` : ''}
     ${courses.length ? `<p class="ask">${h('erase_files')}</p><div class="list files">${files()}</div>` : ''}
@@ -96,6 +96,7 @@ export async function account() {
   on.reach = reachSheet;
   on.call_me = callSheet;
   on.erase = eraseSheet;
+  on.photo = () => photoSheet({ title: 'photo_me', text: `photo_me_${me.role}`, now: face(me, 'xl'), has: !!me.photo, done: () => S.render() });
   on.figure = async input => {
     if (!await call('setPrefs', { figure: input.value })) return;
     S.me.figure = input.value;
@@ -113,25 +114,26 @@ export async function account() {
   on.wipe = async () => { if (await confirmSheet(t('wipe_ask'), t('wipe'), true)) { S.api.wipe(); S.me = null; remember(null); restart(); } };
   const steps = onApple() && !installed() && !S.api.preview;
   return `${topbar(h('account'))}
-    <section class="hero">${face(me, 'xl')}<h2>${bdi(me.name)}</h2><p><bdi dir="ltr">${esc(me.email)}</bdi></p><p class="id"><bdi dir="ltr">${esc(me.studentId || me.staffId)}</bdi></p></section>
+    <div class="split"><div>
+    <section class="hero">${photoButton(face(me, 'xl'))}<h2>${bdi(me.name)}</h2><p><bdi dir="ltr">${esc(me.email)}</bdi></p><p class="id"><bdi dir="ltr">${esc(me.studentId || me.staffId)}</bdi></p></section>
     <div class="list">
       ${row({ ic: 'user', title: h('call_me'), sub: h('call_as', { name }), end: icon('next'), attrs: 'data-do="call_me"', i: 0 })}
       ${row({ ic: 'bell', title: h('notifications'), sub: h('notify_hint'), end: lever(bell), attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}
       ${bell ? row({ ic: 'send', title: h('try_note'), sub: h('try_hint'), end: icon('next'), attrs: 'data-do="try"', i: 1 }) : ''}
       ${steps ? row({ ic: 'device', title: h('ios_title'), sub: h('ios_row'), end: icon('next'), attrs: 'data-do="steps"', i: 1 }) : ''}
-      ${row({ ic: 'chat', title: h(ta ? 'reach_mine' : 'whatsapp'), sub: Object.keys(me.contacts).length ? `<bdi dir="ltr">${esc(ta ? waysNamed(me.contacts) : me.contacts.whatsapp)}</bdi>` : h(ta ? 'reach_add' : 'whatsapp_add'), end: icon('next'), attrs: `data-do="reach" data-tip="reach_${me.role}"`, i: 2 })}
+      ${row({ ic: 'chat', title: h(asks(me.role).row), sub: Object.keys(me.contacts).length ? `<bdi dir="ltr">${esc(waysNamed(me.contacts))}</bdi>` : h(asks(me.role).add), end: icon('next'), attrs: `data-do="reach" data-tip="reach_${me.role}"`, i: 2 })}
       ${row({ ic: 'globe', title: h('language'), end: `<em>${esc(LANGS.find(l => l[0] === S.lang)[1])}</em>`, attrs: 'data-do="lang"', i: 2 })}
       ${row({ ic: 'quote', title: h('show_quotes'), sub: h('show_quotes_hint'), end: lever(me.quotes), attrs: `data-do="quotes" data-tip="${me.quotes ? 'quotes_on' : 'quotes_off'}" role="switch" aria-checked="${me.quotes}"`, i: 3 })}
       ${row({ ic: 'play', title: h('show_intro'), sub: h('show_intro_hint'), end: lever(me.intro), attrs: `data-do="intro" data-tip="${me.intro ? 'intro_on' : 'intro_off'}" role="switch" aria-checked="${me.intro}"`, i: 4 })}
-    </div>
-    <h3 class="section">${h('uni_links')}</h3>
+    </div></div><div>
+    <h3 class="section first">${h('uni_links')}</h3>
     <div class="list">${LINKS.filter(x => !x.only || x.only === me.role).map((x, i) => row({ ic: x.ic, title: h(x.title), sub: x.hint ? h(x.hint) : `<bdi dir="ltr">${x.sub}</bdi>`, end: icon('out'), tag: 'a', attrs: `href="${x.href}" target="_blank" rel="noopener"`, i })).join('')}</div>
     ${looksSection()}
     <h3 class="section">${h('look')}</h3>
     ${modes()}
     ${me.gender === 'female' ? `<h3 class="section">${h('your_figure')}</h3>${figurePicker(me.role, me.figure, 'data-on="figure"')}` : ''}
     <button class="wide soft" data-do="logout">${icon('exit')}${h('logout')}</button>
-    <button class="wide soft red" data-do="erase">${icon('trash')}${h('erase')}</button>
+    <button class="wide soft red" data-do="erase">${icon('trash')}${h('erase')}</button></div></div>
     ${S.api.preview ? `<p class="fine">${h('preview_note')}</p><button class="link" data-do="try_net">${h('try_net')}</button><button class="link" data-do="wipe">${h('wipe')}</button>` : ''}
     <p class="fine">${h('unofficial')}</p>`;
 }

@@ -1,11 +1,11 @@
 import { createServer } from 'node:http';
-import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, rename, mkdir, rm } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import webpush from 'web-push';
-import { run, isAction, emptyState, upgrade, signUp, adminAccount, dropAccount, approved, askReset, codeFits, resetStale, dueReminders, nextWake, KEPT, CONTACTS, AppError } from './public/core.js';
+import { run, isAction, emptyState, upgrade, signUp, adminAccount, dropAccount, approved, askReset, codeFits, resetStale, setPicture, picturesOf, maySee, dueReminders, nextWake, KEPT, CONTACTS, AppError } from './public/core.js';
 import { reminder, inviteNote, testNote, spokenTo } from './public/i18n.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
@@ -19,13 +19,41 @@ const scrypt = (pw, salt = randomBytes(16).toString('hex')) => ({ salt, hash: sc
 const checks = (pw, p) => !!p && timingSafeEqual(Buffer.from(scrypt(pw, p.salt).hash, 'hex'), Buffer.from(p.hash, 'hex'));
 const same = (a, b) => digest(String(a ?? '')) === digest(String(b ?? ''));
 
-/* ---------- storage: tx(fn) runs fn on a copy and keeps it only if fn asks to ---------- */
+/* ---------- pictures ---------- */
+const PICTURE = 130_000, WIDEST = 1024;   // bytes, and pixels to a side
+// A JPEG as it may be kept: of a modest size, and without what a camera writes beside the picture, such as the place it was taken. Anything else is null.
+export function cleanJpeg(bytes) {
+  if (bytes.length < 100 || bytes.length > PICTURE || bytes.readUInt16BE(0) !== 0xffd8) return null;
+  const kept = [bytes.subarray(0, 2)];
+  let at = 2, size = null;
+  while (at + 9 < bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1], end = at + 2 + bytes.readUInt16BE(at + 2);
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) size = [bytes.readUInt16BE(at + 5), bytes.readUInt16BE(at + 7)];
+    if (marker === 0xda) return size?.every(n => n > 0 && n <= WIDEST) ? Buffer.concat([...kept, bytes.subarray(at)]) : null;   // the picture itself, to the end
+    if (!(marker >= 0xe1 && marker <= 0xef) && marker !== 0xfe) kept.push(bytes.subarray(at, end));
+    at = end;
+  }
+  return null;
+}
+const readPicture = data => { const given = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+=*)$/.exec(String(data))?.[1]; return given ? cleanJpeg(Buffer.from(given, 'base64')) : null; };
+
+/* ---------- storage: tx(fn) runs fn on a copy and keeps it only if fn asks to; read(fn) only looks ---------- */
+// Pictures lie beside the state, each under a name of its own, so that the state stays small. fn is given them as `pics`.
+const filePics = dir => {
+  const held = new Map();
+  return {
+    put: async (id, bytes) => { if (!dir) return void held.set(id, bytes); await mkdir(dir, { recursive: true }); await writeFile(join(dir, id), bytes); },
+    get: async id => dir ? readFile(join(dir, id)).catch(() => null) : held.get(id) || null,
+    drop: async ids => { for (const id of ids) if (dir) await rm(join(dir, id), { force: true }); else held.delete(id); },
+  };
+};
 export function fileStore(file) {
   let state = file && existsSync(file) ? upgrade(JSON.parse(readFileSync(file, 'utf8'))) : emptyState(randomBytes(32).toString('hex'));
+  const pics = filePics(file && join(dirname(file), 'pictures'));
   let queue = Promise.resolve();
-  return { tx(fn) {
+  return { read: fn => fn(state, pics), tx(fn) {
     const job = queue.then(async () => {
-      const draft = structuredClone(state), out = await fn(draft);
+      const draft = structuredClone(state), out = await fn(draft, pics);
       if (out.dirty) {
         state = draft;
         if (file) { await mkdir(dirname(file), { recursive: true }); await writeFile(file + '.tmp', JSON.stringify(state)); await rename(file + '.tmp', file); }
@@ -38,24 +66,36 @@ export function fileStore(file) {
 // One locked row holds the whole state: enough for a pilot, to be split into tables before wider use.
 export function pgStore(connect) {
   let ready;
-  return { async tx(fn) {
+  const pics = db => ({
+    put: (id, bytes) => db.query('insert into app_pictures values ($1, $2)', [id, bytes]),
+    get: async id => { const row = (await db.query('select bytes from app_pictures where id = $1', [id])).rows[0]; return row ? Buffer.from(row.bytes) : null; },
+    drop: async ids => { if (ids.length) await db.query('delete from app_pictures where id = any($1)', [ids]); },
+  });
+  async function open(job) {
     const db = await connect();
     try {
       ready ||= (async () => {
         await db.query('create table if not exists app_state (id int primary key, doc jsonb not null)');
-        await db.query('alter table app_state enable row level security');
+        await db.query('create table if not exists app_pictures (id text primary key, bytes bytea not null)');
+        for (const table of ['app_state', 'app_pictures']) await db.query(`alter table ${table} enable row level security`);
         await db.query('insert into app_state values (1, $1) on conflict do nothing', [JSON.stringify(emptyState(randomBytes(32).toString('hex')))]);
       })().catch(e => { ready = null; throw e; });
       await ready;
+      return await job(db);
+    } finally { db.release?.(); }
+  }
+  return {
+    read: fn => open(async db => fn(upgrade((await db.query('select doc from app_state where id = 1')).rows[0].doc), pics(db))),
+    tx: fn => open(async db => {
       await db.query('begin');
       try {
         const state = upgrade((await db.query('select doc from app_state where id = 1 for update')).rows[0].doc);
-        const out = await fn(state);
+        const out = await fn(state, pics(db));
         if (out.dirty) await db.query('update app_state set doc = $1 where id = 1', [JSON.stringify(state)]);
         await db.query('commit'); return out;
       } catch (e) { await db.query('rollback'); throw e; }
-    } finally { db.release?.(); }
-  } };
+    }),
+  };
 }
 
 /* ---------- notifications ---------- */
@@ -153,9 +193,9 @@ export function createHandler({ store, clock = null, admin = null, now = () => D
     return out.after ? await out.after() : {};
   }
 
+  const whose = (s, sid) => { const login = s.logins[sid ? digest(sid) : '']; return login && login.until >= now() && (login.user !== 'admin' || bossStands(s)) ? s.users.find(u => u.id === login.user) : null; };
   function route(s, path, body, sid, ip, secure) {
-    const login = s.logins[sid ? digest(sid) : ''];
-    const me = login && login.until >= now() && (login.user !== 'admin' || bossStands(s)) ? s.users.find(u => u.id === login.user) : null;
+    const me = whose(s, sid);
     if (path === 'status') return reply(200, { closed: !boss });
     if (path === 'signup') {
       const key = `${ip}|signup`;
@@ -212,6 +252,15 @@ export function createHandler({ store, clock = null, admin = null, now = () => D
       s.audit.push({ at: now(), by: me.id, what: 'erase' });
       return reply(200, { ok: true }, { dirty: true, cookie: 'sid=; Max-Age=0; Path=/' });
     }
+    // A picture for the account, or for a course of theirs. Without one, the picture that is there goes.
+    if (path === 'picture') {
+      const key = `${me.id}|picture`, bytes = body.data ? readPicture(body.data) : null, id = bytes ? randomBytes(16).toString('hex') : '';
+      if (body.data && !bytes) return reply(400, { error: 'bad_picture' });
+      if (hits(s, key) >= 30) return reply(429, { error: 'too_many' });
+      setPicture(s, me.id, body.course, id);
+      hit(s, key);
+      return reply(200, { result: id }, { dirty: true, ...(id ? { picture: [id, bytes] } : {}) });
+    }
     if (path === 'rpc') {
       // Course codes and staff IDs cannot be guessed at speed.
       const name = String(body.name), key = `${me.id}|join`, guess = ['joinCourse', 'findTa', 'inviteTa'].includes(name);
@@ -255,20 +304,35 @@ export function createHandler({ store, clock = null, admin = null, now = () => D
     return reply(404, { error: 'not_found' });
   }
 
+  // Whoever may not see a picture is told the same as if it were not there.
+  async function picture(id, sid, res) {
+    const bytes = id && await store.read(async (s, pics) => { const me = whose(s, sid); return me && maySee(s, me.id, id) ? pics.get(id) : null; });
+    if (!bytes) { res.writeHead(404, { ...SECURITY, 'cache-control': 'no-store' }); return res.end(); }
+    res.writeHead(200, { ...SECURITY, 'content-type': 'image/jpeg', 'content-length': bytes.length, 'cross-origin-resource-policy': 'same-origin', 'cache-control': 'private, max-age=31536000, immutable' });   // another picture has another name
+    res.end(bytes);
+  }
+
   async function handle(req, res) {
     const send = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY, ...headers }); res.end(JSON.stringify(body)); };
     try {
       const url = new URL(req.url, 'http://x');
       const path = url.searchParams.get('p') ?? url.pathname.replace(/^\/api\//, ''); // ?p= is set by the Vercel rewrite
+      const sid = /(?:^|; )sid=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
+      if (req.method === 'GET' && path.startsWith('pic-')) return await picture(/^pic-([a-f0-9]{32})$/.exec(path)?.[1], sid, res);
       // JSON-only POSTs plus SameSite=Strict cookies block cross-site requests.
       if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) return send(405, { error: 'bad_input' });
       let body = req.body;
       if (body === undefined) { let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 200_000) return send(413, { error: 'bad_input' }); } body = JSON.parse(raw || '{}'); }
       body = body && typeof body === 'object' ? body : {};
-      const sid = /(?:^|; )sid=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
       const hosted = !!process.env.VERCEL;
       const ip = hosted ? String(req.headers['x-forwarded-for']).split(',')[0] : req.socket.remoteAddress;
-      let out = await store.tx(s => wind(s, route(s, path, body, sid, ip, hosted)));
+      let out = await store.tx(async (s, pics) => {
+        const before = picturesOf(s), done = route(s, path, body, sid, ip, hosted), used = new Set(picturesOf(s)), gone = before.filter(id => !used.has(id));
+        // A picture that nobody has any more goes in the same step: replaced, taken off, or its account or course is gone.
+        if (done.picture) await pics.put(...done.picture);
+        if (gone.length) await pics.drop(gone);
+        return wind(s, done);
+      });
       // Calls to outside services happen after the data is saved and unlocked.
       if (out.after) out = { ...out, ...await out.after() };
       send(out.status, out.body, out.cookie ? { 'set-cookie': out.cookie } : {});

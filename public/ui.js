@@ -1,6 +1,6 @@
 // State and the building blocks every screen uses: toasts, bottom sheets, pickers, avatars, the camera.
 import { translate, speak, spokenTo, knownLang, LANGS } from './i18n.js';
-import { esc } from './util.js';
+import { esc, initials } from './util.js';
 import { icon } from './icons.js';
 import { FIGURES_OF, NAME } from './core.js';
 import { TIPS } from './tips.js';
@@ -31,8 +31,8 @@ export const listed = parts => parts.join(S.lang === 'ar' ? '، ' : ', ');
 export const ENGLISH_INPUT = 'dir="ltr" lang="en" autocapitalize="words" spellcheck="false"';
 // For boxes that nothing should fill in by itself. Where an attribute is there twice, the first one counts.
 export const QUIET = 'data-line rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"';
-// Your figure in the opening, as a round picture. Whoever has none yet gets their letters.
-export const face = (me, cls = '') => { const src = portrait(me.role, me.figure); return src ? `<span class="avatar ${cls}"><img src="${src}" alt=""></span>` : avatar(me.name, cls); };
+// You: your own picture, or else your figure in the opening. Whoever has neither yet gets their letters.
+export const face = (me, cls = '') => { const src = !me.photo && portrait(me.role, me.figure); return src ? `<span class="avatar ${cls}"><img src="${src}" alt=""></span>` : avatar(me.name, cls, me.photo); };
 // A man or a woman, and for a woman which of two figures. Native radios, so forms and screen readers know them.
 const person = (role, f) => `<img src="${portrait(role, f)}" alt="">`;
 export const genderPicker = (role, picked, attrs) => `<div class="genders" role="radiogroup" aria-label="${h('gender')}">${Object.entries(FIGURES_OF).map(([g, figures]) => `<label data-tip="gender"><input type="radio" name="gender" value="${g}" ${g === picked ? 'checked' : ''} ${attrs}><span class="pile" aria-hidden="true">${figures.map(f => person(role, f)).join('')}</span><b>${h('gender_' + g)}</b></label>`).join('')}</div>`;
@@ -116,11 +116,13 @@ export function banner(title, body, note = '') {
 /* ---------- pieces ---------- */
 // Everyone and every course keeps one of eight flat colours, here and wherever else it stands.
 export const colorOf = name => `c${[...String(name || '?').trim()].reduce((a, c) => a + c.codePointAt(0), 0) % 8}`;
-export const avatar = (name, cls = '') => {
-  const text = String(name || '?').trim();
-  const words = text.split(/\s+/).filter(w => /^[\p{L}\p{N}]/u.test(w)), letters = /^[A-Za-zА-Яа-я]/.test(text) && words[1] ? words[0][0] + words[1][0] : [...text][0];   // "(trial)" is not a name
-  return `<span class="avatar ${colorOf(name)} ${cls}" aria-hidden="true">${esc(letters.toUpperCase())}</span>`;
+// The letters stand behind the picture, if there is one, and show again should it fail to load.
+export const avatar = (name, cls = '', photo = '', letters = initials(name)) => {
+  return `<span class="avatar ${colorOf(name)} ${cls}" aria-hidden="true">${letters.length > 2 ? `<b class="of${letters.length}">${esc(letters)}</b>` : esc(letters)}${photo ? `<img class="photo" src="${esc(S.api.pic(photo))}" alt="" loading="lazy" decoding="async">` : ''}</span>`;
 };
+addEventListener('error', e => { if (e.target.matches?.('img.photo')) e.target.remove(); }, true);
+// A course, by the first letter of each of its words.
+export const courseTile = (name, cls, photo) => avatar(name, cls, photo, initials(name, 4));
 // The other language, one tap away on every page.
 const otherLang = () => LANGS.find(l => l[0] !== S.lang);
 export const langButton = (cls = 'round') => `<button class="${cls} lang" data-do="lang" lang="${otherLang()[0]}" aria-label="${esc(otherLang()[1])}">${cls === 'round' ? { ar: 'ع', en: 'EN' }[otherLang()[0]] : `${icon('globe')}${esc(otherLang()[1])}`}</button>`;
@@ -142,6 +144,8 @@ export const line = (name, label, attrs = '', value = '') => `<label class="fiel
 const holdHint = () => `<p class="hold-hint" data-tip="hint_self">${icon('press')}<span>${h('hold_hint')}</span></p>`;
 const credit = () => `<p class="credit"><span>${h('credit')}</span><a href="https://wa.me/7med_reda" target="_blank" rel="noopener" dir="ltr" aria-label="${h('credit_chat')}">${icon('chat')}@7med_reda</a></p>`;
 export const foot = () => `<div class="foot">${holdHint()}${credit()}</div>`;
+// Wide enough to show more than one thing beside the other: a tablet or a computer. wide.css draws the same line.
+export const roomy = matchMedia('(min-width: 720px)');
 // A picture in a thin ring, for a page with nothing in it.
 export const ring = name => `<i class="ring">${icon(name)}</i>`;
 export const empty = (iconName, text, extra = '') => `<div class="empty">${ring(iconName)}<p>${esc(text)}</p>${extra}</div>`;
@@ -237,10 +241,10 @@ export async function renderTab(tabs) {
 
 /* ---------- bottom sheets ---------- */
 const open = [];
-export function sheet(html, handlers = {}, { onClose } = {}) {
+export function sheet(html, handlers = {}, { onClose, large } = {}) {
   const wrap = document.createElement('div');
-  wrap.className = 'sheet-wrap';
-  wrap.innerHTML = `<button class="scrim" data-close aria-label="${h('close')}" tabindex="-1"></button><div class="sheet" role="dialog" aria-modal="true"><div class="grip"><i></i></div><div class="sheet-body">${html}</div></div>`;
+  wrap.className = `sheet-wrap ${large ? 'large' : ''}`;
+  wrap.innerHTML = `<button class="scrim" data-close aria-label="${h('close')}" tabindex="-1"></button><div class="sheet" role="dialog" aria-modal="true"><div class="grip"><i></i></div><button class="round shut-sheet" data-close aria-label="${h('close')}">${icon('x')}</button><div class="sheet-body">${html}</div></div>`;
   document.body.append(wrap);
   const panel = wrap.querySelector('.sheet');
   const api = {

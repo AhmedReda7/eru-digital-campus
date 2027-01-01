@@ -52,6 +52,8 @@ boot({
   reset: v => post('reset', v),
   erase: v => post('erase', v),
   logout: async () => post('logout', { endpoint: (await current().catch(() => null))?.endpoint }),
+  picture: v => post('picture', v).then(d => d.result),
+  pic: id => `api/pic-${id}`,
   call: (name, args) => post('rpc', { name, args }).then(d => d.result),
 });
 // Also keeps a page to show when the site is opened without internet.

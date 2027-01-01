@@ -32,6 +32,9 @@ function casting(me) {
   return cast;
 }
 
+// The two of the last opening, for whatever shows them again.
+export const lastCast = () => read('localStorage', LAST, {});
+
 // On opening the site: once per visit, unless whoever is signed in here turned it off.
 export function intro() {
   const who = read('localStorage', WHO, null);

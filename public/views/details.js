@@ -2,6 +2,7 @@
 import { S, on, t, h, esc, icon, bdi, listed, sheet, confirmSheet, call, avatar, toast, QUIET } from '../ui.js';
 import { WEEKS, MIDTERM } from '../core.js';
 import { standing } from '../workbook.js';
+import { waysOf, discordSheet } from '../contact.js';
 import { bonusAsk, bonusSheet } from './bonus.js';
 
 // A week was held if anyone came. Whoever did not come to it missed it, except in the week that is still going on.
@@ -40,18 +41,19 @@ export function detailsSheet(c, p, { changed = () => {}, manage } = {}) {
   const absences = () => { const list = missedBy(c, p); return list.length ? h('missed_weeks', { list: listed(list) }) : h('missed_none'); };
 
   const parts = { facts, marks, bonus: () => bonusAsk(c, p), absences, weeks };
-  const s = sheet(`<section class="hero small">${avatar(p.name, 'xl')}<h2>${bdi(p.name)}</h2><p dir="ltr">${esc(p.id)}</p></section>
+  const s = sheet(`<div class="split three"><div><section class="hero small">${avatar(p.name, 'xl', p.photo)}<h2>${bdi(p.name)}</h2><p dir="ltr">${esc(p.id)}</p></section>
     <div class="chips center" data-part="facts">${facts()}</div>
     ${manage ? `<p class="hint center">${h(p.member ? 'is_member' : 'not_member')}</p>` : ''}
-    ${p.whatsapp ? `<a class="wa wide" href="https://wa.me/${esc(p.whatsapp)}" target="_blank" rel="noopener">${icon('chat')}<span>${h('message_student')}</span></a>` : ''}
-    <h3 class="section">${h('grades')}</h3>
-    ${c.items.length ? `<div class="marks" data-part="marks">${marks()}</div><div data-part="bonus">${bonusAsk(c, p)}</div>` : `<p class="muted center">${h('no_items')}</p><a class="wide soft" href="#/items/${c.id}">${h('step_items')}</a>`}
-    <h3 class="section">${h('attendance')}</h3>
+    ${Object.keys(p.contacts).length ? `<div class="reach"><h3>${h('reach_them')}</h3>${waysOf(p.contacts, p.name)}</div>` : ''}</div>
+    <div><h3 class="section first">${h('grades')}</h3>
+    ${c.items.length ? `<div class="marks" data-part="marks">${marks()}</div><div data-part="bonus">${bonusAsk(c, p)}</div>` : `<p class="muted center">${h('no_items')}</p><a class="wide soft" href="#/items/${c.id}">${h('step_items')}</a>`}</div>
+    <div><h3 class="section">${h('attendance')}</h3>
     <p class="absences" data-tip="fact_missed" data-part="absences">${absences()}</p>
     <ol class="weeks" data-part="weeks" aria-label="${h('attendance')}">${weeks()}</ol>
-    <p class="hint center">${h('weeks_hint')}</p>
+    <p class="hint center">${h('weeks_hint')}</p></div></div>
     ${manage ? `<button class="wide soft red apart" data-do="remove" data-tip="remove_student">${icon('trash')}${h('remove_student')}</button>
     ${p.member ? `<button class="link" data-do="unlink">${h('not_theirs')}</button>` : ''}` : ''}`, {
+    discord: discordSheet,
     edit_mark: b => { editing = b.dataset.id; draw(); const box = s.$('textarea[name=score]'); box.focus(); box.select(); },
     // An empty box takes the mark away.
     save_mark: async f => {
@@ -80,7 +82,7 @@ export function detailsSheet(c, p, { changed = () => {}, manage } = {}) {
       if (!await confirmSheet(t('remove_ask', { name: p.name }), t('remove_student'), true)) return;
       if (await call('removeStudent', { course: c.id, student: p.id })) { s.close(); manage(); }
     },
-  });
+  }, { large: true });
   const take = (r, what) => { Object.assign(p, r.record); latest = what; navigator.vibrate?.(30); changed(); };
   // Only the parts that show numbers are drawn again, so the sheet stays where it was scrolled to. A mark that is being typed is kept.
   const draw = () => {

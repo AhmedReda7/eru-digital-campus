@@ -29,6 +29,34 @@ export function personOf(name, people, lang) {
   };
 }
 
+const GREAT = .85;   // the part of all marks that counts as very good
+// What is praised: every item with its full mark, by name, or marks that are very good taken together.
+export function praise(items) {
+  const marked = items.filter(x => x.max && x.score !== null), full = marked.filter(x => x.score >= x.max), sum = key => marked.reduce((n, x) => n + x[key], 0);
+  return { full, great: marked.length > 1 && sum('score') >= GREAT * sum('max') };
+}
+export const CLOSEST = 4;   // how far into a picture one may go
+// What the frame shows of a picture: a square of it, from the whole of its short side down to a quarter of that, and never past an edge.
+export function framing(w, tall) {
+  const short = Math.min(w, tall), view = { zoom: 1, x: w / 2, y: tall / 2 };
+  const side = () => short / view.zoom, within = (v, all) => Math.max(side() / 2, Math.min(all - side() / 2, v));
+  const settle = () => { view.x = within(view.x, w); view.y = within(view.y, tall); };
+  return {
+    view,
+    square: () => ({ x: view.x - side() / 2, y: view.y - side() / 2, side: side() }),
+    zoom(to) { view.zoom = Math.max(1, Math.min(CLOSEST, to)); settle(); },
+    // Moves the picture by a part of the frame.
+    move(across, down) { view.x -= across * side(); view.y -= down * side(); settle(); },
+  };
+}
+
+// The first letters of a name: of a person's first two words, and of every word of a course but the little ones, the way courses are shortened (OOP, DSA). "(trial)" is not a name.
+const LITTLE = /^(?:an?|and|at|by|for|in|of|on|or|the|to|with)$/i;
+export function initials(name, most = 2) {
+  const words = String(name || '?').trim().split(/[\s/&_-]+/).filter(w => /^[\p{L}\p{N}]/u.test(w)), big = most > 2 ? words.filter(w => !LITTLE.test(w)) : words;
+  return ((big.length ? big : words).slice(0, most).map(w => [...w][0]).join('') || [...String(name || '?').trim()][0]).toUpperCase();
+}
+
 // How a student reads an assistant's name. Whoever wrote a title of their own keeps it.
 export const eng = name => /^(?:eng|dr|prof)\b/i.test(name) ? name : `Eng. ${name}`;
 // The code inside a course's link, or inside the whole message that carries the link.

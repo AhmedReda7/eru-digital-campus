@@ -1,5 +1,5 @@
 // Recording: attendance (by ID, by scanning or from the names) and scores (by ID).
-import { S, on, tell, t, h, esc, icon, bdi, named, isolate, call, pick, sheet, confirmSheet, celebrate, toast, topbar, empty, avatar, searchBox, renderTab, renderKeeping, scanner, stopCamera, still, QUIET, $, $$ } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, named, isolate, call, pick, sheet, confirmSheet, celebrate, toast, topbar, empty, ring, avatar, searchBox, renderTab, renderKeeping, scanner, stopCamera, still, QUIET, $, $$ } from '../ui.js';
 import { WEEKS, MIDTERM, OPEN_WEEKS, digits } from '../core.js';
 import { itemGroup, standing } from '../workbook.js';
 import { bonusAsk, bonusSheet } from './bonus.js';
@@ -26,7 +26,7 @@ const line = (text, bad) => text ? `<p class="${bad ? 'alert' : 'hint'} center">
 const searching = () => `<p class="searching">${icon('search')}<span>${h('searching')}</span><b aria-hidden="true">${'<i>.</i>'.repeat(5)}</b></p>`;
 // No match yet: still typing, or a whole ID that nobody on the list has.
 const notFound = (c, value) => !value.trim() ? '' : missing(c, value) ? line(t('not_in_list'), true) : searching();
-const head = (name, id) => `<div class="who-head">${avatar(name)}<div class="grow"><h2>${bdi(name)}</h2><p class="id"><bdi dir="ltr">${esc(id)}</bdi></p></div></div>`;
+const head = (name, id, photo) => `<div class="who-head">${avatar(name, '', photo)}<div class="grow"><h2>${bdi(name)}</h2><p class="id"><bdi dir="ltr">${esc(id)}</bdi></p></div></div>`;
 // Another ID that goes on from what is typed, so the typing may not be over.
 const longer = (c, p) => c.students.some(x => x !== p && x.id.toLowerCase().startsWith(p.id.toLowerCase()));
 const needStudents = (id, title) => `${topbar(h(title), { back: `#/course/${id}` })}${empty('people', t('no_students'), `<a class="btn primary" href="#/students/${id}">${h('step_students')}</a>`)}`;
@@ -35,6 +35,9 @@ const needStudents = (id, title) => `${topbar(h(title), { back: `#/course/${id}`
 const idBox = () => `<div class="idbox"><textarea id="lookup" data-on="find" maxlength="20" inputmode="numeric" enterkeyhint="done" placeholder=" " dir="ltr" aria-label="${h('student_number')}" ${QUIET}></textarea><i data-hint="${h('type_id')}"></i></div>`;
 // Bonus that no longer fits under a mark goes back to the student, and the assistant hears of it.
 const tellBack = r => { if (r.back) toast(t('bonus_returned', { n: r.back })); };
+
+// Where there are two columns, the second says what will come up in it while it is empty.
+const awaiting = () => `<div class="await">${ring('user')}<p>${h('student_here')}</p></div>`;
 
 // Three ways to record attendance: type an ID, scan a code, or pick from everyone's names.
 const WAYS = [['id', 'card', 'by_id'], ['qr', 'qr', 'by_qr'], ['names', 'people', 'by_names']];
@@ -58,7 +61,7 @@ export async function attend(id) {
     const chips = [w.bonus ? `<button class="chip green pop" data-do="undo" data-k="bonus" aria-label="${h('undo_bonus')}"><bdi dir="ltr">+${w.bonus}</bdi> ${h('bonus')}${icon('x')}</button>` : '',
       ...placesOf(w).map(([from, n]) => `<button class="chip red pop" data-do="undo" data-k="minus" data-from="${from}" aria-label="${h('undo_minus')} ${h('taken_from', { name: placeName(from) })}"><bdi dir="ltr">−${n}</bdi> ${h('taken_from', { name: placeName(from) })}${icon('x')}</button>`)].join('');
     // A code can be held up by someone else, so the face is checked before anything is recorded.
-    return `<div class="who-card">${head(current.name, current.id)}${mode === 'qr' && !w.present ? `<p class="sure">${icon('eye')}<span>${h('make_sure')}</span></p>` : ''}<div class="chips center">${chips}</div>
+    return `<div class="who-card">${head(current.name, current.id, current.photo)}${mode === 'qr' && !w.present ? `<p class="sure">${icon('eye')}<span>${h('make_sure')}</span></p>` : ''}<div class="chips center">${chips}</div>
       <button class="wide submit ${w.present ? 'done' : ''}" data-do="present" data-tip="${w.present ? 'present_done' : 'present'}">${icon('check')}<span>${h(w.present ? 'submitted' : 'submit_attendance')} · ${h('week_n', { n: week() })}</span></button>
       <div class="two"><button class="adjust minus" data-do="minus">${icon('minus')}${h('minus')}</button><button class="adjust bonus" data-do="bonus">${icon('plus')}${h('bonus')}</button></div>
       <button class="wide soft" data-do="details">${icon('chart')}${h('all_marks')}</button>${bonusAsk(c, current)}${mode === 'qr' ? onward() : ''}</div>`;
@@ -70,7 +73,7 @@ export async function attend(id) {
     if (animate && current) box.firstElementChild.classList.add('pop-in');
   };
   // Everyone by ID, each with what this week holds and a tick of their own.
-  const nameRow = p => { const w = inWeek(p); return `<li class="${w.present ? 'on' : ''}" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"><button class="row-item" data-do="open" data-tip="open_student" data-id="${esc(p.id)}">${avatar(p.name)}<span class="grow"><strong>${named(p.name)}</strong><small>${bdi(p.id)}${w.bonus ? ` <em class="up" dir="ltr">+${w.bonus}</em>` : ''}${w.minus ? ` <em class="down" dir="ltr">−${w.minus}</em>` : ''}</small></span></button>
+  const nameRow = p => { const w = inWeek(p); return `<li class="${w.present ? 'on' : ''}" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"><button class="row-item" data-do="open" data-tip="open_student" data-id="${esc(p.id)}">${avatar(p.name, '', p.photo)}<span class="grow"><strong>${named(p.name)}</strong><small>${bdi(p.id)}${w.bonus ? ` <em class="up" dir="ltr">+${w.bonus}</em>` : ''}${w.minus ? ` <em class="down" dir="ltr">−${w.minus}</em>` : ''}</small></span></button>
     <button class="tick" data-do="tick" data-id="${esc(p.id)}" aria-pressed="${w.present}" aria-label="${h('submit_attendance')}: ${esc(p.name)}">${icon('check')}</button></li>`; };
   const names = () => c.students.map(nameRow).join('');
   const changed = p => {
@@ -169,19 +172,20 @@ export async function attend(id) {
   on.after = () => { if (mode === 'names') return; show(); $('#lookup')?.addEventListener('focus', e => e.target.select()); if (mode === 'id' && keys()) $('#lookup')?.focus(); };
 
   const ways = {
-    id: () => `${idBox()}<div id="student" aria-live="polite"></div>
+    id: () => `${idBox()}</div><div><div id="student" aria-live="polite"></div>
       <div class="why" data-tip="why_id"><strong>${icon('fast', true)}${h('by_id_best')}</strong><ul><li>${h('by_id_1')}</li><li>${h('by_id_2')}</li></ul></div>`,
     qr: () => `<div id="cam" class="cam" hidden></div><button class="wide primary camera" data-do="camera">${icon('scan')}${h('open_camera')}</button>
       <button class="wide no-net" data-do="no_net">${icon('wifi_off')}${h('no_net_student')}</button>
-      <p class="hint center">${h('qr_kept_hint')}</p>
-      <div id="student" aria-live="polite"></div>`,
-    names: () => `${c.students.length > 8 ? searchBox() : ''}<p class="note center tap-hint">${icon('press')}${h('names_hint')}</p><ol id="names" class="names">${names()}</ol>`,
+      <p class="hint center">${h('qr_kept_hint')}</p></div>
+      <div><div id="student" aria-live="polite"></div>${awaiting()}`,
+    names: () => `${c.students.length > 8 ? searchBox() : ''}<p class="note center tap-hint">${icon('press')}${h('names_hint')}</p></div><div><ol id="names" class="names">${names()}</ol>`,
   };
   return `${topbar(h('attendance'), { back: `#/course/${id}` })}
+    <div class="split ${mode === 'names' ? 'side' : 'even'}"><div>
     <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('came_n')}</span><bdi>${esc(c.name)}</bdi></p>
     <div class="tabline">${WAYS.map(([v, ic, label]) => `<button data-do="mode" data-tip="mode_${v}" data-v="${v}" class="${mode === v ? 'on' : ''}" aria-pressed="${mode === v}">${icon(ic)}${h(label)}</button>`).join('')}</div>
     <button class="week-bar" data-do="week"><span>${h('week')}</span><b>${week()}</b><em>${h('change')}${icon('down')}</em></button>
-    ${ways[mode]()}`;
+    ${ways[mode]()}</div></div>`;
 }
 
 export async function grade(id) {
@@ -200,7 +204,7 @@ export async function grade(id) {
   };
   const card = () => {
     const have = current.scores[item().id];
-    return `<div class="who-card">${head(current.name, current.id)}
+    return `<div class="who-card">${head(current.name, current.id, current.photo)}
       <form data-do="save" data-tip="save_score"><label class="scorebox"><textarea name="score" inputmode="decimal" enterkeyhint="done" dir="ltr" maxlength="6" required aria-label="${h('score')}" placeholder="—" ${QUIET}></textarea>${item().max ? `<span dir="ltr">/ ${item().max}</span>` : ''}</label>
       ${have !== undefined ? `<p class="note">${h('already', { score: have })}</p>${sum()}` : ''}<button class="wide submit">${icon('check')}${h('submit_score')}</button></form>
       ${have !== undefined ? bonusAsk(c, current) : ''}</div>`;
@@ -262,6 +266,6 @@ export async function grade(id) {
 
   return `${topbar(h('grades'), { back: `#/course/${id}` })}
     <div class="chips scroll">${c.items.map(i => `<button class="chip-btn ${i.id === item().id ? 'on' : ''}" data-do="item" data-tip="pick_item" data-id="${i.id}" aria-pressed="${i.id === item().id}">${bdi(i.name)}</button>`).join('')}</div>
-    <p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('recorded')}</span><bdi>${esc(c.name)}</bdi></p>
-    ${idBox()}<div id="student" aria-live="polite"></div>`;
+    <div class="split even"><div><p class="tally"><b id="count">${count()}</b><span>/ ${c.students.length} ${h('recorded')}</span><bdi>${esc(c.name)}</bdi></p>
+    ${idBox()}</div><div><div id="student" aria-live="polite"></div>${awaiting()}</div></div>`;
 }

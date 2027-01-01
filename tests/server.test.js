@@ -4,7 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createServer } from 'node:http';
 import { createECDH, randomBytes } from 'node:crypto';
 import webpush from 'web-push';
-import { createApp, fileStore, pgStore, pushTarget, pushOptions, fromEnv } from '../server.js';
+import { createApp, fileStore, pgStore, cleanJpeg, pushTarget, pushOptions, fromEnv } from '../server.js';
 
 const pglite = () => { const db = new PGlite(); let q = Promise.resolve(); return pgStore(async () => { let release; const prev = q; q = new Promise(r => release = r); await prev; return { query: (s, p) => db.query(s, p), release }; }); };
 const password = () => 'pw-' + Math.random().toString(36).slice(2);
@@ -81,6 +81,49 @@ for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglit
 
   await post('logout', {}, stu.cookie);
   assert.equal((await rpc(stu.cookie, 'me')).status, 401);
+});
+
+// A JPEG's own headers around a few bytes that stand for the picture. `beside` is what a camera writes into it.
+const part = (marker, body) => Buffer.concat([Buffer.from([0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 255]), body]);
+const jpeg = ({ w = 320, h = 320, beside = '', size = 300 } = {}) => Buffer.concat([Buffer.from([0xff, 0xd8]), part(0xe0, Buffer.from([...Buffer.from('JFIF'), 0, 1, 1, 0, 0, 1, 0, 1, 0, 0])), ...(beside ? [part(0xe1, Buffer.from(beside)), part(0xfe, Buffer.from(beside))] : []),
+  part(0xc0, Buffer.from([8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0])), part(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.alloc(size, 7), Buffer.from([0xff, 0xd9])]);
+const sent = bytes => `data:image/jpeg;base64,${bytes.toString('base64')}`;
+
+test('a picture is kept small, and without what a camera writes beside it', () => {
+  const plain = cleanJpeg(jpeg()), told = jpeg({ beside: 'Exif GPS 30.1, 31.7' });
+  assert.ok(plain.equals(jpeg()) && told.includes('GPS') && cleanJpeg(told).equals(jpeg()));
+  for (const bad of [Buffer.from('<svg onload=alert(1)>'.repeat(20)), jpeg({ w: 5000 }), jpeg({ h: 0 }), jpeg({ size: 140_000 }), jpeg().subarray(0, 40), Buffer.alloc(400, 0xff), Buffer.alloc(0)]) assert.equal(cleanJpeg(bad), null);
+});
+
+for (const [label, make] of [['file', () => fileStore(null)], ['postgres', pglite]]) test(`${label}: a picture is shown to those who may see it, and goes with its owner`, async t => {
+  const store = make(), { base, post, rpc, join } = await start(t, { store });
+  const see = async (id, cookie = '') => { const r = await fetch(`${base}/api/pic-${id}`, { headers: { cookie } }); return r.status === 200 ? Buffer.from(await r.arrayBuffer()) : r.status; };
+  const ta = (await join({ role: 'ta', email: 'ta@eru.test' })).cookie, pw = password(), stu = (await join({ role: 'student', email: 's@eru.test', password: pw })).cookie, stranger = (await join({ role: 'student', email: 'x@eru.test' })).cookie;
+  const course = (await rpc(ta, 'createCourse', { name: 'DS' })).body.result.id;
+  const put = async (cookie, data, more) => (await post('picture', { data, ...more }, cookie)).body;
+  const face = (await put(stu, sent(jpeg({ beside: 'GPS' })))).result, cover = (await put(ta, sent(jpeg({ w: 200 })), { course })).result;
+  assert.match(face, /^[a-f0-9]{32}$/);
+  assert.ok((await see(face, stu)).equals(jpeg()));
+  assert.deepEqual([await see(face), await see(face, ta), await see(cover, stu), await see('0'.repeat(32), stu), await see('..%2F..%2Fstate-2', stu)], [404, 404, 404, 404, 404]);   // not on the list yet
+  await rpc(ta, 'addStudents', { course, text: `${(await rpc(stu, 'me')).body.result.studentId} Mariam Adel` });
+  assert.ok((await see(face, ta)).equals(jpeg()) && (await see(cover, stu)).equals(jpeg({ w: 200 })));
+  assert.deepEqual([await see(face, stranger), await see(cover, stranger)], [404, 404]);
+  const head = await fetch(`${base}/api/pic-${face}`, { headers: { cookie: stu } });
+  assert.deepEqual(['content-type', 'cache-control', 'x-content-type-options', 'cross-origin-resource-policy'].map(k => head.headers.get(k)), ['image/jpeg', 'private, max-age=31536000, immutable', 'nosniff', 'same-origin']);
+
+  // What is not a picture is refused, and so is changing what is not yours. The one that stood there stays.
+  for (const bad of ['x', 'data:image/svg+xml;base64,PHN2Zz4=', sent(Buffer.from('hello'.repeat(50)))]) assert.deepEqual(await put(stu, bad), { error: 'bad_picture' });
+  assert.deepEqual([await put(stu, sent(jpeg()), { course }), await put('', sent(jpeg()))], [{ error: 'forbidden' }, { error: 'auth' }]);
+  assert.equal((await rpc(stu, 'me')).body.result.photo, face);
+
+  // Another one takes its place, and what nobody has any more is gone for good.
+  const kept = ids => store.read(async (_, pics) => Promise.all(ids.map(async id => !!await pics.get(id))));
+  const next = (await put(stu, sent(jpeg({ w: 100 })))).result;
+  assert.deepEqual([next === face, await see(face, stu), await kept([face, next, cover])], [false, 404, [false, true, true]]);
+  await put(ta, '', { course });
+  assert.deepEqual([(await rpc(ta, 'courses')).body.result[0].photo, await kept([cover])], ['', [false]]);
+  await post('erase', { password: pw }, stu);
+  assert.deepEqual(await kept([next]), [false]);
 });
 
 test('the pages and the opening are served with their types', async t => {

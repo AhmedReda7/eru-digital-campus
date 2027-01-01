@@ -1,0 +1,239 @@
+/* A tablet, from 720 pixels across, and a computer, from 960: two things beside each other, lists as cards, dialogs in the middle of the page, and the whole week at once.
+   Everything in this file stands inside a rule for the width, so a phone takes none of it, and neither do the small phones that show the looks (see views/looks.js).
+   ui.js and schedule.js draw the same line at 720 for what the page itself does differently. */
+
+@media (min-width: 720px) {
+  :root { --gut: 28px; --most: 900px; }
+  .screen { max-width: var(--most); padding-inline: var(--gut); }
+  .screen > .top { min-height: 72px; margin-inline: calc(-1 * var(--gut)); padding-inline: var(--gut); }
+  .screen > .top h1 { font-size: 27px; }
+  .screen > .top .back + h1 { font-size: 23px; }
+  .screen > .top::after { inset-inline: var(--gut) !important; }
+  :is(.screen, .split > div) > :is(.tas, .chips.scroll) { margin-inline: calc(-1 * var(--gut)); padding-inline: var(--gut); }
+
+  /* ---------- two things beside each other ---------- */
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 36px; align-items: start; padding-top: 6px; }
+  .split > div > .section.first { margin-top: 4px; }
+  .split > div > .list:first-child { margin-top: -4px; }
+  .split + .fine { margin-top: 24px; }
+  /* One student: who it is, the marks beside that, and the weeks under it. */
+  .split.three > :nth-child(2) { grid-area: 1 / 2 / span 2; }
+  .sheet .split { gap: 0 32px; padding-top: 0; }
+  .sheet .hero { padding-top: 4px; }
+  /* While the second part is empty it says what comes up in it. */
+  #student:empty + .await { display: grid; justify-items: center; gap: 14px; padding: 64px 20px; border-radius: 24px; border: 1.5px dashed var(--edge); color: var(--muted); text-align: center; }
+  #student > .who-card, #student + .why { margin-top: 0; }
+  #student > .hint, #student > .alert { margin-top: 30px; }
+  .cam { height: 300px; }
+
+  /* ---------- lists ---------- */
+  .list.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 8px; }
+  .cards > .row-item { width: auto; min-height: 104px; margin: 0; padding: 18px; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--edge); }
+  .cards > .row-item strong { font-size: 17px; line-height: 1.35; white-space: normal; }
+  .cards .named { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .cards .avatar { width: 62px; height: 62px; font-size: 22px; }
+  .add-card { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 104px; border-radius: 22px; border: 1.5px dashed var(--edge); color: var(--muted); font-weight: 600; transition: color .2s, border-color .2s, transform .18s var(--spring); }
+  .fab { display: none; }
+  .screen:has(.fab) { padding-bottom: calc(var(--tabs) + 18px); }
+  .asking { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .asking .who-card { margin: 0; }
+  .empty { padding-block: 84px; }
+  .screen.bare > .asks, .resets { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; align-items: start; }
+  .resets:empty { display: none; }
+  .resets { margin-bottom: 20px; }
+  .resets > .section, .asks > .empty { grid-column: 1 / -1; }
+  .screen.bare :is(.asks, .resets) > .applicant { margin: 0; }
+  .fold .wide { max-width: 340px; margin-inline: auto; }
+
+  /* ---------- the timetable ---------- */
+  .home-top { padding-bottom: 14px; }
+  .home-top.two-up { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 30px; align-items: center; }
+  .home-top .quote { margin-bottom: 6px; padding: 15px 24px 11px; }
+  .home-top :is(.q-kind, .q-by, .q-acts) { margin-block: 3px; }
+  .home-top .hard { margin-top: 10px; font-size: 15.5px; }
+  .pages { padding-bottom: 12px; }
+  .week { display: grid; grid-template-columns: 62px repeat(6, minmax(0, 1fr)); grid-template-rows: auto repeat(var(--rows), minmax(116px, auto)); gap: 7px; }
+  .col { grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 46px; padding: 4px 6px; border-radius: 13px; font-size: 15px; transition: background .2s; }
+  .col .ic { width: 17px; height: 17px; }
+  .col .ic-down { width: 14px; height: 14px; color: var(--muted); }
+  .col .long { display: none; }
+  .col.today { background: var(--hot); color: var(--on-hot); }
+  .col.today .ic { color: inherit; }
+  .week time { grid-column: 1; display: grid; align-content: start; gap: 1px; padding-top: 11px; color: var(--muted); font-size: 12px; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .week time b { color: var(--ink); font-size: 12.5px; }
+  .cell { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; min-width: 0; padding: 11px 11px 12px; border-radius: 17px; background: var(--fill); text-align: start; transition: background .2s, box-shadow .2s, transform .18s var(--spring); }
+  .cell > span:last-child { max-width: 100%; }
+  .cell strong { display: block; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+  .cell small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+  .cell .lead { width: 36px; height: 36px; margin: 0; }
+  .cell .lead .avatar { width: 36px; height: 36px; font-size: 13px; }
+  .cell .lead > i { inset-inline-end: -8px; width: 21px; height: 21px; border-width: 2px; border-color: var(--fill); }
+  .cell .lead > i .ic { width: 11px; height: 11px; }
+  .cell .lead.alone { background: var(--fill-2); }
+  .cell .lead.alone .ic { width: 19px; height: 19px; }
+  .cell.free { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+  .cell.free > .ic { width: 19px; height: 19px; color: var(--muted); }
+  .cell.free > .ic-plus { margin: auto; opacity: .55; transition: opacity .2s; }
+  .cell.free .plan { color: var(--muted); font-weight: 400; }
+  /* The period that is on right now has a ring, and says so on its corner. */
+  .cell.on-now { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4.5px var(--hot); }
+  .cell > em { position: absolute; top: 10px; inset-inline-end: 10px; padding: 0 8px; border-radius: 99px; background: var(--hot); color: var(--on-hot); font-size: 11px; font-weight: 700; line-height: 19px; }
+  /* A day off is one hatched column. */
+  .cell.rest { align-items: stretch; justify-content: center; padding: 10px; background: repeating-linear-gradient(-45deg, var(--fill-2) 0 5px, var(--fill) 0 14px); }
+  .cell.rest > span { display: grid; justify-items: center; gap: 3px; padding: 18px 6px 16px; border-radius: 13px; background: var(--bg); text-align: center; }
+  .cell.rest .ring { width: 50px; height: 50px; margin-bottom: 8px; }
+  .cell.rest .ring .ic { width: 24px; height: 24px; }
+  .cell.rest small { text-wrap: balance; }
+  .week .whole { grid-column: 2 / -1; display: grid; }
+  .whole .away { display: grid; align-content: center; margin: 0; }
+  .whole .away.shut { padding: 26px; }
+  .whole .away > div { padding-block: 40px; }
+  .screen:not(.still) .cell { animation: rise .4s var(--out) both; animation-delay: calc(var(--i) * 28ms); }
+  .week + .row-item { width: max-content; min-height: 52px; margin: 14px auto 0; padding-inline: 16px; }
+  .week + .row-item > .ic { width: 17px; height: 17px; }
+  .tas { padding-block: 10px; }
+
+  /* ---------- a course, a code, an account ---------- */
+  .split.side .composer { display: grid; gap: 10px; }
+  .hero { padding-block: 14px 24px; }
+  .hero:not(.small) .avatar.xl { width: 112px; height: 112px; font-size: 39px; }
+  .split .apart { margin-top: 18px; }
+  .qr-card { max-width: 400px; margin-inline: auto; }
+  .split:has(.qr-card) { align-items: center; padding-top: 18px; }
+  .screen > .split .weeks { max-width: 480px; }
+  .looks { gap: 18px; }
+
+  /* ---------- dialogs: in the middle, with a cross, where a phone has a sheet that comes up ---------- */
+  .sheet-wrap { align-items: center; padding: 24px; }
+  .sheet { max-height: min(100dvh - 48px, 880px); border-radius: 26px; box-shadow: 0 0 0 1px var(--line), 0 18px 60px #0000004d; animation: dialog .3s var(--out) both; }
+  .sheet-wrap.large .sheet { max-width: 920px; }
+  .grip { display: none; }
+  .shut-sheet { display: grid; position: absolute; top: 12px; inset-inline-end: 12px; z-index: 2; background: var(--bg); }
+  .sheet-body { padding: 24px 28px 28px; }
+  .sheet-body > h2:first-child, .sheet-body > .question { margin-inline: 40px; }
+  .sheet-body > .question { margin-top: 20px; }
+  .sheet-body > .wide { max-width: 420px; margin-inline: auto; }
+  .sheet-wrap.out .sheet { animation: dialog-out .18s ease-in both; }
+
+  /* ---------- signed out ---------- */
+  .auth { max-width: 500px; padding-block: 18px 30px; }
+  .auth h1.campus-name { font-size: 40px; }
+  .auth-body { padding-inline: 20px; }
+  .push-banner { width: 420px; }
+  #toast { max-width: 480px; }
+}
+@keyframes dialog { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+@keyframes dialog-out { to { opacity: 0; transform: scale(.97); } }
+
+/* The tabs stay at the foot of a tablet that is held upright, gathered in the middle. */
+@media (min-width: 720px) and (max-width: 959px) {
+  .tabs { justify-content: center; gap: 10px; }
+  .tabs a { max-width: 150px; }
+}
+
+/* On a computer they stand at the side: pictures with a word under them, and where there is more room the word beside them. */
+@media (min-width: 960px) {
+  :root { --gut: 36px; --most: 1140px; --rail: 96px; }
+  .tabs { top: var(--net, 0px); bottom: 0; inset-inline-end: auto; width: var(--rail); height: auto; flex-direction: column; justify-content: flex-start; gap: 6px; padding: 22px 9px; border-top: 0; border-inline-end: 1px solid var(--line); }
+  .tabs a { flex: none; min-height: 66px; border-radius: 18px; }
+  .tabs-mark { display: block; margin-bottom: 16px; font-size: 0; text-align: center; }
+  .tabs-mark::before { content: 'ERU'; font-size: 23px; font-weight: 800; letter-spacing: -.02em; }
+  .tabs .tab-qr .ic { width: 27px; height: 27px; margin: 0; padding: 0; background: none; color: inherit; }
+  .tabs ~ .screen { width: min(100% - var(--rail), var(--most)); max-width: none; margin-inline: calc(var(--rail) + max(0px, (100% - var(--rail) - var(--most)) / 2)) 0; }
+  .screen, .screen:not(:has(.fab)), .screen:has(.fab) { padding-bottom: 26px; }
+  .screen > .top { min-height: 80px; }
+  .split { gap: 0 48px; }
+  .split.side { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .col { font-size: 15.5px; }
+  .col .long { display: inline; } .col .short { display: none; }
+  .week { grid-template-columns: 70px repeat(6, minmax(0, 1fr)); gap: 9px; }
+  .week time { font-size: 12.5px; } .week time b { font-size: 13.5px; }
+  .cell { padding: 13px 13px 14px; }
+  .cell strong { font-size: 15px; }
+  .cell small { font-size: 13px; }
+  .cell .lead, .cell .lead .avatar { width: 40px; height: 40px; }
+  /* What stays in sight while a long list beside it is read. */
+  .split.side > div:first-child:has(.composer, .tabline) { position: sticky; top: calc(var(--net, 0px) + 86px); }
+  .screen.bare { max-width: var(--most); }
+
+  /* ---------- signed out: the two of the opening beside the form ---------- */
+  .auth { max-width: 1060px; display: grid; grid-template-columns: minmax(0, 1fr) 460px; grid-template-rows: auto 1fr auto; column-gap: 84px; padding-inline: 36px; }
+  .auth > header, .auth > .foot { grid-column: 1 / -1; }
+  .auth-side { grid-area: 2 / 1; align-self: start; position: sticky; top: max(40px, 50dvh - 250px); max-width: 420px; width: 100%; margin-inline: auto; }
+  .auth-side img { display: block; width: 100%; }
+  .auth-side i { display: block; height: 14px; border-radius: 14px; background: var(--ink); }
+  .auth-body { grid-area: 2 / 2; padding-inline: 0; }
+  .auth-side { transition: opacity .6s .1s; }
+  .opening .auth-side { opacity: 0; transition: none; }
+}
+@media (min-width: 1240px) {
+  :root { --rail: 248px; }
+  .tabs { padding: 26px 14px; }
+  .tabs a { flex-direction: row; justify-content: flex-start; gap: 16px; min-height: 54px; padding: 8px 14px; border-radius: 15px; font-size: 16px; }
+  .tabs a > span:last-child { color: var(--ink); }
+  .tabs .badge { position: static; order: 1; margin-inline-start: auto; border: 0; }
+  .tabs-mark { margin: 0 14px 22px; font-size: 21px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; text-align: start; }
+  .tabs-mark::before { content: none; }
+  [dir=rtl] .tabs-mark { text-align: right; }
+  .list.people, .names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 26px; }
+  .people :is(strong, .named) { white-space: normal; line-height: 1.35; }
+}
+
+/* What a mouse is over. */
+@media (min-width: 720px) and (hover: hover) {
+  .cards > a.row-item:hover, .cell:is(button):not(.rest):hover, .action:hover, .sheet-card:hover, .role:hover, .genders label:hover { box-shadow: inset 0 0 0 1.5px var(--pick); }
+  .cards > .row-item:hover { background: none; }
+  .add-card:hover { color: var(--ink); border-color: var(--ink); }
+  .cell.free:hover > .ic-plus { opacity: 1; color: var(--ink); }
+  button.col:not(.today):hover { background: var(--fill); }
+  :is(.primary, .submit, .soft, .pill, .chip-btn, .adjust, .wa, .wide.yes, .no-net, .week-bar, .add-place):hover { filter: brightness(.95); }
+  .dark :is(.primary, .submit, .soft, .pill, .chip-btn, .adjust, .wa, .wide.yes, .no-net, .week-bar):hover { filter: brightness(1.14); }
+}
+
+/* ---------- the looks ---------- */
+@media (min-width: 720px) {
+  /* Cairo's own lines hold here as they are. Moscow: cards of a pale blue, with a tile in the colour of the kind. */
+  [data-look=moscow] .cards > .row-item { background: var(--fill); box-shadow: none; }
+  [data-look=moscow] .col { border-radius: 12px; background: var(--fill); }
+  [data-look=moscow] .col.today { background: var(--accent); color: var(--on-accent); }
+  [data-look=moscow] .col.today::after { content: ''; position: absolute; inset: auto 12px 0; height: 3px; background: var(--flag); }
+  [data-look=moscow] .col { position: relative; }
+  [data-look=moscow] .cell.free { background: none; box-shadow: none; border: 1.5px dashed var(--edge); }
+  [data-look=moscow] .cell .lead { width: 38px; height: 38px; border-radius: 12px; }
+  [data-look=moscow] .cell .lead > i { border: 0; width: auto; height: auto; }
+  [data-look=moscow] .cell .lead:has(.photo) > i { inset-inline-end: -8px; bottom: -6px; width: 23px; height: 23px; border: 2px solid var(--fill); }
+  [data-look=moscow] .cell .lead .ic { width: 21px; height: 21px; }
+  [data-look=moscow] .cell .lead:has(.photo) .ic { width: 13px; height: 13px; }
+  [data-look=moscow] .cell .lead.alone { background: var(--tile, var(--blue)); }
+  [data-look=moscow] .home-top .term { margin: 0; }
+  [data-look=moscow] .week + .row-item { border-radius: 16px; background: var(--fill); }
+  [data-look=moscow] #student:empty + .await { background: var(--fill); border: 0; }
+
+  /* Badr: a period is a block in the colour of its course, and lists lie on cards of their own. */
+  [data-look=badr] .screen .list.cards:not(:empty) { padding: 0; border-radius: 0; background: none; }
+  [data-look=badr] .screen .cards > .row-item { border: 0; border-radius: 26px; background: var(--fill); box-shadow: none; }
+  [data-look=badr] .add-card { border-radius: 26px; }
+  [data-look=badr] .col { border-radius: 99px; }
+  [data-look=badr] .col.shut:not(.today) { color: var(--muted); }
+  [data-look=badr] .cell { border-radius: 20px; }
+  [data-look=badr] .cell:not(.free, .rest) { background: var(--c); color: #fff; }
+  [data-look=badr] .cell:not(.free, .rest) small { color: inherit; }
+  [data-look=badr] .cell .lead { border-radius: 13px; }
+  [data-look=badr] .cell .lead .avatar { width: 100%; height: 100%; font-size: 14px; }
+  [data-look=badr] .cell .lead > i { border-color: var(--c); }
+  [data-look=badr] .cell .lead.alone { background: #00000030; }
+  [data-look=badr] .cell.free { box-shadow: inset 0 0 0 1.5px var(--line); }
+  [data-look=badr] .cell.on-now { box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 5px var(--hot); }
+  [data-look=badr] #student:empty + .await { border: 0; background: var(--fill); }
+  [data-look=badr] .week + .row-item { padding-inline: 16px; }
+  [data-look=badr] .home-top .quote { border-radius: 32px; }
+}
+@media (min-width: 960px) {
+  [data-look=badr] .tabs a { border-radius: 24px; }
+  [data-look=badr] .screen > .top h1 { font-size: 30px; }
+}
+@media (min-width: 1240px) {
+  [data-look=badr] .tabs a { border-radius: 99px; }
+  [data-look=badr] .screen .list.people { padding: 6px 20px; }
+  [data-look=badr] .screen .list.people .row-item:nth-child(2) { border-top: 0; }
+}

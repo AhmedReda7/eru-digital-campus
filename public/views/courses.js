@@ -1,20 +1,22 @@
 // The list of courses, and everything an assistant sets up inside one.
-import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, line, empty, row, avatar, searchBox, ENGLISH_INPUT } from '../ui.js';
+import { S, on, tell, t, h, esc, icon, bdi, named, listed, call, go, sheet, confirmSheet, celebrate, toast, copyText, topbar, line, empty, row, avatar, courseTile, searchBox, ENGLISH_INPUT } from '../ui.js';
 import { downloadExcel } from '../files.js';
 import { joinLink } from '../join.js';
 import { codeIn, eng } from '../util.js';
 import { contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
 import { FACULTY, KEPT_DAYS } from '../core.js';
 import { standing } from '../workbook.js';
-import { studentCourse } from './student.js';
+import { photoButton, photoSheet } from '../photo.js';
+import { studentCourse, nextCheer } from './student.js';
 import { detailsSheet } from './details.js';
 import { pdfSheet } from './print.js';
 
 export async function courses() {
   const list = await call('courses'); if (!list) return '';
   if (S.me.role === 'student') {
+    nextCheer();
     return `${topbar(h('courses'))}${list.length
-      ? `<div class="list">${list.map((c, i) => row({ lead: avatar(c.name), title: named(c.name), sub: listed(c.tas.map(x => bdi(eng(x)))), end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div>`
+      ? `<div class="list cards">${list.map((c, i) => row({ lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: listed(c.tas.map(x => bdi(eng(x)))), end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div>`
       : empty('courses', t('no_courses_student', { id: S.me.studentId }))}`;
   }
 
@@ -30,21 +32,22 @@ export async function courses() {
     if (await call('restoreCourse', { course: b.dataset.id })) celebrate(t('restored'));
     S.render();
   };
-  const asking = invites.map(x => `<article class="who-card invite" data-tip="invite"><div class="who-head">${avatar(x.name)}<div class="grow"><h2>${bdi(x.name)}</h2><p>${h('invited_by', { name: x.from })}</p></div></div>
+  const asking = invites.map(x => `<article class="who-card invite" data-tip="invite"><div class="who-head">${courseTile(x.name)}<div class="grow"><h2>${bdi(x.name)}</h2><p>${h('invited_by', { name: x.from })}</p></div></div>
     <div class="two"><button class="wide soft" data-do="decline" data-id="${x.id}">${h('decline')}</button><button class="wide yes" data-do="accept" data-id="${x.id}">${icon('check')}${h('accept')}</button></div></article>`).join('');
-  const gone = bin.length ? `<h2 class="section">${h('bin_title')}</h2><div class="list gone">${bin.map((c, i) => row({ lead: avatar(c.name), title: named(c.name), sub: h(c.days > 2 ? 'bin_days' : c.days > 1 ? 'bin_2' : 'bin_last', { n: c.days }), end: `<button class="pill" data-do="restore" data-id="${c.id}">${icon('undo')}${h('restore')}</button>`, tag: 'div', i })).join('')}</div>` : '';
-  return `${topbar(h('courses'))}${asking}${list.length ? `<div class="list">${list.map((c, i) => row({
-    lead: avatar(c.name), title: named(c.name), sub: [h('n_students', { n: c.students }), c.tas > 1 ? h('n_tas', { n: c.tas }) : ''].filter(Boolean).join(' · '),
-    end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}</div>`
-    : asking ? '' : empty('courses', t('no_courses_ta'), `<button class="primary" data-do="add" data-tip="add_course">${icon('plus')}${h('add_course')}</button>`)}${gone}
-    ${list.length || asking ? `<button class="fab" data-do="add" data-tip="add_course" aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
+  const gone = bin.length ? `<h2 class="section">${h('bin_title')}</h2><div class="list cards gone">${bin.map((c, i) => row({ lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: h(c.days > 2 ? 'bin_days' : c.days > 1 ? 'bin_2' : 'bin_last', { n: c.days }), end: `<button class="pill" data-do="restore" data-id="${c.id}">${icon('undo')}${h('restore')}</button>`, tag: 'div', i })).join('')}</div>` : '';
+  const add = `data-do="add" data-tip="add_course"`;   // a round button on a phone, and the last card where there is room
+  return `${topbar(h('courses'))}${asking ? `<div class="asking">${asking}</div>` : ''}${list.length ? `<div class="list cards">${list.map((c, i) => row({
+    lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: [h('n_students', { n: c.students }), c.tas > 1 ? h('n_tas', { n: c.tas }) : ''].filter(Boolean).join(' · '),
+    end: icon('next'), tag: 'a', attrs: `href="#/course/${c.id}"`, i })).join('')}<button class="add-card" ${add}>${icon('plus')}${h('add_course')}</button></div>`
+    : asking ? '' : empty('courses', t('no_courses_ta'), `<button class="primary" ${add}>${icon('plus')}${h('add_course')}</button>`)}${gone}
+    ${list.length || asking ? `<button class="fab" ${add} aria-label="${h('add_course')}">${icon('plus')}</button>` : ''}`;
 }
 
 const CODE_BOX = 'required maxlength="400" dir="ltr" autocapitalize="characters" class="codebox"';   // room for the whole message the code came in
 const courseFields = (c = {}) => `${line('name', t('course_name'), `required maxlength="80" ${ENGLISH_INPUT}`, c.name)}
   ${line('groupLink', t('group_link'), 'maxlength="200" dir="ltr" inputmode="url"', c.groupLink)}
   <details class="more" ${Object.keys(S.me.contacts).length ? '' : 'open'}><summary data-tip="reach_ta"><span>${h('reach')}${Object.keys(S.me.contacts).length ? `<small><bdi dir="ltr">${esc(waysNamed(S.me.contacts))}</bdi></small>` : ''}</span>${icon('down')}</summary>
-    ${contactPicker(S.me.contacts)}</details>
+    ${contactPicker('ta', S.me.contacts)}</details>
   <p class="hint">${h('optional_for_students')}</p>
   <details class="more" data-sheet><summary>${h('sheet_details')}${icon('down')}</summary>
     ${line('courseCode', t('course_code'), `maxlength="30" ${ENGLISH_INPUT}`, c.courseCode)}
@@ -72,7 +75,7 @@ function teamSheet(c) {
   let found = null;
   const link = joinLink(c.code), message = t('code_message', { course: c.name, code: c.code, link });
   const team = () => `<h2>${h('course_tas')}</h2>
-    <div class="list">${c.tas.map((x, i) => row({ lead: avatar(x.name), title: named(x.name), sub: bdi(x.email), end: x.me ? `<em>${h('you')}</em>` : '', tag: 'div', i })).join('')}
+    <div class="list">${c.tas.map((x, i) => row({ lead: avatar(x.name, '', x.photo), title: named(x.name), sub: bdi(x.email), end: x.me ? `<em>${h('you')}</em>` : '', tag: 'div', i })).join('')}
       ${c.invites.map((x, i) => row({ lead: avatar(x.name), title: named(x.name), sub: h('invite_waiting'), end: `<button class="round" data-do="cancel_invite" data-id="${x.user}" aria-label="${h('cancel_invite')}">${icon('x')}</button>`, tag: 'div', i: c.tas.length + i })).join('')}</div>
     <button class="wide primary" data-do="add_ta">${icon('user_add')}${h('add_ta')}</button>
     <p class="hint center or-code">${h('invite_hint')}</p>
@@ -141,24 +144,26 @@ export async function course(id) {
   };
   on.info = () => info();
   on.drop_course = () => dropCourse(c);
+  on.photo = () => photoSheet({ title: 'photo_course', text: 'photo_course_text', now: courseTile(c.name, 'xl', c.photo), has: !!c.photo, course: id, done: () => S.render() });
 
   const card = (what, name, title, hint) => `<button class="sheet-card ${what}" data-do="${what}">${icon(name)}<span class="grow"><strong>${h(title)}</strong>${hint ? `<small>${h(hint)}</small>` : ''}</span>${icon('next')}</button>`;
 
   const step = (n, title, href) => `<a class="step" href="${href}"><b>${n}</b><strong class="grow">${h(title)}</strong>${icon('next')}</a>`;
   const action = (href, iconName, label) => `<a class="action" href="${href}">${icon(iconName, true)}<span>${h(label)}</span></a>`;
   return `${topbar(named(c.name), { back: '#/courses' })}
-    <section class="hero">${avatar(c.name, 'xl')}<p>${[h('n_students', { n: c.students.length }), h('n_tas', { n: c.tas.length })].join(' · ')}</p></section>
+    <div class="split"><div>
+    <section class="hero">${photoButton(courseTile(c.name, 'xl', c.photo))}<p>${[h('n_students', { n: c.students.length }), h('n_tas', { n: c.tas.length })].join(' · ')}</p></section>
     ${!c.students.length ? step(1, 'step_students', `#/students/${id}`) : ''}
     ${!c.items.length ? step(c.students.length ? 1 : 2, 'step_items', `#/items/${id}`) : ''}
     <div class="actions-row">${action(`#/attend/${id}`, 'check', 'attendance')}${action(`#/grade/${id}`, 'mark', 'grades')}</div>
     ${c.students.length ? `<div class="group">${card('excel', 'download', 'excel_title')}${card('pdf', 'document', 'pdf_title', 'pdf_hint')}</div>` : ''}
-    <div class="list">
+    </div><div><div class="list">
       ${row({ ic: 'people', title: h('students'), end: `<em>${c.students.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/students/${id}"`, i: 0 })}
       ${row({ ic: 'chart', title: h('items'), end: `<em>${c.items.length}</em>${icon('next')}`, tag: 'a', attrs: `href="#/items/${id}"`, i: 1 })}
       ${row({ ic: 'user', title: h('course_tas'), end: `<em>${c.tas.length}</em>${icon('next')}`, attrs: 'data-do="team"', i: 2 })}
       ${row({ ic: 'tune', title: h('course_info'), end: icon('next'), attrs: 'data-do="info"', i: 3 })}
     </div>
-    <button class="wide soft red apart" data-do="drop_course" data-tip="${c.owner ? 'drop_course' : 'leave_course'}">${icon(c.owner ? 'trash' : 'exit')}${h(c.owner ? 'drop_course' : 'leave_course')}</button>`;
+    <button class="wide soft red apart" data-do="drop_course" data-tip="${c.owner ? 'drop_course' : 'leave_course'}">${icon(c.owner ? 'trash' : 'exit')}${h(c.owner ? 'drop_course' : 'leave_course')}</button></div></div>`;
 }
 
 export async function students(id) {
@@ -190,11 +195,12 @@ export async function students(id) {
 
   const notes = [['order', 'add_note_1'], ['card', 'add_note_2'], ['check', 'add_note_3']].map(([name, key]) => `<li>${icon(name)}<span>${h(key)}</span></li>`).join('');
   return `${topbar(h('students'), { back: `#/course/${id}` })}
+    <div class="split side"><div>
     <form data-do="add" data-tip="add_students" class="composer"><textarea name="list" dir="ltr" spellcheck="false" autocomplete="off" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('step_students')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
     <ul class="notes" data-tip="add_notes">${notes}</ul>
-    ${c.students.length > 8 ? searchBox() : ''}
-    <div class="list">${c.students.map((p, i) => row({ lead: avatar(p.name), title: named(p.name), sub: bdi(p.id), end: icon('edit'), attrs: `data-do="student" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"`, i: Math.min(i, 12) })).join('')}</div>`;
+    </div><div>${c.students.length > 8 ? searchBox() : ''}
+    <div class="list people">${c.students.map((p, i) => row({ lead: avatar(p.name, '', p.photo), title: named(p.name), sub: bdi(p.id), end: icon('edit'), attrs: `data-do="student" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"`, i: Math.min(i, 12) })).join('')}</div></div></div>`;
 }
 
 // Naming a grade item, saying what it is out of, or deleting it: from its own page, or from a long press where marks are entered.
@@ -224,7 +230,7 @@ export async function items(id) {
   on.item = b => editItem(c, c.items.find(x => x.id === b.dataset.id));
   const unused = PRESETS.map(k => t(k)).filter(name => !c.items.some(i => i.name === name));
   return `${topbar(h('items'), { back: `#/course/${id}` })}
-    <div class="list">${c.items.map((x, i) => row({ title: named(x.name), end: `<em>${h(x.max ? 'out_of' : 'no_max', { n: x.max })}</em>${icon('edit')}`, attrs: `data-do="item" data-id="${x.id}"`, i })).join('')}</div>
-    <h2 class="section">${h('quick_add')}</h2>
-    <div class="chips big">${unused.map((name, i) => `<button class="chip-btn" style="--i:${i}" data-do="preset" data-v="${esc(name)}">${icon('plus')}${bdi(name)}</button>`).join('')}<button class="chip-btn line" data-do="custom">${icon('edit')}${h('other_item')}</button></div>`;
+    <div class="${c.items.length ? 'split even' : ''}"><div><div class="list">${c.items.map((x, i) => row({ title: named(x.name), end: `<em>${h(x.max ? 'out_of' : 'no_max', { n: x.max })}</em>${icon('edit')}`, attrs: `data-do="item" data-id="${x.id}"`, i })).join('')}</div></div><div>
+    <h2 class="section first">${h('quick_add')}</h2>
+    <div class="chips big">${unused.map((name, i) => `<button class="chip-btn" style="--i:${i}" data-do="preset" data-v="${esc(name)}">${icon('plus')}${bdi(name)}</button>`).join('')}<button class="chip-btn line" data-do="custom">${icon('edit')}${h('other_item')}</button></div></div></div>`;
 }

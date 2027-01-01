@@ -45,7 +45,7 @@ function box(el) {
   return {
     typed: true, title: input.getAttribute('aria-label') || plain(input.parentElement.querySelector('span')) || input.placeholder,
     note: input.readOnly ? t('copy_manual') : tip(input.dataset.tip) || tip('field_' + (input.id || input.name || input.dataset.on)) || tip('field'),
-    copy: input.value && input.name !== 'password' ? [[t('copy'), input.value]] : [],
+    copy: input.value && input.name !== 'password' && input.type !== 'range' ? [[t('copy'), input.value]] : [],
   };
 }
 
@@ -56,7 +56,7 @@ const PARTS = {
   '.campus-name, .tabs-mark': () => ({ title: NAME, note: tip('campus'), acts: [[t('play_intro'), () => replay(S.me)]] }),
   '.credit': () => ({ title: t('credit'), note: tip('credit') }),
   '.top h1': el => ({ title: plain(el), note: tip(pageKey()) }),
-  '.slots time': el => ({ title: [...el.children].map(plain).join(' – '), note: tip('period_time') }),
+  '.slots time, .week time': el => ({ title: [...el.children].map(plain).join(' – '), note: tip('period_time') }),
   '.who-head': el => { const name = plain(el.querySelector('h2')), id = plain(el.querySelector('.id')); return { title: name, text: id, copy: [[t('copy_id'), id], [t('copy_name'), name]] }; },
   '.hero': el => { const name = plain(el.querySelector('h2') || document.querySelector('.top h1')); return { title: name, text: plain(el.querySelector('p')), copy: [[t('copy_name'), name]] }; },
   '.tally': el => ({ title: [...el.querySelectorAll('b, span')].map(plain).join(' '), note: tip('tally') }),

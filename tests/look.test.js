@@ -37,18 +37,18 @@ const hueOf = hex => {
   return top - low < 24 ? null : (60 * (top === r ? (g - b) / (top - low) : top === g ? 2 + (b - r) / (top - low) : 4 + (r - g) / (top - low)) + 360) % 360;   // null: black, white and the greys between them
 };
 const colours = text => [...text.matchAll(/#(?:[0-9a-f]{6}(?:[0-9a-f]{2})?|[0-9a-f]{3,4})\b/gi)].map(m => m[0]);
-const style = read('style.css'), looks = read('looks.css'), [moscow, badr] = looks.split(/(?=\/\* =+ Badr)/);
+const style = read('style.css'), looks = read('looks.css'), room = read('wide.css'), [moscow, badr] = looks.split(/(?=\/\* =+ Badr)/);
 
 test('blue belongs to the flag alone, and violet is nowhere', () => {
   // The department's own colours are in the sheet, and the flag's are in the look called Moscow and on the picture of a student's code.
-  const plain = { 'style.css': style, 'looks.css, Badr': badr, ...Object.fromEntries(['offline.html', ...scripts.filter(f => !['workbook.js', 'xlsx.js', 'views/student.js'].includes(f))].map(f => [f, read(f)])) };
+  const plain = { 'style.css': style, 'looks.css, Badr': badr, 'wide.css': room, ...Object.fromEntries(['offline.html', ...scripts.filter(f => !['workbook.js', 'xlsx.js', 'views/student.js'].includes(f))].map(f => [f, read(f)])) };
   for (const [file, text] of Object.entries(plain)) for (const hex of colours(text)) { const hue = hueOf(hex); assert.ok(hue === null || hue < 190 || hue > 320, `${file} uses ${hex}, which is blue or violet`); }
   for (const hex of colours(moscow + read('views/student.js'))) { const hue = hueOf(hex); assert.ok(hue === null || hue < 232 || hue > 320, `${hex} is violet`); }
 });
 
 test('colours are flat: where a gradient is used, its parts meet at a hard edge', () => {
   // Only the time wheel fades, at its two ends. The days off are hatched in every look, and the flag and the rings are in the other two.
-  for (const line of [...style.split('\n').filter(l => !l.startsWith('.wheel ')), ...looks.split('\n')].filter(l => /gradient\(/.test(l))) {
+  for (const line of [...style.split('\n').filter(l => !l.startsWith('.wheel ')), ...looks.split('\n'), ...room.split('\n')].filter(l => /gradient\(/.test(l))) {
     const left = line.replace(/(?:-webkit-)?mask: [^;]+;/g, '').replace(/linear-gradient\(var\(--bg\), var\(--bg\)\)/g, '');
     for (const [, again, inside] of left.matchAll(/(repeating-)?(?:linear|conic|radial)-gradient\(((?:[^()]|\([^()]*\))*)\)/g)) {
       const stops = inside.split(/,(?![^(]*\))/).slice(1).map(x => x.trim());
@@ -79,10 +79,19 @@ test('every look is whole by itself, so a small picture of it owes nothing to th
 test('words can be read in every look, by day and by night', () => {
   const light = c => { const [r, g, b] = rgb(c).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
   const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
-  const pairs = [...['bg', 'fill', 'up', 'up-fill'].flatMap(on => ['ink', 'muted', 'hot-ink', 'red', 'green', 'amber'].map(ink => [ink, on])), ['on-accent', 'accent'], ['on-pick', 'pick'], ['on-hot', 'hot'], ['#fff', 'bad'], ['#fff', 'ok'], ['ink', 'warn'], ['bg', 'ink']];
+  const pairs = [...['bg', 'fill', 'up', 'up-fill'].flatMap(on => ['ink', 'muted', 'hot-ink', 'red', 'green', 'amber'].map(ink => [ink, on])), ['on-accent', 'accent'], ['on-pick', 'pick'], ['on-hot', 'hot'], ['#fff', 'bad'], ['#fff', 'ok'], ['ink', 'warn'], ['amber', 'warn'], ['bg', 'ink']];
   const own = { cairo: [], moscow: [['blue', 'bg'], ['on-tint', 'tint'], ['#fff', 'accent']], badr: [['#fff', 'night'], ['#10241d', 'moon'], ['accent', 'bg']] };
   for (const [look, both] of Object.entries(LOOKS)) both.forEach((t, k) => {
     for (const [ink, on] of [...pairs, ...own[look]]) { const c = contrast(ink[0] === '#' ? ink : t[ink], t[on]); assert.ok(c >= 4.5, `${look}, ${k ? 'dark' : 'light'}: ${ink} on ${on} is ${c.toFixed(2)}`); }
   });
   for (const [, hex] of style.matchAll(/\.c\d \{ --c: (#\w+);/g)) assert.ok(contrast('#fff', hex) >= 4.5, hex);
+});
+
+test('what a tablet and a computer do differently never reaches a phone', () => {
+  // Every rule of wide.css stands inside one for the width, and the script that lays out the week draws the line at the same place.
+  const bare = room.replace(/\/\*[^]*?\*\//g, '').split(/\n(?=@)/).map(x => x.trim()).filter(Boolean);
+  for (const part of bare) assert.match(part, /^@(?:media \(min-width: (?:720|960|1240)px\)|keyframes dialog)/, part.slice(0, 80));
+  assert.match(read('ui.js'), /roomy = matchMedia\('\(min-width: 720px\)'\)/);
+  assert.ok(!/\(min-width/.test(style + looks));
+  for (const page of ['../public/index.html', '../build-demo.mjs']) assert.match(readFileSync(new URL(page, import.meta.url), 'utf8'), /style\.css[^]*looks\.css[^]*wide\.css/);
 });
