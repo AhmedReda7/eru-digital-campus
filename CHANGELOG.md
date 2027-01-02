@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.8.3
+- The snow is wiped «بإيدك», in the owner's words.
+
 ## 2.8.2 — بالخطوات
 - The pages with the snow say how to play with it, in three steps that can be closed.
 - The steps for adding students from Excel and for uploading grades are the owner's own.
