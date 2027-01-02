@@ -741,8 +741,6 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 
 /* ---------- names and marks out of a file ---------- */
 /* Two ways to add the students, and the better one says so. */
-.add-ways .best { display: flex; align-items: center; gap: 5px; margin-block: 2px; color: var(--green); font-size: 15px; font-weight: 600; font-style: normal; }
-.best .ic { width: 18px; height: 18px; }
 .add-ways strong { text-wrap: balance; }
 .add-ways .by > .ic:first-child { color: var(--ink); }
 .add-ways .by > .ic:last-child { transition: transform .2s var(--out); }

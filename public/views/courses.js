@@ -298,10 +298,10 @@ export async function students(id) {
   on.student = b => detailsSheet(c, c.students.find(x => x.id === b.dataset.id), { manage: () => S.render() });
 
   const notes = [['card', 'add_note_2'], ['qr', 'add_note_3'], ['order', 'add_note_1']].map(([name, key]) => `<li>${icon(name)}<span>${h(key)}</span></li>`).join('');
-  // By hand or out of a file, in the owner's words on which is better.
+  // By hand or out of a file.
   return `${topbar(h('students'), { back: `#/course/${id}` })}
     <div class="split side"><div>
-    <div class="group add-ways"><button class="sheet-card by" data-do="by_hand" aria-expanded="${typing === id}">${icon('edit')}<span class="grow"><strong>${h('by_hand')}</strong><em class="best">${icon('check', true)}${h('best_way')}</em><small>${h('by_hand_hint')}</small></span>${icon('down')}</button>
+    <div class="group add-ways"><button class="sheet-card by" data-do="by_hand" aria-expanded="${typing === id}">${icon('edit')}<span class="grow"><strong>${h('by_hand')}</strong><small>${h('by_hand_hint')}</small></span>${icon('down')}</button>
     <div class="by-hand" ${typing === id ? '' : 'hidden'}><form data-do="add" data-tip="add_students" class="composer"><textarea name="list" dir="ltr" spellcheck="false" autocomplete="off" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('step_students')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
     <ul class="notes" data-tip="add_notes">${notes}</ul></div>

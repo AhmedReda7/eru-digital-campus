@@ -162,3 +162,4 @@
 - D-158 (2027-01-02): the maker of the QR file writes how many codes go on a page, from 1 to 12, and it starts at 1 every time (owner's request). The cards are laid out so that the codes are as large as they can be; some numbers share a size, as 3 does with 4 (Claude's choice).
 - D-159 (2027-01-02): a doctor takes anyone out of a course they teach, other doctors and whoever made it included, and no assistant takes a doctor out (owner's request). An assistant who made a course still takes assistants out of it, as before.
 - D-160 (2027-01-02): nobody deletes a course for the others, not even whoever made it: it goes from their own list only (owner's request). With nobody else in it all of it goes, and comes back within a week as before. When whoever made it goes, the next in the list stands in their place (Claude's choice).
+- D-161 (2027-01-02): the sentence that adding by hand is the best and safest way is taken out again (owner's request).

@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.11.3
+- Adding students by hand is no longer called the best and safest way.
+
 ## 2.11.2
 - Deleting a course takes it from one's own list only, and it stays with the others, even if the one who deletes it made it. Only the last one in a course deletes all of it.
 
