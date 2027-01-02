@@ -39,21 +39,24 @@ const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; ret
 
 // In the days around New Year it snows on the page that the site opens with (see snow.js): not for the dean and the vice dean, nor where it was turned off in "Account".
 let winter;
-// How to play stands on the page itself, until whoever read it closes it.
-function playing(host, year) {
-  if (store.get('snow_read') === String(year)) return;
-  const el = Object.assign(document.createElement('section'), { className: 'snow-how', innerHTML: `<h2>${icon('snow')}${h('snow_how')}</h2><ol>${[1, 2, 3].map(n => `<li>${h(`snow_${n}`)}</li>`).join('')}</ol><button class="round" data-do="snow_close" aria-label="${h('close')}">${icon('x')}</button>` });
-  const top = host.querySelector('.top'); if (top) top.after(el); else host.querySelector('.auth-body').append(el);
-  on.snow_close = () => { store.set('snow_read', year); el.remove(); fitFoot(); };
+// How to play stands on the page itself, until whoever read it closes it. The button that turns the snow off, and on again, stays.
+function playing(first, year, snows) {
+  app.querySelector('.snow-how, .snow-only')?.remove();
+  const host = first && year && !serious() && !still() && app.querySelector('.screen, .auth'); if (!host) return;
+  const how = snows && store.get('snow_read') !== String(year), top = host.querySelector('.top'), el = Object.assign(document.createElement('section'), { className: how ? 'snow-how' : 'snow-only' });
+  el.innerHTML = `${how ? `<h2>${icon('snow')}${h('snow_how')}</h2><ol>${[1, 2, 3].map(n => `<li>${h(`snow_${n}`)}</li>`).join('')}</ol><button class="round" data-do="snow_close" aria-label="${h('close')}">${icon('x')}</button>` : ''}<button class="pill snow-switch" data-do="snow_switch">${icon(snows ? 'x' : 'snow')}${h(snows ? 'snow_stop' : 'snow_start')}</button>`;
+  if (top) top.after(el); else host.querySelector('.auth-body').append(el);
+  on.snow_close = () => { store.set('snow_read', year); playing(first, year, snows); };
+  on.snow_switch = () => { store.set('snow', snows ? 'off' : ''); weather(first); };
   fitFoot();
 }
 async function weather(first) {
   const year = winterOf(), snows = () => first && year && store.get('snow') !== 'off' && !serious() && !still(), here = last;
+  playing(first, year, !!snows());
   if (!snows()) return winter?.leave();
-  playing(app.querySelector('.screen, .auth'), year);
   try { winter ||= await snow(); } catch { return; }
   const host = app.querySelector('.screen, .auth');
-  if (last !== here || !host) return;
+  if (last !== here || !host || !snows()) return;
   const [when, kept] = (store.get('snowman') || '').split('|');
   winter.enter(host, {
     kept: when === String(year) ? kept : '', save: man => store.set('snowman', man ? `${year}|${man}` : ''), buzz: ms => navigator.vibrate?.(ms), cheer: () => celebrate(t(S.me ? 'snow_hello' : 'snow_hello_all')),

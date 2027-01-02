@@ -153,3 +153,5 @@
 - D-149 (2027-01-02): a student has one QR code for a course. An assistant's scan records the section, a doctor's the lecture; both are told so (owner's question).
 - D-150 (2027-01-02): «اضغط», not «دوس» (owner's request).
 - D-151 (2027-01-02): three styles for the PDF of grades, one of them without colour (owner's request). Red and black, the third, is Claude's choice. The file of QR codes keeps its one style.
+- D-152 (2027-01-02): the red and black style of D-151 is taken out again, and the steps for Word and PDF are in the owner's words (owner's request).
+- D-153 (2027-01-02): the snow can be turned off on the first page itself (owner's request). The same button brings it back (Claude's choice).

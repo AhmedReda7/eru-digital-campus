@@ -1,5 +1,10 @@
 # سجل التغييرات
 
+## 2.9.1
+- The steps for Word and PDF files are the owner's own, as those for Excel are.
+- The PDF of grades comes in colour, or in black and white. Red and black is gone.
+- A button on the first page turns the snow off, and on again.
+
 ## 2.9.0 — ثلاث أشكال للـPDF
 - **The PDF of grades comes in three styles**: colour, red and black, and black and white, which has no colour and no dark block, for any printer. Each is shown in small before it is picked, and the choice is remembered on the device.
 

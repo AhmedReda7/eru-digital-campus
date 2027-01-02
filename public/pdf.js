@@ -1,11 +1,10 @@
 // Three kinds of PDF, written without a library.
 // The first is a list of marks and the second a sheet of codes: A4 pages in the university's white, blue and red, in Helvetica, which every reader has.
 // Everything in them is English, like the course sheet, because names are (see core.js).
-// A list of marks comes in three styles. `fill` is what lies under the facts and under every second line, `head` what lies under the headings; where there is none, lines are ruled instead.
+// A list of marks comes in two styles. `fill` is what lies under the facts and under every second line, `head` what lies under the headings; where there is none, lines are ruled instead.
 // The one in black and white has no colour and no dark block in it, so it prints well on any printer, and costs the least ink.
 export const STYLES = {
   color: { ink: '.047 .09 .188', grey: '.333 .38 .482', main: '.039 .247 .659', title: '.835 .169 .118', fill: '.945 .957 .98', rule: '.863 .894 .937', head: '.039 .247 .659', on: '1 1 1', top: ['.804 .843 .91', '.039 .247 .659', '.835 .169 .118'] },
-  red: { ink: '0 0 0', grey: '.38 .38 .38', main: '0 0 0', title: '.85 .06 .12', fill: '', rule: '.85 .85 .85', head: '.85 .06 .12', on: '1 1 1', top: ['.85 .06 .12'] },
   mono: { ink: '0 0 0', grey: '.3 .3 .3', main: '0 0 0', title: '0 0 0', fill: '', rule: '.45 .45 .45', head: '', on: '0 0 0', top: [], grid: true },
 };
 const NARROW = 595.28, TALL = 841.89, MARGIN = 40, LINE = 22.5;

@@ -102,11 +102,11 @@ test('a PDF of pictures keeps every byte of them, and its title in any language'
   for (const [, pic] of file.matchAll(/\/XObject << \/Im (\d+) 0 R/g)) assert.match(file, new RegExp(`\\n${pic} 0 obj\\n<< /Type /XObject /Subtype /Image`));
 });
 
-test('three styles say the same, and the one in black and white has no colour at all', () => {
+test('both styles say the same, and the one in black and white has no colour at all', () => {
   const given = { rows: people(70), columns: [{ title: 'Quiz 1', note: '/ 10' }] }, drawn = Object.keys(STYLES).map(style => make({ ...given, style }));
-  assert.deepEqual(Object.keys(STYLES), ['color', 'red', 'mono']);
+  assert.deepEqual(Object.keys(STYLES), ['color', 'mono']);
   for (const file of drawn) assert.deepEqual([words(file), pages(file)], [words(drawn[0]), pages(drawn[0])]);
   const colours = file => [...new Set([...Buffer.from(file).toString('latin1').matchAll(/([\d.]+) ([\d.]+) ([\d.]+) rg/g)].map(m => m.slice(1, 4).join(' ')))], grey = c => new Set(c.split(' ')).size === 1;
-  assert.ok(colours(drawn[2]).every(grey) && !colours(drawn[0]).every(grey) && !colours(drawn[1]).every(grey));
+  assert.ok(colours(drawn[1]).every(grey) && !colours(drawn[0]).every(grey));
   assert.deepEqual(words(make({ style: 'none such' })), words(make()));
 });

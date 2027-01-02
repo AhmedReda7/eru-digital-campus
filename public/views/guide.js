@@ -7,8 +7,8 @@ import { saveFile, fileName } from '../files.js';
 const OFFICE = 'application/vnd.openxmlformats-officedocument';
 export const KINDS = {
   excel: { name: 'Excel', icon: 'xls', steps: ['x_ready', 'x_order', 'x_english', 'x_keep', 'choose', 'check'], accept: `.xlsx,.xls,.csv,${OFFICE}.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values` },
-  word: { name: 'Word', icon: 'word', steps: ['w_kind', 'w_table', 'w_typed', 'english', 'choose', 'check'], accept: `.docx,${OFFICE}.wordprocessingml.document` },
-  pdf: { name: 'PDF', icon: 'pdf', steps: ['p_typed', 'w_table', 'english', 'p_open', 'choose', 'p_check'], accept: '.pdf,application/pdf' },
+  word: { name: 'Word', icon: 'word', steps: ['w_ready', 'w_order', 'w_typed', 'w_english', 'choose', 'check'], accept: `.docx,${OFFICE}.wordprocessingml.document` },
+  pdf: { name: 'PDF', icon: 'pdf', steps: ['p_ready', 'p_select', 'p_order', 'w_english', 'p_open', 'choose', 'p_check'], accept: '.pdf,application/pdf' },
 };
 // A few lines of a file as they should be. The names are nobody's.
 const picture = (kind, rows) => `<div class="sample ${kind}" dir="ltr" aria-hidden="true"><table>${rows.map((r, i) => `<tr>${r.map(v => i ? `<td${v ? '' : ' class="gap"'}>${v}</td>` : `<th>${v}</th>`).join('')}</tr>`).join('')}</table></div>`;

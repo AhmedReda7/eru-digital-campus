@@ -727,11 +727,12 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .snow-how h2 { display: flex; align-items: center; gap: 8px; padding-inline-end: 34px; font-size: 16.5px; }
 .snow-how ol { counter-reset: play; margin-top: 4px; font-size: 15px; line-height: 1.75; }
 .snow-how li { display: flex; gap: 9px; counter-increment: play; } .snow-how li::before { content: counter(play); flex: none; width: 1ch; font-weight: 700; }
+.snow-switch { margin-top: 10px; } .snow-how .snow-switch { background: var(--bg); } .snow-only { margin-block: 6px 12px; } .snow-only .snow-switch { margin: 0; } .auth .snow-only { margin-top: 16px; text-align: center; }
 .snow-how .round { position: absolute; top: 3px; inset-inline-end: 3px; }
 .in-snow { cursor: grabbing; } .in-snow body { user-select: none; -webkit-user-select: none; }
 
-/* ---------- the three styles of a PDF of marks ---------- */
-.pdf-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 104px)); justify-content: center; gap: 12px; margin-block: 4px 8px; }
+/* ---------- the two styles of a PDF of marks ---------- */
+.pdf-looks { display: grid; grid-template-columns: repeat(2, minmax(0, 112px)); justify-content: center; gap: 20px; margin-block: 4px 8px; }
 .pdf-looks button { display: grid; gap: 7px; font-size: 14px; font-weight: 600; }
 .pdf-looks svg:not(.ic) { display: block; width: 100%; border-radius: 8px; box-shadow: 0 0 0 1px var(--edge); }
 .pdf-looks [aria-pressed=true] svg:not(.ic) { box-shadow: 0 0 0 2.5px var(--pick); }
