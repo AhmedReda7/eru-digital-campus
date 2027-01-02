@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 2.10.2
+- A doctor has two Excel files and chooses between them: the sections with the grades, and the lectures alone.
+- Whose attendance a file holds is said before it is downloaded, not after.
+
 ## 2.10.1
 - In the Excel file, Attendance and Bonus are always the first two columns after the weeks.
 - After the file is downloaded, a note says whose attendance it holds: an assistant's has the sections only, and a doctor's has the sections in the first sheet and the lectures in one of their own.

@@ -316,12 +316,14 @@ test('who came to the lectures is the doctor\'s list, and who came to the sectio
   at(dr, 'attend', { ...one, week: 1, of: 'section', present: false });
   assert.deepEqual([weeksIn(seen()), seen().lectures], [['2', '4'], { 2: true, 3: true }]);
   at(ta, 'score', { ...one, item, score: 7 }); at(dr, 'saveScores', { ...one, scores: { [item]: 9 } });
-  const mine = at(dr, 'gradebook', { course }), theirs = at(ta, 'gradebook', { course }), book = r => gradeBook(r.course, { staff: r.staff, weeks: core.OPEN_WEEKS }), logOf = tabs => tabs.at(-1).rows.slice(1).map(r => r[6].v);
-  assert.deepEqual([mine, theirs].map(r => book(r).map(x => x.name)), [['Sheet1', 'Lectures', 'GradeLog', 'AttendanceLog'], ['Sheet1', 'GradeLog', 'AttendanceLog']]);
-  assert.deepEqual(logOf(book(mine)), ['Attendance', 'Attendance', 'Lecture attendance', 'Lecture attendance', 'Attendance', 'Attendance cancelled by Dr. Laila Hassan']);
+  const mine = at(dr, 'gradebook', { course }), theirs = at(ta, 'gradebook', { course }), book = (r, of) => gradeBook(r.course, { staff: r.staff, weeks: core.OPEN_WEEKS, of }), logOf = tabs => tabs.at(-1).rows.slice(1).map(r => r[6].v);
+  // Two files for a doctor, each with its own attendance and nothing of the other's. The one of the sections is the assistants' own, to the letter.
+  assert.deepEqual([book(mine), book(mine, 'lectures'), book(theirs)].map(x => x.map(tab => tab.name)), [['Sheet1', 'GradeLog', 'AttendanceLog'], ['Lectures', 'AttendanceLog'], ['Sheet1', 'GradeLog', 'AttendanceLog']]);
+  assert.deepEqual(book(mine), book(theirs));
+  assert.deepEqual([logOf(book(mine)), logOf(book(mine, 'lectures'))], [['Attendance', 'Attendance', 'Attendance', 'Attendance cancelled by Dr. Laila Hassan'], ['Lecture attendance', 'Lecture attendance']]);
   assert.ok(!JSON.stringify(theirs).includes('Lecture'));
   assert.deepEqual(book(theirs)[1].rows.slice(1).map(r => r.slice(3).map(x => x.v)), [['Quiz 1', '', 7, 'Added'], ['Quiz 1', 7, 9, 'Updated by Dr. Laila Hassan']]);
-  const sheet = book(mine)[1], cells = sheet.rows[4].map(x => x?.v);
+  const sheet = book(mine, 'lectures')[0], cells = sheet.rows[4].map(x => x?.v);
   assert.deepEqual([sheet.rows[3].map(x => x.v).slice(0, 4), cells.slice(0, 6), sheet.rows[4].at(-1)], [['Code', 'Student Name', 'Week 1', 'Week 2'], ['900001', 'Mariam Adel', '', 1, 1, ''], { v: 2, s: 'sum', f: 'SUM(C5:M5)' }]);
   assert.match(JSON.stringify(book(theirs)[0].rows), /Dr\. Laila Hassan, Eng\. Ahmed Samy/);
   // Whoever leaves the list leaves both.

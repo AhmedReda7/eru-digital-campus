@@ -8,6 +8,7 @@ import { STUDENTS, kindOf, calledBy } from '../core.js';
 import { remember } from '../intro.js';
 import { freshLine } from '../quote.js';
 import { downloadExcel } from '../files.js';
+import { excelSheet } from './excel.js';
 import { asks, contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
 import { photoButton, photoSheet } from '../photo.js';
 import { looksSection, paintPhones, modes, setMode } from './looks.js';
@@ -90,7 +91,10 @@ async function eraseSheet() {
     <button class="wide primary">${h('change_password')}</button></form><button class="wide soft" data-do="erase_back" data-tip="back">${h('back')}</button>`;
   const s = sheet(ask(), {
     peek,
-    excel_one: async b => { if (await downloadExcel(b.dataset.id)) { saved.add(b.dataset.id); s.$('.files').innerHTML = files(); } },
+    excel_one: async b => {
+      const { id } = b.dataset, taken = () => { saved.add(id); s.$('.files').innerHTML = files(); };
+      if (S.me.doctor) excelSheet(id, taken); else if (await downloadExcel(id)) taken();
+    },
     erase_forgot: async () => { try { const r = await S.api.forgot({ email: S.me.email }); s.set(reset(r?.code)); } catch (e) { oops(e); } },
     erase_back: () => s.set(ask()),
     erase_reset: async f => {

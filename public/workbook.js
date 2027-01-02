@@ -235,17 +235,17 @@ function logSheet(name, headings, widths, rows) {
   return tab;
 }
 
-// course: the stored course; staff: the names of whoever teaches it; weeks: the weeks that hold attendance. With `lec`, which only a doctor is given, there is a sheet for the lectures too.
-export function gradeBook(stored, { staff, weeks }) {
+// course: the stored course; staff: the names of whoever teaches it; weeks: the weeks that hold attendance. The sections with the marks are one file, and the lectures, which only a doctor is given, are another: `of` says which.
+export function gradeBook(stored, { staff, weeks, of = 'sections' }) {
   const course = { ...stored, students: [...stored.students].sort(byId), faculty: stored.faculty || '', department: stored.department || '', courseCode: stored.courseCode || '' };
   const names = new Map(course.students.map(p => [p.id, p.name]));
   const log = course.log || { grades: [], attendance: [] };
   const grades = log.grades.map(([at, id, item, before, after, action]) => [at, id, names.get(id) || '', item, before ?? '', after ?? '', action || (before === null ? 'Added' : after === null ? 'Removed' : 'Updated')]);
-  const attendance = log.attendance.map(([at, id, week, added, balance, action]) => [at, id, names.get(id) || '', week, added, balance, action]);
+  const lectures = of === 'lectures', ours = log.attendance.filter(line => String(line[5]).startsWith('Lecture') === lectures);
+  const attendance = ours.map(([at, id, week, added, balance, action]) => [at, id, names.get(id) || '', week, added, balance, action]);
   return [
-    marksSheet(course, { staff, weeks }),
-    ...(course.lec ? [lecturesSheet(course, weeks)] : []),
-    logSheet('GradeLog', ['Time', 'Student ID', 'Name', 'Component', 'Previous', 'New score', 'Action'], [17, 12, 34, 20, 10, 11, 18], grades),
+    lectures ? lecturesSheet(course, weeks) : marksSheet(course, { staff, weeks }),
+    ...(lectures ? [] : [logSheet('GradeLog', ['Time', 'Student ID', 'Name', 'Component', 'Previous', 'New score', 'Action'], [17, 12, 34, 20, 10, 11, 18], grades)]),
     logSheet('AttendanceLog', ['Time', 'Student ID', 'Name', 'Week', 'Bonus added', 'Bonus balance', 'Action'], [17, 12, 34, 8, 13, 14, 26], attendance),
   ].map(({ put, span, ...tab }) => tab);
 }

@@ -26,8 +26,9 @@ export async function saveFile(filename, data) {
 // Where the phone can hand a file straight to another app, or to its own pictures.
 export const canShare = type => { try { return !!navigator.canShare?.({ files: [new File(['x'], `x.${type.split('/')[1]}`, { type })] }); } catch { return false; } };
 
-// Everything the course holds right now, laid out like the department's sheet.
-export async function downloadExcel(id) {
-  const r = await call('gradebook', { course: id });
-  return !!r && await saveFile(fileName(r.course.name, 'xlsx'), new Blob([xlsx(gradeBook(r.course, { staff: r.staff, weeks: OPEN_WEEKS }))], { type: XLSX_MIME }));
+// What the course holds right now: the sections with all the marks, laid out like the department's sheet, or the lectures of a doctor, in a file of their own.
+export async function downloadExcel(id, of = 'sections') {
+  const r = await call('gradebook', { course: id }); if (!r) return false;
+  const name = r.course.lec ? `${r.course.name} - ${of === 'lectures' ? 'Lectures' : 'Sections and Grades'}` : r.course.name;
+  return !!await saveFile(fileName(name, 'xlsx'), new Blob([xlsx(gradeBook(r.course, { staff: r.staff, weeks: OPEN_WEEKS, of }))], { type: XLSX_MIME }));
 }

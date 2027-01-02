@@ -1,6 +1,7 @@
 // The list of courses, and everything that whoever teaches one sets up inside it. A doctor has the same pages, with less on them.
 import { S, on, tell, t, h, esc, icon, bdi, named, listed, howMany, call, oops, go, sheet, closeSheets, confirmSheet, celebrate, toast, copyText, topbar, line, empty, ring, row, card, avatar, courseTile, searchBox, ENGLISH_INPUT } from '../ui.js';
 import { downloadExcel } from '../files.js';
+import { excelSheet } from './excel.js';
 import { joinLink } from '../join.js';
 import { eng } from '../util.js';
 import { contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
@@ -218,7 +219,7 @@ async function dropCourse(c) {
     ${c.tas.length > 1 ? `<button class="wide soft" data-do="leave">${icon('exit')}${h('leave_only')}</button>` : ''}
     <button class="wide soft red" data-do="drop_yes">${icon('trash')}${h('drop_yes')}</button>
     <button class="wide soft" data-close>${h('cancel')}</button>`, {
-    excel: () => downloadExcel(c.id),
+    excel: () => S.me.doctor ? excelSheet(c.id) : downloadExcel(c.id),
     leave: async () => { if (await leave()) s.close(); },
     drop_yes: async () => { if (await call('dropCourse', { course: c.id })) { s.close(); gone('dropped'); } },
   });
@@ -229,8 +230,7 @@ export async function course(id) {
   const c = await call('course', { course: id }); if (!c) return '';
 
   if (made === id) { made = ''; on.after = () => sendSheet(c); }
-  // Whose attendance the file holds, once it is there: the sections are in the marks, and the lectures are the doctor's own.
-  on.excel = async () => { if (await downloadExcel(id)) { const s = sheet(`<h2>${h('excel_note')}</h2><p class="note center">${h('excel_sections')}</p><p class="note center">${h('excel_lectures')}</p><button class="wide primary" data-do="ok">${h('got_it')}</button>`, { ok: () => s.close() }); } };
+  on.excel = () => excelSheet(id);
   on.pdf = () => pdfSheet(c, info);
   on.codes = () => codesSheet(c);
   on.marks_file = () => fromFile(c, 'marks');
