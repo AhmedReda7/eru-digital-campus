@@ -229,7 +229,8 @@ export async function course(id) {
   const c = await call('course', { course: id }); if (!c) return '';
 
   if (made === id) { made = ''; on.after = () => sendSheet(c); }
-  on.excel = () => downloadExcel(id);
+  // Whose attendance the file holds, once it is there: the sections are in the marks, and the lectures are the doctor's own.
+  on.excel = async () => { if (await downloadExcel(id)) { const s = sheet(`<h2>${h('excel_note')}</h2><p class="note center">${h('excel_sections')}</p><p class="note center">${h('excel_lectures')}</p><button class="wide primary" data-do="ok">${h('got_it')}</button>`, { ok: () => s.close() }); } };
   on.pdf = () => pdfSheet(c, info);
   on.codes = () => codesSheet(c);
   on.marks_file = () => fromFile(c, 'marks');

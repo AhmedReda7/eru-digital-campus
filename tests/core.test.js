@@ -764,16 +764,16 @@ test('the sheet is laid out like the department sheet, with its two histories', 
   const titles = marks.rows[10].slice(1).map(x => x.v);
   assert.deepEqual(titles.slice(0, 3), ['Code', 'Student Name', 'Week 1']);
   assert.deepEqual(titles.slice(2, 13), [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12].map(n => `Week ${n}`)); // no column for the midterm week
-  assert.deepEqual(titles.slice(13), ['Quiz 1 (10)', 'Quiz 2', 'Total Quiz', 'Attendance', 'Lab quiz', 'Bonus', 'Project', 'Midterm', 'Final', '']); // Total is headed above
+  assert.deepEqual(titles.slice(13), ['Attendance', 'Bonus', 'Quiz 1 (10)', 'Quiz 2', 'Total Quiz', 'Lab quiz', 'Project', 'Midterm', 'Final', '']); // Total is headed above
   assert.deepEqual(marks.rows[9].map(x => x?.v).filter(Boolean), ['Attendance', 'Class Work', 'Mi-T', 'Final', 'Total']);
   assert.deepEqual([at1(1, 4), at1(6, 2), at1(6, 4), at1(7, 2), at1(7, 4)], ['Student Course Attendance', 'Course Code', 'CS201', 'Staff Member', 'Eng. Ahmed Samy, Eng. Mona Adel']);
   assert.equal(/Section|Fall|Term/.test(JSON.stringify(marks.rows.slice(0, 12))), false);
   const row = marks.rows[12], col = title => row[marks.rows[10].findIndex(x => x?.v === title)];
   assert.deepEqual([row[1].v, row[2].v, row[3].v, row[4].v, row[5].v], ['900001', 'Mariam Adel', 1, '', 1]);
   assert.deepEqual([col('Total Quiz').v, col('Attendance').v, col('Bonus').v, col('Midterm').v, row.at(-1).v], [17, 2, 1, 15, 35]);
-  assert.equal(col('Total Quiz').f, 'IF(COUNT(O13:P13)=0,"",SUM(O13:P13))');
+  assert.equal(col('Total Quiz').f, 'IF(COUNT(Q13:R13)=0,"",SUM(Q13:R13))');
   assert.equal(col('Attendance').f, 'SUM(D13:N13)');
-  assert.equal(row.at(-1).f, 'SUM(Q13,R13,S13,T13,U13,V13,W13)'); // the quiz total once, then everything else
+  assert.equal(row.at(-1).f, 'SUM(O13,P13,S13,T13,U13,V13,W13)'); // the quiz total once, then everything else
   assert.deepEqual(grades.rows.slice(1).map(r => r.slice(1).map(x => x.v)), [
     ['900001', 'Mariam Adel', 'Quiz 1', '', 7, 'Added'], ['900001', 'Mariam Adel', 'Quiz 1', 7, 9, 'Updated'],
     ['900001', 'Mariam Adel', 'Quiz 2', '', 8, 'Added'], ['900001', 'Mariam Adel', 'Midterm', '', 15, 'Added']]);
@@ -925,7 +925,7 @@ test('the sheet has only the columns the assistant added, and students go by ID'
   assert.deepEqual(heads(), ['Attendance', 'Bonus', '']);
   assert.deepEqual(marks().rows[9].map(x => x?.v).filter(Boolean), ['Attendance', 'Class Work', 'Total']);
   for (const name of ['Quiz 1', 'Quiz 2', 'Oral']) at(ta, 'saveItem', { course, name });
-  assert.deepEqual(heads(), ['Quiz 1', 'Quiz 2', 'Total Quiz', 'Attendance', 'Oral', 'Bonus', '']);
+  assert.deepEqual(heads(), ['Attendance', 'Bonus', 'Quiz 1', 'Quiz 2', 'Total Quiz', 'Oral', '']);
   at(ta, 'addStudents', { course, text: '1000000 Zed\n899999 Early' });
   const ids = ['899999', '900001', '900002', '1000000'];
   assert.deepEqual(marks().rows.slice(12).map(r => r[1].v), ids);

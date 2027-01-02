@@ -157,3 +157,4 @@
 - D-153 (2027-01-02): the snow can be turned off on the first page itself (owner's request). The same button brings it back (Claude's choice).
 - D-154 (2027-01-02): a course may count only its best quiz, or its best few (owner's request). Any of its teachers may change it, as they may its items. Every quiz counts until someone says otherwise; the marks themselves are compared, not their share of the maximum, and the sheet says so when the maximums differ; of two equal marks the earlier counts; a new quiz joins those compared (Claude's choice).
 - D-155 (2027-01-02): a doctor's page of students is not folded, entering by ID goes to the top of the table, and the sentence about research is gone for doctors (owner's request).
+- D-156 (2027-01-02): Attendance and Bonus come right after the weeks in the Excel file, before any mark, and a note after the download tells sections from lectures (owner's request). What each file holds is unchanged.

@@ -102,8 +102,9 @@ function marksSheet(course, { staff, weeks }) {
   const quizzes = of('quiz').map(i => ({ ...itemColumn(i), width: 8 }));
   const attendance = weeks.map(week => ({ key: 'week', week, title: `Week ${week}`, width: 5.7 }));
   // Only the items the assistant added get a column, so a course without quizzes has no quiz columns at all.
-  const classWork = [...quizzes, ...(quizzes.length ? [{ key: 'quizTotal', title: best?.n ? `Total Quiz (best ${best.n})` : 'Total Quiz', width: best?.n ? 9.5 : 8 }] : []), { key: 'attended', title: 'Attendance', width: 11.5 },
-    ...of('work').map(itemColumn), { key: 'bonus', title: 'Bonus', width: 8 }, ...of('project').map(itemColumn)];
+  // Attendance and bonus always come first, right after the weeks.
+  const classWork = [{ key: 'attended', title: 'Attendance', width: 11.5 }, { key: 'bonus', title: 'Bonus', width: 8 }, ...quizzes, ...(quizzes.length ? [{ key: 'quizTotal', title: best?.n ? `Total Quiz (best ${best.n})` : 'Total Quiz', width: best?.n ? 9.5 : 8 }] : []),
+    ...of('work').map(itemColumn), ...of('project').map(itemColumn)];
   const mids = of('mid').map(itemColumn), finals = of('final').map(itemColumn);
   const columns = [{ key: 'margin', width: 2 }, { key: 'code', title: 'Code', width: 10 }, { key: 'name', title: 'Student Name', width: 26 },
     ...attendance, ...classWork, ...mids, ...finals, { key: 'total', title: 'Total', width: 7 }];
@@ -162,7 +163,7 @@ function marksSheet(course, { staff, weeks }) {
       if (col.key === 'week') return tab.put(r, c, own[col.week]?.present ? 1 : '', 'cell');
       if (col.key === 'quizTotal') {
         summed.push(at(c));
-        const range = `${at(workFirst)}:${at(workFirst + quizzes.length - 1)}`;
+        const range = `${at(c - quizzes.length)}:${at(c - 1)}`;
         return tab.put(r, c, quizScores.length ? now.quizzes ?? sum(quizScores) : '', 'sum', { f: `IF(COUNT(${range})=0,"",${!best?.n ? `SUM(${range})` : best.n === 1 ? `MAX(${range})` : `IF(COUNT(${range})<=${best.n},SUM(${range}),SUMPRODUCT(LARGE(${range},{${Array.from({ length: best.n }, (_, k) => k + 1)}})))`})` });
       }
       if (col.key === 'attended') { summed.push(at(c)); return tab.put(r, c, attended, 'sum', { f: (all => off.attendance ? `MAX(0,${all}-${off.attendance})` : all)(`SUM(${at(weekFirst)}:${at(workFirst - 1)})`) }); }

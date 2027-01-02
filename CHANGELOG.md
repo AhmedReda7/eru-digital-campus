@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 2.10.1
+- In the Excel file, Attendance and Bonus are always the first two columns after the weeks.
+- After the file is downloaded, a note says whose attendance it holds: an assistant's has the sections only, and a doctor's has the sections in the first sheet and the lectures in one of their own.
+
 ## 2.10.0 — حساب الكويزات
 - **Whoever teaches a course says how its quizzes count**: all of them, the best one, or the best few, and which quizzes are compared. The total, the Excel file and its formulas follow. A mark that is not counted is crossed out, and stays recorded.
 - A doctor's page of students shows the two ways of adding them at once.
