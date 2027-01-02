@@ -134,7 +134,7 @@ export async function account() {
   on.intro = () => flip('intro');
   // The snow of these days is this device's own matter.
   const winter = winterOf() && !serious() && !still(), snows = store.get('snow') !== 'off';
-  on.snow = () => { store.set('snow', snows ? 'off' : ''); S.render(); };
+  on.snow = () => { store.set('snow', snows ? 'off' : ''); store.set('snow_read', ''); S.render(); };
   const lever = isOn => `<span class="switch ${isOn ? 'on' : ''}"><i></i></span>`;
   on.logout = () => signOut();
   on.try_net = sample;

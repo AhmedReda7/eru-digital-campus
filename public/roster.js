@@ -101,7 +101,7 @@ export function understand(tab, { known = [], items = [] } = {}) {
     const clean = (inTitle ? title.replace(said[0], ' ') : title).replace(/(?:^|\s)(?:marks?|scores?|degrees?|ال?درج[ةه]|ال?درجات)(?=\s|$)/gi, w => title.trim() === w.trim() ? w : ' ').replace(/\s+/g, ' ').trim(), name = itemName(which ? `${clean} ${which}` : clean), item = itemFor(items, name);
     // An item of the course under its own name is that item, even where such a word is over a sum or over who came anywhere else.
     const own = item && bare(item.name) === bare(clean) && (!item.max || item.max === inTitle);
-    return [{ c, title: title || columnName(c + 1), name, max, item: item?.id || '', pick: own || (!SAYS.notMark.test(clean) && (!!item || SAYS.mark.test(clean))), marks: read.map(([id, [v]]) => [id, v]), odd: all.length - read.length }];
+    return [{ c, title: title || columnName(c + 1), name, max, item: item?.id || '', pick: own || (!SAYS.notMark.test(clean) && (!!item || SAYS.mark.test(clean))), marks: read.map(([id, [v]]) => [id, v]), odd: all.length - read.length, empty: people.filter(p => !at(rows[p.i], c)).map(p => p.id) }];
   });
   return { list: [...list].map(([id, name]) => ({ id, name })), ids: [...new Set(people.map(p => p.id))], foreign: [...foreign.values()], nameless: nameless.size, lost, hidden: tab.hidden, columns: marks };
 }
@@ -119,7 +119,7 @@ export function together(found) {
   for (const f of found) for (const p of f.list) list.set(p.id, p.name);
   found.forEach((f, k) => f.columns.forEach(x => {
     const key = x.name ? bare(x.name) : `${k} ${x.c}`, old = columns.get(key);
-    columns.set(key, old && old.k !== k ? { ...old, k, max: old.max ?? x.max, pick: old.pick || x.pick, marks: [...new Map([...old.marks, ...x.marks])], odd: old.odd + x.odd } : old ? old : { ...x, k });
+    columns.set(key, old && old.k !== k ? { ...old, k, max: old.max ?? x.max, pick: old.pick || x.pick, marks: [...new Map([...old.marks, ...x.marks])], empty: [...old.empty, ...x.empty], odd: old.odd + x.odd } : old ? old : { ...x, k });
   }));
   return { list: [...list].map(([id, name]) => ({ id, name })), ids: [...new Set(found.flatMap(f => f.ids))], foreign: found.flatMap(f => f.foreign), nameless: add('nameless'), lost: add('lost'), hidden: add('hidden'), columns: [...columns.values()] };
 }

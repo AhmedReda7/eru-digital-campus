@@ -100,7 +100,7 @@ function names(c, given, done) {
 function marks(c, given, done, then) {
   const at = parts(given, c, f => f.ids.length && f.columns.length ? f.ids.length : 0), { again } = given;
   if (at.none) return sorry(t('up_none_marks'), given);
-  let f, columns, people, match;
+  let f, columns, people, match, zeros = true;
   // Where each column goes: to an item (its id), to a new one, or nowhere (''). Of two that would go to the same one, the first does.
   const load = () => {
     const taken = new Set(), key = x => x.to === 'new' ? `new ${x.label.toLowerCase()}` : x.to;
@@ -112,7 +112,7 @@ function marks(c, given, done, then) {
   const itemOf = x => c.items.find(i => i.id === x.to), maxOf = x => itemOf(x) ? itemOf(x).max : x.max ?? null;
   // What a column would do: the marks that go in, and of them the ones that change what was recorded; and the ones that stay out, being higher than they can be.
   const weigh = x => {
-    const go = [], changes = [], high = [], item = itemOf(x), max = maxOf(x);
+    const go = [], changes = [], high = [], empty = [], item = itemOf(x), max = maxOf(x);
     for (const [id, v] of new Map(x.marks)) {   // of someone who is there twice, the later mark
       const p = people.get(match(id)), old = item && p?.scores[item.id];
       if (!p) continue;
@@ -120,7 +120,10 @@ function marks(c, given, done, then) {
       else if (old === undefined) go.push([p.id, v]);
       else if (old !== v && standing(p).mark(item.id) !== v) { go.push([p.id, v]); changes.push([p, old, v]); }   // the file that the site itself makes has the marks with their bonus
     }
-    return { go, changes, high };
+    // An empty cell beside someone who has no mark there yet is a zero, unless whoever uploads says otherwise. A column with nothing in it at all is not looked at.
+    const marked = new Set(x.marks.map(([id]) => match(id)));
+    for (const id of new Set(x.empty.map(match))) { const p = people.get(id); if (p && !marked.has(id) && !(item && p.scores[item.id] !== undefined)) { empty.push(p); if (zeros) go.push([p.id, 0]); } }
+    return { go, changes, high, empty };
   };
   const total = (list, what) => list.reduce((n, x) => n + x[what].length, 0);
 
@@ -138,6 +141,8 @@ function marks(c, given, done, then) {
       ${fold('up_high', on.flatMap((x, k) => sums[k].high.map(([p, v]) => lineOf(p.id, p.name, `<em><b dir="ltr">${v}</b></em>`))), true)}
       ${fold('up_strangers', strangers.map(id => lineOf(id, called.get(id) || '')), true)}
       ${strangers.some(id => called.has(id)) ? `<button class="wide soft" data-do="up_enroll">${icon('user_add')}${h('up_enroll', { n: strangers.filter(id => called.has(id)).length })}</button>` : ''}
+      ${fold(zeros ? 'up_empty' : 'up_empty_left', on.flatMap((x, k) => sums[k].empty.map(p => lineOf(p.id, p.name, `<em>${bdi(itemOf(x)?.name || x.label)}</em>`))), true)}
+      ${total(sums, 'empty') ? `<button class="link" data-do="empty_cells">${h(zeros ? 'leave_empty' : 'make_zero')}</button>` : ''}
       ${said('up_odd', odd)}${said('up_away', away)}${said('up_hidden', f.hidden)}
       ${n ? `<button class="wide primary" data-do="save_marks">${icon('check')}${h('save_marks', { n })}</button>` : on.length ? `<p class="note center">${h('up_same')}</p>` : ''}
       ${then ? `<button class="wide soft" data-close>${h('names_only')}</button>` : `<button class="wide soft" data-do="other_file">${icon('upload')}${h('other_file')}</button>`}`;
@@ -154,6 +159,7 @@ function marks(c, given, done, then) {
       if (to !== 'new') x.to = to; else if (!await fresh(x)) return;
       s.set(view());
     },
+    empty_cells: () => { zeros = !zeros; s.set(view()); },
     // Whoever is in the file and not in the course comes in first, and then their marks.
     up_enroll: async b => {
       b.disabled = true;

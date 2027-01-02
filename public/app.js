@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, tell, app, h, t, ring, store, call, closeSheets, stopCamera, tabbar, foot, fitFoot, langButton, switchLang, wear, LOST, still, serious, celebrate, toast } from './ui.js';
+import { S, on, tell, app, h, t, icon, ring, store, call, closeSheets, stopCamera, tabbar, foot, fitFoot, langButton, switchLang, wear, LOST, still, serious, celebrate } from './ui.js';
 import { NAME, isAction } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
@@ -38,10 +38,19 @@ const frame = (html, tab, motion) => `${tab ? tabbar(tab) : ''}<main class="scre
 const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; return `<header class="bare-top">${langButton('pill')}</header><section class="lost">${ring(k === 'lost' ? 'wifi_off' : 'wifi')}<h1>${h(k)}</h1><p>${h(k + '_text')}</p><button class="primary wide" data-do="reopen">${h('retry')}</button></section>`; };
 
 // In the days around New Year it snows on the page that the site opens with (see snow.js): not for the dean and the vice dean, nor where it was turned off in "Account".
-let winter, told;
+let winter;
+// How to play stands on the page itself, until whoever read it closes it.
+function playing(host, year) {
+  if (store.get('snow_read') === String(year)) return;
+  const el = Object.assign(document.createElement('section'), { className: 'snow-how', innerHTML: `<h2>${icon('snow')}${h('snow_how')}</h2><ol>${[1, 2, 3].map(n => `<li>${h(`snow_${n}`)}</li>`).join('')}</ol><button class="round" data-do="snow_close" aria-label="${h('close')}">${icon('x')}</button>` });
+  const top = host.querySelector('.top'); if (top) top.after(el); else host.querySelector('.auth-body').append(el);
+  on.snow_close = () => { store.set('snow_read', year); el.remove(); fitFoot(); };
+  fitFoot();
+}
 async function weather(first) {
   const year = winterOf(), snows = () => first && year && store.get('snow') !== 'off' && !serious() && !still(), here = last;
   if (!snows()) return winter?.leave();
+  playing(app.querySelector('.screen, .auth'), year);
   try { winter ||= await snow(); } catch { return; }
   const host = app.querySelector('.screen, .auth');
   if (last !== here || !host) return;
@@ -50,13 +59,6 @@ async function weather(first) {
     kept: when === String(year) ? kept : '', save: man => store.set('snowman', man ? `${year}|${man}` : ''), buzz: ms => navigator.vibrate?.(ms), cheer: () => celebrate(t(S.me ? 'snow_hello' : 'snow_hello_all')),
     moving: !host.closest('.still'),
   });
-  // What there is to do with it is said once, when nothing else is being said.
-  clearInterval(told);
-  if (S.me && store.get('snow_told') !== String(year)) told = setInterval(() => {
-    if (last !== here) return clearInterval(told);
-    if (document.querySelector('.sheet-wrap, .intro, .burst, #toast.show')) return;
-    clearInterval(told); store.set('snow_told', year); toast(t('snow_told'));
-  }, 2500);
 }
 
 const FRESH = 10_000;   // how long what the site knows of its visitor is good for, if nothing was changed here

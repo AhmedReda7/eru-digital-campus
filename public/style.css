@@ -723,6 +723,11 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 #snow { position: fixed; top: 0; z-index: 15; pointer-events: none; }
 .snow-caps { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 5; pointer-events: none; }
 .snow-cap { position: absolute; pointer-events: none; }
+.snow-how { position: relative; margin-block: 14px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 18px; background: var(--fill); text-align: start; }
+.snow-how h2 { display: flex; align-items: center; gap: 8px; padding-inline-end: 34px; font-size: 16.5px; }
+.snow-how ol { counter-reset: play; margin-top: 4px; font-size: 15px; line-height: 1.75; }
+.snow-how li { display: flex; gap: 9px; counter-increment: play; } .snow-how li::before { content: counter(play); flex: none; width: 1ch; font-weight: 700; }
+.snow-how .round { position: absolute; top: 3px; inset-inline-end: 3px; }
 .in-snow { cursor: grabbing; } .in-snow body { user-select: none; -webkit-user-select: none; }
 
 /* ---------- names and marks out of a file ---------- */

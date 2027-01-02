@@ -149,3 +149,6 @@
 - D-145 (2027-01-02): snow to play with on the first page for New Year (owner's request). 20 December to 15 January, the switch, the cap on the snowman and the sleep are Claude's choices.
 - D-146 (2027-01-02): an iPhone is told it is one, in the owner's words, and then the steps (owner's request).
 - D-147 (2027-01-02): a script or a style sheet that fails to load is asked for again under a new address, up to five times (Claude's choice). Seen on the live site: a 404 from the moment of a switch was kept by the browser like the file itself.
+- D-148 (2027-01-02): the steps for Excel files are in the owner's words (owner's request). They say that an empty cell is a zero, so uploading makes it one; recorded grades stay, an empty column is left alone, and the review can leave the cells empty (Claude's choice).
+- D-149 (2027-01-02): a student has one QR code for a course. An assistant's scan records the section, a doctor's the lecture; both are told so (owner's question).
+- D-150 (2027-01-02): «اضغط», not «دوس» (owner's request).

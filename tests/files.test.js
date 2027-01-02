@@ -113,6 +113,7 @@ test('the file of marks that the site makes comes back as it went out, and bring
   const typed = read(course({ '0012345': { i1: 0, i2: 17.5, i3: 2, i4: 5 }, 900102: { i1: 8, i4: 4 } }));
   assert.deepEqual(typed.list, [{ id: '0012345', name: NAMES[0] }, { id: '900102', name: NAMES[1] }, { id: '900103', name: NAMES[2] }]);   // the zeros in front are still there
   assert.deepEqual(typed.columns.map(x => [x.item, x.max, x.pick, x.marks]), [['i1', 10, true, [['0012345', 0], ['900102', 8]]], ['i2', 20, true, [['0012345', 17.5]]], ['i3', null, true, [['0012345', 2]]], ['i4', 5, true, [['0012345', 5], ['900102', 4]]]]);   // who has no mark is not given a zero
+  assert.deepEqual(typed.columns.map(x => x.empty), [['900103'], ['900102', '900103'], ['900102', '900103'], ['900103']]);   // the upload makes these zeros, unless it is told not to
   assert.deepEqual([read(course({})).columns, read({ ...course({}), items: [] }).ids.length], [[], 3]);
   // Before the course has items, there are columns to begin with.
   assert.deepEqual(readTables(new Uint8Array(xlsx(marksBook({ ...course({}), items: [] }))))[0].rows[0].cells, ['ID', 'Name', 'Quiz 1', 'Quiz 2', 'Midterm']);

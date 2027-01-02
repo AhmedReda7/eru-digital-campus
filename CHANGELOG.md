@@ -1,5 +1,12 @@
 # سجل التغييرات
 
+## 2.8.2 — بالخطوات
+- The pages with the snow say how to play with it, in three steps that can be closed.
+- The steps for adding students from Excel and for uploading grades are the owner's own.
+- **An empty cell is recorded as zero** when grades are uploaded, for whoever has no grade there yet. The review says how many, for whom, and can leave them empty. A column with nothing in it is not touched.
+- The pages with the QR codes say that one code serves the section and the lecture: who scans it decides which attendance is recorded.
+- «اضغط» in place of «دوس» everywhere.
+
 ## 2.8.1 — الصفحة بتفتح برضو
 - Whoever opened the site in the seconds while a new version was going up could be left with an empty page, and stay with it. The page now asks again for a file that did not arrive.
 

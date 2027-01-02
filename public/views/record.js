@@ -184,7 +184,7 @@ export async function attend(id) {
   const ways = {
     id: () => `${idBox()}</div><div><div id="student" aria-live="polite"></div>
       <div class="why" data-tip="why_id"><strong>${icon('fast', true)}${h('by_id_best')}</strong><ul><li>${h('by_id_1')}</li><li>${h('by_id_2')}</li></ul></div>`,
-    qr: () => fetchReader() || `<div id="cam" class="cam" hidden></div><button class="wide primary camera" data-do="camera">${icon('scan')}${h('open_camera')}</button>
+    qr: () => fetchReader() || `<div id="cam" class="cam" hidden></div><button class="wide primary camera" data-do="camera">${icon('scan')}${h('open_camera')}</button><p class="hint center">${h('code_both')}</p>
       <button class="wide no-net" data-do="no_net">${icon('wifi_off')}${h('no_net_student')}</button>
       <p class="hint center">${h('qr_kept_hint')}</p><button class="link" data-do="codes">${h('codes_get')}</button></div>
       <div><div id="student" aria-live="polite"></div>${awaiting()}`,
