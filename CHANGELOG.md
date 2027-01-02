@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 2.13.0 — نناديك بإيه؟
+- An assistant chooses what the site calls them: a title before the name, one of their own, or none, and whether it says «حضرتك» to them. Everyone is asked once on coming in, old accounts too, and it changes from the account page. Doctors are not asked.
+- A mark that is in already is said first, for doctors and assistants. The box for a new one opens from a button.
+
 ## 2.12.0 — تحذير قبل حذف المادة
 - Before a course is deleted, a doctor and an assistant alike read what it does and are offered the Excel file first.
 - A course deleted from one's own list is brought back within 7 days from the page of courses, with one's place in it and one's sections, without its code.

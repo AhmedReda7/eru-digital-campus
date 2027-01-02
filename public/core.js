@@ -1,5 +1,5 @@
 // Domain rules and permissions. The same file runs on the server and in the single-device preview.
-import { LANGS, knownLang, namesIn } from './i18n.js';
+import { WORDS, LANGS, knownLang, namesIn } from './i18n.js';
 import { byId, itemGroup, recordOf, standing, totals, round } from './workbook.js';
 export { totals };
 
@@ -86,6 +86,13 @@ export const ENGLISH = /^[\p{Script=Latin}\d(][\p{Script=Latin}\d .,'()&+\-\/#:_
 // Without the invisible direction marks and curly punctuation that phones and Excel put in.
 export const plain = v => String(v ?? '').normalize('NFC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u2013\u2014]/g, '-');
 const english = (v, max, optional) => { const t = text(digits(plain(v)), max, optional); if (t && !ENGLISH.test(t)) fail('english'); return t; };
+// How an assistant wants to be called: a title that is known, a word of their own, or nothing in front of the name. And whether the site says «حضرتك» to them.
+function callOf({ title = '', word, sir } = {}) {
+  if (title && title !== 'other' && !Object.hasOwn(WORDS, title)) fail('bad_input');
+  const own = title === 'other' ? text(plain(word), 20) : '';
+  if (own && !/^[\p{L}\p{M}][\p{L}\p{M} ./]*$/u.test(own)) fail('bad_title');
+  return { title, ...(own ? { word: own } : {}), sir: sir === true };
+}
 // What someone is called, in Arabic letters: their first name alone, even if they wrote more.
 const COMPOUND = /^(?:عبد|[أا]بو|[أا]م) ?\S+|^\S+ الدين(?= |$)|^\S+/;
 // A title in front of a name is not part of it: the site says "Doctor" by itself.
@@ -536,7 +543,7 @@ const actions = {
     u.firstWeek = weekIndex(now) - week + 1;
     return { ok: true };
   },
-  setPrefs(s, u, { notify, lang, gender, first, name, staffId, look, quotes, intro, ...given }, now) {
+  setPrefs(s, u, { notify, lang, gender, first, call, name, staffId, look, quotes, intro, ...given }, now) {
     // The admin approves a name with its ID, so it changes only after that, and what it was is written down.
     if (name !== undefined) {
       if (!approved(u) || u.role === 'admin') fail('forbidden');
@@ -554,6 +561,7 @@ const actions = {
     // How they are spoken to.
     if (first !== undefined) u.first = arabicName(first);
     if (gender !== undefined) u.gender = known(gender);
+    if (call !== undefined) { if (u.role !== 'ta' || u.doctor) fail('forbidden'); u.call = callOf(call); }
     if (LOOKS.includes(look)) u.look = look;
     // The quotations and the opening are on until someone turns them off.
     for (const [key, v] of Object.entries({ quotes, intro })) if (typeof v === 'boolean') { u.hide ||= {}; if (v) delete u.hide[key]; else u.hide[key] = true; }
@@ -904,7 +912,7 @@ const coversOf = (s, u) => Object.fromEntries(s.courses.filter(c => c.photo && (
 
 const queries = {
   me(s, u, _, now) {
-    return { id: u.id, role: u.role, doctor: !!u.doctor, title: u.title || '', state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', figure: figureOf(kindOf(u), u.gender), photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro, kept: u.kept || [],
+    return { id: u.id, role: u.role, doctor: !!u.doctor, title: u.title || '', state: u.state || '', name: u.name, email: u.email, studentId: u.studentId, staffId: u.staffId, contacts: contactsOf(u), notify: u.notify, lang: u.lang, gender: u.gender || '', first: u.first || '', ...(u.role === 'ta' && !u.doctor ? { call: u.call || null } : {}), figure: figureOf(kindOf(u), u.gender), photo: u.photo || '', covers: approved(u) ? coversOf(s, u) : {}, look: u.look || '', quotes: !u.hide?.quotes, intro: !u.hide?.intro, kept: u.kept || [],
       term: termOfUser(s, u, now), periods: u.periods, schedule: u.schedule, days: u.days || {}, qr: u.role === 'student' && approved(u) ? qrToken(s, u.studentId) : undefined,
       ...(u.role === 'admin' ? { gate: !!s.gate } : {}),
       ...(u.role === 'ta' ? {

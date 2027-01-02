@@ -1202,14 +1202,36 @@ test('the site speaks Arabic to a man as to a man and to a woman as to a woman, 
 // Who the other sentences are for: nobody of these is a doctor.
 const NOT_FOR_A_DOCTOR = {
   students: 'as_on_card reach_s reach_s_hint discord_mine_s tas_none free_hint no_courses_student present qr_hint save_qr_hint cheer_1 cheer_3 cheer_4 cheer_9 cheer_10 full_in full_mark doing_great reach_mine_s reach_add_s photo_me_student erase_student e_id_taken new_student',
-  assistants: 'hello call_as new_ta my_name_ta my_id my_id_ta staff_id as_on_card_ta time_mine time_apart time_clash time_drop time_drop_mine e_time_busy alone_ask together_hint alone_sure code_must e_staff_id_taken',
+  assistants: 'hello call_as new_ta call_just call_no_way call_sir_ask',
   admin: 'stop_ask delete_ask gate_on gate_ask gate_yes all_students_ask all_assistants_ask refuse_ask left_to_check back_to_account reset_to_owner send_code_on owner_text owner_twin owner_go owner_dead_text',
   anyone: 'who_are_you new_dr title_dr title_prof title_vice title_dean',   // before it is known who is there, and words that name somebody
-  tips: 'claim back_to_account box_student box_ta approve give_code code_done gate_on title page_mine page_theirs ta time_add section_edit pick_who pick_hours pick_other field_ta_name alone together reach_student my_id save_id cheer go_courses_student go_qr page_tas page_qr qr save_qr attended bonus_sum minus_sum field_studentId field_staffId',
+  tips: 'claim back_to_account box_student box_ta approve give_code code_done gate_on title reach_student cheer go_courses_student go_qr page_tas page_qr qr save_qr attended bonus_sum minus_sum field_studentId',
 };
+test('an assistant says what they are called: a title or none, and whether with «حضرتك»', () => {
+  const { s, at, ta, stu, person } = setup(), dr = person('dr', 'Laila Hassan', 'laila@eru.test'), u = s.users.find(x => x.id === ta), says = (lang, key, vars) => translate(lang, key, vars, spokenTo(u, lang));
+  assert.equal(at(ta, 'me').call, null); assert.ok(!('call' in at(dr, 'me')) && !('call' in at(stu, 'me')));   // nobody else is asked
+  assert.equal(says('ar', 'logout_ask'), 'عايز تخرج من حسابك يا أحمد؟');
+  for (const [call, ar, en, out] of [
+    [{ title: 'eng', sir: true }, 'باشمهندس أحمد', 'Engineer Ahmed', 'حضرتك عايز تخرج من الحساب يا باشمهندس أحمد؟'],
+    [{ title: 'ustaz', sir: false }, 'أستاذ أحمد', 'Mr. Ahmed', 'عايز تخرج من حسابك يا أستاذ أحمد؟'],
+    [{ title: 'other', word: '  كابتن ', sir: false }, 'كابتن أحمد', 'كابتن Ahmed', 'عايز تخرج من حسابك يا كابتن أحمد؟'],
+    [{ title: '', sir: false }, 'أحمد', 'Ahmed', 'عايز تخرج من حسابك يا أحمد؟'],
+  ]) {
+    at(ta, 'setPrefs', { call });
+    assert.deepEqual(['ar', 'en'].map(lang => called(lang, spokenTo(u, lang))), [ar, en]);
+    assert.equal(says('ar', 'logout_ask').replace(/حساب حضرتك/, 'الحساب'), out);
+  }
+  assert.equal(called('ar', { name: 'منى', woman: true, call: { title: 'eng' } }), 'باشمهندسة منى');
+  for (const call of [{ title: 'king' }, { title: 'constructor' }]) assert.throws(() => at(ta, 'setPrefs', { call }), code('bad_input'));
+  for (const word of ['<b>', 'a|b', '007', '{name}']) assert.throws(() => at(ta, 'setPrefs', { call: { title: 'other', word } }), code('bad_title'), word);
+  assert.throws(() => at(ta, 'setPrefs', { call: { title: 'other', word: ' ' } }), code('empty'));
+  for (const who of [dr, stu]) assert.throws(() => at(who, 'setPrefs', { call: { title: 'eng' } }), code('forbidden'));
+  assert.equal(at(ta, 'me').name, 'Ahmed Samy');   // what the others read is their name, as before
+});
+
 test('a doctor is spoken to as one, in every sentence they read', () => {
   const sir = { name: 'سامى', doctor: true }, madam = { ...sir, name: 'ليلى', woman: true }, him = { name: 'سامى' }, vars = { n: 3, name: 'DS', what: 'x', id: 1, list: 1, names: 'x', all: 1, code: 1, link: 'x', course: 'x', students: 1, items: 1, sum: 1, max: 1, most: 1, score: 1, time: 'x', line: 'x', way: 'x' };
-  const { tips, ...rest } = NOT_FOR_A_DOCTOR, skip = new Set([...Object.values(rest).join(' ').split(' '), ...tips.split(' ').map(k => `tip ${k}`)]), all = [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar).map(([k, v]) => [`tip ${k}`, v])];
+  const { tips, ...rest } = NOT_FOR_A_DOCTOR, skip = new Set([...Object.values(rest).join(' ').split(' ').filter(Boolean), ...tips.split(' ').map(k => `tip ${k}`)]), all = [...Object.entries(STRINGS.ar), ...Object.entries(TIPS.ar).map(([k, v]) => [`tip ${k}`, v])];
   // A word that means "you" ends in ك, unless it is one of these; and a mark for a woman stands only where somebody is spoken to.
   const NOUNS = /^(?:و|ب|ف|ل)?(?:ال)?(?:لينك|هناك)$/, speaks = v => /\[/.test(v) || v.replace(/<[^<>]*>/g, ' ').split(/[^\u0621-\u0652]+/).some(w => /..ك$/.test(w) && !NOUNS.test(w) && !/حضرتك$/.test(w));
   for (const [key, v] of all) {
@@ -1218,6 +1240,15 @@ test('a doctor is spoken to as one, in every sentence they read', () => {
     if (speaks(v)) assert.ok(/<[^<>|]*\|[^<>]*>/.test(v) || /حضرتك/.test(speak('ar', v, vars, sir)), `${key} speaks to a doctor as to anyone: ${v}`);
   }
   for (const v of [...Object.values(STRINGS.en), ...Object.values(TIPS.en)]) assert.doesNotMatch(speak('en', v, vars, sir), /[<>|]/, v);
+  // An assistant who asked for «حضرتك» hears it everywhere too, and never what is the doctor's own work.
+  const polite = { name: 'أحمد', call: { title: 'eng', sir: true } };
+  for (const [key, v] of all) {
+    const said = speak('ar', v, vars, polite);
+    assert.doesNotMatch(said, /[<>|]|(^| ) | {2}|يا دكتور/, key);
+    if (!skip.has(key) && speaks(v)) assert.ok(/<[^<>|]*\|[^<>]*>/.test(v) || /حضرتك/.test(said), key);
+  }
+  assert.match(translate('ar', 'code_both', {}, polite), /لما حضرتك تعمل الـscan بيتسجّل حضور السكشن/); assert.match(translate('ar', 'codes_send', {}, polite), /وقت السكشن/);
+  assert.deepEqual(['away_research_mine', 'times_none'].map(k => /\S/.test(translate('ar', k, {}, polite))), [true, true]);
   assert.deepEqual([sir, madam, him].map(to => translate('ar', 'away_off_mine', {}, to)), ['يا بختك يا دكتور سامى', 'يا بختك يا دكتورة ليلى', 'يا بختك']);
   assert.deepEqual([sir, madam].map(to => translate('ar', 'away_research_mine', {}, to)), ['', '']);
   assert.equal(translate('ar', 'drop_ask', { name: 'A <b|c> D' }, sir), 'حضرتك متأكد إنك عايز تحذف A <b|c> D يا دكتور سامى؟');   // what people type is never read as ours

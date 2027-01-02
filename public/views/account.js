@@ -3,7 +3,7 @@ import { sample } from '../net.js';
 import { S, on, t, h, store, serious, still, esc, icon, bdi, hail, myself, nameHead, ENGLISH_INPUT, named, isolate, listed, howMany, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
 import { onApple, installed, winterOf } from '../util.js';
-import { LANGS, spokenTo } from '../i18n.js';
+import { LANGS, WORDS, spokenTo, called } from '../i18n.js';
 import { STUDENTS, kindOf, calledBy } from '../core.js';
 import { remember } from '../intro.js';
 import { freshLine } from '../quote.js';
@@ -59,17 +59,46 @@ function idSheet() {
 }
 
 // What the site calls someone, and whether it speaks to a man or to a woman. Settles once the sheet is closed.
-export const callSheet = () => new Promise(done => {
-  const { gender, first } = S.me;
-  const s = sheet(`<h2>${h('call_ask')}</h2><p class="muted">${h('call_text')}</p>
-    <form data-do="save" data-tip="save_call">${genderPicker(kindOf(S.me), gender, 'required')}
-    ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', first)}<p class="hint">${h('first_why')}</p>
-    <button class="primary wide">${h('save')}</button></form>`, {
+// An assistant says more, one question after another: the title before the name or none, and whether the site says «حضرتك». `from` is the question it begins with.
+export const callSheet = (from = 'who') => new Promise(done => {
+  const { gender, first } = S.me, more = S.me.role === 'ta' && !S.me.doctor;
+  let pick = S.me.call ? { ...S.me.call } : { title: '', sir: false };
+  const named = title => esc(called(S.lang, { ...spokenTo(S.me, S.lang), call: { title, word: pick.word } })), plainName = () => named('');
+  const steps = {
+    who: () => `<h2>${h('call_ask')}</h2><p class="muted">${h('call_text')}</p>
+      <form data-do="save" data-tip="save_call">${genderPicker(kindOf(S.me), S.me.gender || gender, 'required')}
+      ${line('first', t('first_name'), 'required maxlength="40" lang="ar" dir="rtl"', S.me.first || first)}<p class="hint">${h('first_why')}</p>
+      <button class="primary wide">${h(more ? 'call_next' : 'save')}</button></form>`,
+    title: () => `<h2>${h('call_ask')}</h2><p class="muted">${h('call_title_ask')}</p>
+      <div class="list">${Object.keys(WORDS).map((k, i) => row({ title: named(k), end: icon(S.me.call?.title === k ? 'check' : 'next'), attrs: `data-do="call_title" data-v="${k}"`, i })).join('')}${row({ title: h('call_other'), end: icon(S.me.call?.title === 'other' ? 'check' : 'next'), attrs: 'data-do="call_other"', i: 3 })}</div>
+      <button class="wide soft" data-do="call_none">${h('call_none')}</button>`,
+    other: () => `<h2>${h('call_other')}</h2><form data-do="call_word">${line('word', t('call_word'), 'required maxlength="20"', pick.word)}<p class="hint">${h('call_word_hint')}</p>
+      <button class="primary wide">${h('call_next')}</button></form><button class="wide soft" data-do="call_back">${h('back')}</button>`,
+    bare: () => `<h2>${h('call_bare')}</h2><p class="say-big">${h('call_no_way')}</p><p class="muted center">${h('call_sure')}</p>
+      <button class="wide primary" data-do="call_title" data-v="eng">${h('call_fine')} ${named('eng')}</button><button class="wide soft" data-do="call_plain">${h('call_just')} ${plainName()}</button>`,
+    sir: () => `<h2>${h('call_sir_ask')}</h2><p class="note center">${esc(t('call_sir_eg', {}, { ...spokenTo(S.me, S.lang), call: { ...pick, sir: true } }))}</p>
+      <button class="wide primary" data-do="call_sir">${icon('check')}${h('call_sir')}</button><button class="wide soft" data-do="call_nosir">${h('call_nosir')}</button><button class="link" data-do="call_back">${h('back')}</button>`,
+  };
+  steps.humble = () => `<h2>${h('call_humble')}</h2><p class="say-big">${esc(`${hail()} ${myself()}`)}</p><button class="wide primary" data-close>${h('done')}</button>`;
+  const show = step => { s.set(steps[step]()); s.$('textarea[name=word]')?.focus(); };
+  const again = async () => { S.me = await call('me') || S.me; remember(S.me); };
+  const finish = sir => async b => {
+    b.disabled = true; const r = await call('setPrefs', { call: { ...pick, sir } }); b.disabled = false;
+    if (!r) return;
+    await again(); S.render();
+    if (sir) { s.close(); celebrate(`${hail()} ${myself()}`); } else show('humble');
+  };
+  const choose = title => { pick = { ...pick, title }; show('sir'); };
+  const s = sheet(steps[more ? from : 'who'](), {
     save: async f => {
       if (!await call('setPrefs', Object.fromEntries(['gender', 'first'].map(k => [k, f.elements[k]?.value])), f)) return;
-      S.me = await call('me') || S.me; remember(S.me);
+      await again();
+      if (more) return show('title');
       s.close(); celebrate(`${hail()} ${myself()}`); S.render();
     },
+    call_title: b => choose(b.dataset.v), call_other: () => show('other'), call_none: () => show('bare'), call_plain: () => choose(''), call_back: () => show('title'),
+    call_word: f => { pick.word = f.elements.word.value.trim(); if (pick.word) choose('other'); },
+    call_sir: finish(true), call_nosir: finish(false),
   }, { onClose: done });
 });
 
@@ -125,7 +154,7 @@ export async function account() {
   on.steps = () => installSteps();
   on.reach = reachSheet;
   const reached = !me.doctor || STUDENTS;   // only students read how a doctor is reached
-  on.call_me = callSheet;
+  on.call_me = () => callSheet();
   on.my_name = nameSheet;
   if (ta) on.my_id = idSheet;
   on.erase = eraseSheet;
@@ -149,7 +178,7 @@ export async function account() {
     <div class="split"><div>
     <section class="hero">${photoButton(face(me, 'xl'))}${nameHead(calledBy(me))}<p><bdi dir="ltr">${esc(me.email)}</bdi></p>${me.doctor ? '' : `<p class="id"><bdi dir="ltr">${esc(me.studentId || me.staffId)}</bdi></p>`}</section>
     <div class="list">
-      ${row({ ic: 'user', title: h('call_me'), sub: me.doctor ? esc(myself()) : h('call_as', { name }), end: icon('next'), attrs: 'data-do="call_me"', i: 0 })}
+      ${row({ ic: 'user', title: h('call_me'), sub: me.doctor || me.call ? esc(myself()) : h('call_as', { name }), end: icon('next'), attrs: 'data-do="call_me"', i: 0 })}
       ${row({ ic: 'edit', title: h('my_name'), sub: bdi(me.name), end: icon('next'), attrs: 'data-do="my_name"', i: 0 })}
       ${ta ? row({ ic: 'card', title: h('my_id'), sub: `<bdi dir="ltr">${esc(me.staffId)}</bdi>`, end: icon('next'), attrs: 'data-do="my_id"', i: 0 }) : ''}
       ${row({ ic: 'bell', title: h('notifications'), sub: h('notify_hint'), end: lever(bell), attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}

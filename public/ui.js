@@ -27,7 +27,8 @@ export const t = (key, vars, to = reader()) => translate(S.lang, key, vars && 'n
 export const h = (key, vars) => esc(t(key, vars));
 export const tip = key => TIPS[S.lang][key] && speak(S.lang, TIPS[S.lang][key], {}, reader());
 // The word of welcome in front of their name. Everyone here is an engineer, and a doctor is called one.
-export const hail = () => t(S.me.doctor ? 'hello_dr' : 'hello');
+// An assistant has chosen what stands before the name, so nothing is added to it.
+export const hail = () => t(S.me.doctor || S.me.call?.sir ? 'hello_dr' : S.me.call ? 'hello_call' : 'hello');
 // What the site calls them: by their name, and a doctor by their title too.
 export const myself = () => called(S.lang, spokenTo(S.me, S.lang));
 export const bdi = v => `<bdi>${esc(v)}</bdi>`;

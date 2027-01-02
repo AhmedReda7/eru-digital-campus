@@ -213,27 +213,33 @@ export async function grade(id) {
     const x = item().id, now = standing(current), plus = current.gifts[x] || 0, minus = now.off.items[x] || 0;
     return plus || minus ? `<p class="sum" dir="ltr" data-tip="mark_sum"><b>${current.scores[x]}</b>${plus ? `<em class="up">+ ${plus}</em>` : ''}${minus ? `<em class="down">− ${minus}</em>` : ''}<span>=</span><b>${now.mark(x)}</b></p>` : '';
   };
+  // A mark that is in already is said first, and the box to write another one comes only when it is asked for.
+  let changing = false;
   const card = () => {
     const have = current.scores[item().id];
+    if (have !== undefined && !changing) return `<div class="who-card">${head(current.name, current.id, current.photo)}
+      ${markedNote(t('already', { score: outOf(have, item().max) }), h('already_ask'))}${sum()}<button class="wide primary" data-do="change_mark">${icon('edit')}${h('change_mark')}</button>
+      ${bonusAsk(c, current)}</div>`;
     return `<div class="who-card">${head(current.name, current.id, current.photo)}
-      <form data-do="save" data-tip="save_score"><label class="scorebox"><textarea name="score" inputmode="decimal" enterkeyhint="done" dir="ltr" maxlength="6" required aria-label="${h('score')}" placeholder="—" ${QUIET}></textarea>${item().max ? `<span dir="ltr">/ ${item().max}</span>` : ''}</label>
-      ${have !== undefined ? `${markedNote(t('already', { score: outOf(have, item().max) }), h('already_then'))}${sum()}` : ''}<button class="wide submit">${icon('check')}${h('submit_score')}</button></form>
-      ${have !== undefined ? bonusAsk(c, current) : ''}</div>`;
+      ${have !== undefined ? `<p class="say-big">${h('already_now', { score: outOf(have, item().max) })}</p>` : ''}<form data-do="save" data-tip="save_score"><label class="scorebox"><textarea name="score" inputmode="decimal" enterkeyhint="done" dir="ltr" maxlength="6" required aria-label="${h('score')}" placeholder="—" ${QUIET}></textarea>${item().max ? `<span dir="ltr">/ ${item().max}</span>` : ''}</label>
+      <button class="wide submit">${icon('check')}${h(have !== undefined ? 'save_new_mark' : 'submit_score')}</button></form>${have !== undefined ? `<button class="link" data-do="keep_mark">${h('back')}</button>` : ''}</div>`;
   };
   const scoreBox = () => $('#student textarea[name=score]');
+  on.change_mark = () => { changing = true; show(); scoreBox().focus(); };
+  on.keep_mark = () => { changing = false; show(); };
   const show = animate => { $('#student').innerHTML = card(); if (animate) $('#student').firstElementChild.classList.add('pop-in'); };
   on.find = input => {
     const p = find(c, input.value);
     if (p) {
-      if (current !== p) { current = p; show(true); }
-      // Straight on to the score box, unless a longer ID may still be coming.
-      if (!longer(c, p)) scoreBox().focus({ preventScroll: true });
+      if (current !== p) { current = p; changing = false; show(true); }
+      // Straight on to the score box, unless a longer ID may still be coming. There is none while a mark is in.
+      if (!longer(c, p)) scoreBox()?.focus({ preventScroll: true });
       return;
     }
     current = null;
     $('#student').innerHTML = notFound(c, input.value);
   };
-  on.enter = box => { if (current) scoreBox().focus(); else box.blur(); };
+  on.enter = box => { if (current && scoreBox()) scoreBox().focus(); else box.blur(); };
   // Another item keeps the student: the one in the box, or the one whose mark has just been saved.
   on.item = b => {
     if (b.dataset.id === item().id) return;
@@ -255,7 +261,7 @@ export async function grade(id) {
     c.students = fresh.students; c.items = fresh.items;
     current = current && c.students.find(p => p.id === current.id) || null;
     $('#count').textContent = count();
-    if (current && !scoreBox().value && before !== JSON.stringify([current.scores, current.gifts])) { show(); scoreBox().focus({ preventScroll: true }); }
+    if (current && !scoreBox()?.value && before !== JSON.stringify([current.scores, current.gifts])) { show(); scoreBox()?.focus({ preventScroll: true }); }
   };
   tell.item = b => itemFacts(c, c.items.find(i => i.id === b.dataset.id), renderKeeping);
   on.bonus_put = b => bonusSheet(c, current, () => show(), b.dataset.id);

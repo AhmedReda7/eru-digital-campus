@@ -1,4 +1,4 @@
-// Asked once, on someone's first page: what to call them, if their account is older than that question, and how the site should look.
+// Asked once, on someone's first page: what to call them, and how the site should look.
 // A doctor is not asked the second: their courses are in front of them at once, and the looks are on their account.
 import { S } from '../ui.js';
 import { introOver } from '../intro.js';
@@ -7,13 +7,13 @@ import { firstLook } from './looks.js';
 
 let asked = '';   // who was asked in this visit: whoever closed the first question hears it again in the next
 export function firstSteps() {
-  const { id, first, gender, look, doctor } = S.me, known = first && gender, dressed = look || doctor;
+  const { id, role, first, gender, look, doctor, call } = S.me, named = first && gender, known = named && (role !== 'ta' || doctor || call), dressed = look || doctor;
   if (asked === id || (known && dressed)) return;
   asked = id;
   // What moves on the page waits for this to be over.
   S.asking = (async () => {
     await introOver();
-    if (!known) await callSheet();
+    if (!known) await callSheet(named ? 'title' : 'who');   // an assistant is asked for a title too, even if their account is older than that question
     if (S.me && !dressed) await firstLook();
   })();
 }
