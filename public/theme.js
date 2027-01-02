@@ -15,5 +15,15 @@
   window.dress = dress;
   dress();
   system.addEventListener?.('change', dress);
+  // A file of the site that did not arrive is asked for again, under an address of its own: in the seconds while a new version takes the place of the old one it may be
+  // answered with "not found", and a browser keeps that answer for as long as it would have kept the file.
+  addEventListener('error', ({ target: el }) => {
+    const from = el.tagName === 'SCRIPT' ? 'src' : el.tagName === 'LINK' && el.rel === 'stylesheet' ? 'href' : '', again = Number(el.dataset?.again || 0) + 1;
+    if (!from || again > 5 || !/\/assets\//.test(el[from]) || /\/reader-/.test(el[from])) return;
+    setTimeout(() => {
+      const next = document.createElement(el.tagName); if (from === 'href') next.rel = 'stylesheet';
+      next.dataset.again = again; next[from] = `${el[from].split('?')[0]}?${Date.now()}`; el.replaceWith(next);
+    }, 400 * again ** 2);
+  }, true);
   new MutationObserver(dress).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 }

@@ -148,3 +148,4 @@
 - D-144 (2027-01-02): the dean and the vice dean read no joke, emoji or playful word (owner's request for the vice dean), and have no snow (Claude's choice).
 - D-145 (2027-01-02): snow to play with on the first page for New Year (owner's request). 20 December to 15 January, the switch, the cap on the snowman and the sleep are Claude's choices.
 - D-146 (2027-01-02): an iPhone is told it is one, in the owner's words, and then the steps (owner's request).
+- D-147 (2027-01-02): a script or a style sheet that fails to load is asked for again under a new address, up to five times (Claude's choice). Seen on the live site: a 404 from the moment of a switch was kept by the browser like the file itself.

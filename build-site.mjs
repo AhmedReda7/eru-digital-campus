@@ -15,9 +15,9 @@ const library = keep('library', 'json', JSON.stringify({ quotes: JSON.parse(read
 const reader = keep('reader', 'js', await small(read('vendor/jsqr.js')));
 const apart = async name => keep(name, 'js', (await build({ entryPoints: [`public/${name}.js`], bundle: true, format: 'esm', minify: true, write: false, charset: 'utf8', target: TARGET })).outputFiles[0].text);
 const pdf = await apart('readpdf'), snow = await apart('snow');
-// A part that did not arrive is asked for under a new address the next time, since a browser may remember that the old one failed.
+// A part that did not arrive is asked for once more under a new address, since a browser may remember that the first one failed (see theme.js).
 const packed = { name: 'packed', setup: b => b.onLoad({ filter: /public[\\/]assets\.js$/ }, () => ({ contents: `export const library = () => fetch('${library}').then(r => r.json()); export const READER = '${reader}';
-  let tries = 0; const part = name => { const from = './' + name + (tries ? '?' + tries : ''); return import(from).catch(e => { tries++; throw e; }); };
+  const part = name => { const from = './' + name, anew = from + '?' + Date.now(); return import(from).catch(() => import(anew)); };
   export const pdfReader = () => part('${pdf.slice(7)}'), snow = () => part('${snow.slice(7)}');` })) };
 
 const code = (await build({ entryPoints: ['public/remote.js'], bundle: true, format: 'iife', minify: true, write: false, charset: 'utf8', target: TARGET, plugins: [packed] })).outputFiles[0].text;

@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.8.1 — الصفحة بتفتح برضو
+- Whoever opened the site in the seconds while a new version was going up could be left with an empty page, and stay with it. The page now asks again for a file that did not arrive.
+
 ## 2.8.0 — تلج السنة الجديدة
 - **Snow on the first page** from 20 December to 15 January. It lies on the boxes and along the foot of the page; a finger wipes it into a ball, and one ball on another is a snowman with a graduation cap. Everything under it is pressed as always. It has a switch in "Account", and sleeps when nobody touches the page.
 - **Two ways to add students**: by hand, marked as the best and the surest, or out of an Excel, a Word or a **PDF** file. For a file, its kind is chosen first, and then there is a picture of it and its steps.
