@@ -730,6 +730,13 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .snow-how .round { position: absolute; top: 3px; inset-inline-end: 3px; }
 .in-snow { cursor: grabbing; } .in-snow body { user-select: none; -webkit-user-select: none; }
 
+/* ---------- the three styles of a PDF of marks ---------- */
+.pdf-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 104px)); justify-content: center; gap: 12px; margin-block: 4px 8px; }
+.pdf-looks button { display: grid; gap: 7px; font-size: 14px; font-weight: 600; }
+.pdf-looks svg:not(.ic) { display: block; width: 100%; border-radius: 8px; box-shadow: 0 0 0 1px var(--edge); }
+.pdf-looks [aria-pressed=true] svg:not(.ic) { box-shadow: 0 0 0 2.5px var(--pick); }
+.pdf-looks span { display: flex; align-items: center; justify-content: center; gap: 3px; } .pdf-looks .ic { width: 16px; height: 16px; }
+
 /* ---------- names and marks out of a file ---------- */
 /* Two ways to add the students, and the better one says so. */
 .add-ways .best { display: flex; align-items: center; gap: 5px; margin-block: 2px; color: var(--green); font-size: 15px; font-weight: 600; font-style: normal; }

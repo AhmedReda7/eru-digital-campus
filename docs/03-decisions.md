@@ -152,3 +152,4 @@
 - D-148 (2027-01-02): the steps for Excel files are in the owner's words (owner's request). They say that an empty cell is a zero, so uploading makes it one; recorded grades stay, an empty column is left alone, and the review can leave the cells empty (Claude's choice).
 - D-149 (2027-01-02): a student has one QR code for a course. An assistant's scan records the section, a doctor's the lecture; both are told so (owner's question).
 - D-150 (2027-01-02): «اضغط», not «دوس» (owner's request).
+- D-151 (2027-01-02): three styles for the PDF of grades, one of them without colour (owner's request). Red and black, the third, is Claude's choice. The file of QR codes keeps its one style.

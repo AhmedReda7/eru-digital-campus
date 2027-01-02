@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.9.0 — ثلاث أشكال للـPDF
+- **The PDF of grades comes in three styles**: colour, red and black, and black and white, which has no colour and no dark block, for any printer. Each is shown in small before it is picked, and the choice is remembered on the device.
+
 ## 2.8.3
 - The snow is wiped «بإيدك», in the owner's words.
 

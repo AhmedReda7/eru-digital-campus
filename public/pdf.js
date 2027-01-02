@@ -1,8 +1,15 @@
 // Three kinds of PDF, written without a library.
 // The first is a list of marks and the second a sheet of codes: A4 pages in the university's white, blue and red, in Helvetica, which every reader has.
 // Everything in them is English, like the course sheet, because names are (see core.js).
+// A list of marks comes in three styles. `fill` is what lies under the facts and under every second line, `head` what lies under the headings; where there is none, lines are ruled instead.
+// The one in black and white has no colour and no dark block in it, so it prints well on any printer, and costs the least ink.
+export const STYLES = {
+  color: { ink: '.047 .09 .188', grey: '.333 .38 .482', main: '.039 .247 .659', title: '.835 .169 .118', fill: '.945 .957 .98', rule: '.863 .894 .937', head: '.039 .247 .659', on: '1 1 1', top: ['.804 .843 .91', '.039 .247 .659', '.835 .169 .118'] },
+  red: { ink: '0 0 0', grey: '.38 .38 .38', main: '0 0 0', title: '.85 .06 .12', fill: '', rule: '.85 .85 .85', head: '.85 .06 .12', on: '1 1 1', top: ['.85 .06 .12'] },
+  mono: { ink: '0 0 0', grey: '.3 .3 .3', main: '0 0 0', title: '0 0 0', fill: '', rule: '.45 .45 .45', head: '', on: '0 0 0', top: [], grid: true },
+};
 const NARROW = 595.28, TALL = 841.89, MARGIN = 40, LINE = 22.5;
-const INK = '.047 .09 .188', GREY = '.333 .38 .482', WHITE = '1 1 1', BLUE = '.039 .247 .659', RED = '.835 .169 .118', PALE = '.945 .957 .98', RULE = '.863 .894 .937', CLOUD = '.804 .843 .91';
+const INK = '.047 .09 .188', GREY = '.333 .38 .482', BLUE = '.039 .247 .659', RED = '.835 .169 .118', CLOUD = '.804 .843 .91';
 
 // How wide the letters from the space to ~ are, in thousandths of their size.
 const WIDTHS = {
@@ -51,8 +58,8 @@ function pen(page) {
 // The university's white, blue and red along the top of a page.
 const flag = ({ block }, W, H) => [CLOUD, BLUE, RED].forEach((color, i) => block(0, H - 4.5 * (i + 1), W, 4.5, color));
 // At the foot of every page: whose it is, which page, and what it is about.
-function footers(pages, W, { university, course }) {
-  const end = { size: 8.5, color: GREY }, room = W / 2 - MARGIN - 50;
+function footers(pages, W, { university, course }, color = GREY) {
+  const end = { size: 8.5, color }, room = W / 2 - MARGIN - 50;
   pages.forEach((page, i) => {
     const { put } = pen(() => page);
     put(fits(known(university), 'F1', 8.5, room), MARGIN, MARGIN - 14, end);
@@ -74,7 +81,8 @@ function printed(pages, { W, H, title, university }) {
 
 // university, course, code, details: what stands above the table, details being [label, value] pairs, where a value that is a list is only broken between its parts. title: what the marks are. columns: [{ title, note }].
 // rows: [{ id, name, marks }], a mark that is missing being null. Without names the table goes by ID alone.
-export function marksPdf({ university, course, code = '', details = [], title, date, names = true, columns, rows }) {
+export function marksPdf({ university, course, code = '', details = [], title, date, names = true, columns, rows, style = 'color' }) {
+  const look = STYLES[style] || STYLES.color, { ink, grey } = look;
   const fixed = 34 + 92 + (names ? 150 : 0), wide = fixed + columns.length * 58 > NARROW - 2 * MARGIN;
   const [W, H] = wide ? [TALL, NARROW] : [NARROW, TALL], left = MARGIN, right = W - MARGIN, across = right - left;
   const each = Math.min(names ? 86 : 110, (across - fixed) / columns.length), markAt = i => right - each * (columns.length - i) + each / 2;
@@ -83,17 +91,19 @@ export function marksPdf({ university, course, code = '', details = [], title, d
 
   const pages = [];
   let out, y;
-  const { put, block, soft } = pen(() => out);
+  const { put: write, block, soft } = pen(() => out), put = (text, x, at, how) => write(text, x, at, { color: ink, ...how });
+  const ruled = (at, w = .9, color = ink) => block(left, at - w / 2, across, w, color);
 
   // The first page opens with the course and everything known about it.
   const card = () => {
-    put(fits(known(university), 'F2', 13, across - 130), left, y - 10, { font: 'F2', size: 13, color: BLUE });
-    put(date, right, y - 10, { align: 'right', color: GREY });
+    put(fits(known(university), 'F2', 13, across - 130), left, y - 10, { font: 'F2', size: 13, color: look.main });
+    put(date, right, y - 10, { align: 'right', color: grey });
     y -= 30;
     const tag = known(code), tagWidth = tag ? widthOf(tag, 'F2', 11) + 24 : 0, name = lines(known(course), 'F2', 25, across - (tag ? tagWidth + 16 : 0), 2);
-    if (tag) { soft(right - tagWidth, y - 25, tagWidth, 24, 12, BLUE); put(tag, right - tagWidth / 2, y - 17, { font: 'F2', size: 11, color: WHITE, align: 'center' }); }
+    if (tag && look.head) soft(right - tagWidth, y - 25, tagWidth, 24, 12, look.main);
+    if (tag) put(tag, look.head ? right - tagWidth / 2 : right, y - 17, { font: 'F2', size: look.head ? 11 : 14, color: look.on, align: look.head ? 'center' : 'right' });
     for (const words of name) { put(words, left, y - 22, { font: 'F2', size: 25 }); y -= 30; }
-    for (const words of lines(known(title), 'F2', 13, across, 2)) { put(words, left, y - 14, { font: 'F2', size: 13, color: RED }); y -= 17; }
+    for (const words of lines(known(title), 'F2', 13, across, 2)) { put(words, left, y - 14, { font: 'F2', size: 13, color: look.title }); y -= 17; }
     y -= 16;
     // Two to a line, or four on a wide page. What would need more than two lines of its place takes a line across.
     const per = wide ? 4 : 2, part = (across - 32) / per, rowsOf = [];
@@ -103,27 +113,30 @@ export function marksPdf({ university, course, code = '', details = [], title, d
       rowsOf.at(-1).push([label, lines(value, 'F2', 11, long ? across - 32 : part - 12, long ? 3 : 2)]);
     }
     const heights = rowsOf.map(r => 27 + 13.5 * Math.max(...r.map(([, v]) => v.length))), height = heights.reduce((a, b) => a + b, 0) + 12;
-    soft(left, y - height, across, height, 12, PALE);
+    if (look.fill) soft(left, y - height, across, height, 12, look.fill); else { ruled(y, .6, look.rule); ruled(y - height, .6, look.rule); }
     let top = y - 8;
     rowsOf.forEach((r, i) => {
-      r.forEach(([label, value], k) => { put(label, left + 16 + part * k, top - 13, { size: 9, color: GREY }); value.forEach((words, m) => put(words, left + 16 + part * k, top - 27 - 13.5 * m, { font: 'F2', size: 11 })); });
+      r.forEach(([label, value], k) => { put(label, left + 16 + part * k, top - 13, { size: 9, color: grey }); value.forEach((words, m) => put(words, left + 16 + part * k, top - 27 - 13.5 * m, { font: 'F2', size: 11 })); });
       top -= heights[i];
     });
     y -= height + 18;
   };
+  // Between the columns, where the style has them ruled.
+  const upright = (from, tall) => { if (look.grid) for (const x of [left, idAt - 7, ...(names ? [nameAt - 7] : []), ...columns.map((_, i) => right - each * (columns.length - i)), right]) block(x - .3, from - tall, .6, tall, look.rule); };
   const open = () => {
     out = []; pages.push(out); y = H - 13.5;
-    flag({ block }, W, H);
+    look.top.forEach((color, i) => block(0, H - 4.5 * (i + 1), W, 4.5, color));
     y -= 24;
     if (pages.length === 1) card();
     else {
       put(fits(known(course), 'F2', 12, across / 2 - 10), left, y - 9, { font: 'F2', size: 12 });
-      put(fits(known(title), 'F2', 10.5, across / 2 - 10), right, y - 9, { font: 'F2', color: RED, align: 'right' });
+      put(fits(known(title), 'F2', 10.5, across / 2 - 10), right, y - 9, { font: 'F2', color: look.title, align: 'right' });
       y -= 24;
     }
     // The column headings, on every page.
-    soft(left, y - headHeight, across, headHeight, 10, BLUE, true);
-    const middle = y - headHeight / 2, white = { font: 'F2', size: 9.5, color: WHITE };
+    if (look.head) soft(left, y - headHeight, across, headHeight, 10, look.head, true); else { ruled(y, 1.2); ruled(y - headHeight, 1.2); }
+    upright(y, headHeight);
+    const middle = y - headHeight / 2, white = { font: 'F2', size: 9.5, color: look.on };
     put('ID', idAt, middle - 3.4, white);
     if (names) put('Name', nameAt, middle - 3.4, white);
     heads.forEach((words, i) => words.forEach((word, k) => put(word, markAt(i), middle + 6 * (words.length - 1) - 12 * k - 3.4, { ...white, size: small, align: 'center' })));
@@ -133,16 +146,17 @@ export function marksPdf({ university, course, code = '', details = [], title, d
   open();
   rows.forEach((row, i) => {
     if (y - LINE < MARGIN + 18) open();
-    if (i % 2) block(left, y - LINE, across, LINE, PALE);
+    if (i % 2 && look.fill) block(left, y - LINE, across, LINE, look.fill);
+    upright(y, LINE);
     const base = y - 15.2;
-    put(String(i + 1), left + 24, base, { size: 9, color: GREY, align: 'right' });
+    put(String(i + 1), left + 24, base, { size: 9, color: grey, align: 'right' });
     put(fits(known(row.id), 'F2', 10.5, 86), idAt, base, { font: 'F2' });
     if (names) put(fits(known(row.name), 'F1', 10.5, nameRoom), nameAt, base);
-    row.marks.forEach((mark, k) => put(mark === null ? '-' : String(mark), markAt(k), base, { font: mark === null ? 'F1' : 'F2', size: 11, color: mark === null ? GREY : INK, align: 'center' }));
+    row.marks.forEach((mark, k) => put(mark === null ? '-' : String(mark), markAt(k), base, { font: mark === null ? 'F1' : 'F2', size: 11, color: mark === null ? grey : ink, align: 'center' }));
     y -= LINE;
-    block(left, y, across, .5, RULE);
+    block(left, y, across, .5, look.rule);
   });
-  footers(pages, W, { university, course });
+  footers(pages, W, { university, course }, grey);
   return printed(pages, { W, H, title: `${course} - ${title}`, university });
 }
 
@@ -158,7 +172,7 @@ export function codesPdf({ university, course, code = '', date, list }) {
     out = []; pages.push(out);
     flag(pencil, W, H);
     const tag = known(code), room = tag ? widthOf(tag, 'F2', 11) + 24 : 0, right = W - edge - 2;
-    if (tag) { soft(right - room, H - 46, room, 22, 11, BLUE); put(tag, right - room / 2, H - 39, { font: 'F2', size: 11, color: WHITE, align: 'center' }); }
+    if (tag) { soft(right - room, H - 46, room, 22, 11, BLUE); put(tag, right - room / 2, H - 39, { font: 'F2', size: 11, color: '1 1 1', align: 'center' }); }
     put(fits(known(course), 'F2', 15, W - 2 * edge - room - 16), edge + 2, H - 40, { font: 'F2', size: 15 });
     put(title, edge + 2, H - 58, { font: 'F2', color: RED });
     put(date, right, H - 62, { size: 9.5, color: GREY, align: 'right' });
