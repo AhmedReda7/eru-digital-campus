@@ -1,8 +1,8 @@
 // Account: reminders, language, how to be reached, the university's own sites, the look, signing out and deleting the account.
 import { sample } from '../net.js';
-import { S, on, t, h, esc, icon, bdi, hail, myself, nameHead, ENGLISH_INPUT, named, isolate, listed, howMany, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
+import { S, on, t, h, store, serious, still, esc, icon, bdi, hail, myself, nameHead, ENGLISH_INPUT, named, isolate, listed, howMany, call, sheet, confirmSheet, restart, topbar, row, courseTile, face, genderPicker, field, secret, peek, line, celebrate, toast, $, oops } from '../ui.js';
 import { setNotify, ringing, tryOne, installSteps } from '../notify.js';
-import { onApple, installed } from '../util.js';
+import { onApple, installed, winterOf } from '../util.js';
 import { LANGS, spokenTo } from '../i18n.js';
 import { STUDENTS, kindOf, calledBy } from '../core.js';
 import { remember } from '../intro.js';
@@ -132,6 +132,9 @@ export async function account() {
   const flip = async key => { if (!await call('setPrefs', { [key]: !me[key] })) return false; S.me = await call('me') || S.me; remember(S.me); S.render(); return S.me[key]; };
   on.quotes = async () => { if (await flip('quotes')) { freshLine(); toast(t('quotes_back')); } };
   on.intro = () => flip('intro');
+  // The snow of these days is this device's own matter.
+  const winter = winterOf() && !serious() && !still(), snows = store.get('snow') !== 'off';
+  on.snow = () => { store.set('snow', snows ? 'off' : ''); S.render(); };
   const lever = isOn => `<span class="switch ${isOn ? 'on' : ''}"><i></i></span>`;
   on.logout = () => signOut();
   on.try_net = sample;
@@ -153,6 +156,7 @@ export async function account() {
       ${row({ ic: 'quote', title: h('show_quotes'), sub: h('show_quotes_hint'), end: lever(me.quotes), attrs: `data-do="quotes" data-tip="${me.quotes ? 'quotes_on' : 'quotes_off'}" role="switch" aria-checked="${me.quotes}"`, i: 3 })}
       ${row({ ic: 'save', title: h('kept'), sub: h(me.kept.length ? 'kept_n' : 'kept_none', { n: me.kept.length }), end: icon('next'), tag: 'a', attrs: 'href="#/kept"', i: 4 })}
       ${row({ ic: 'play', title: h('show_intro'), sub: h('show_intro_hint'), end: lever(me.intro), attrs: `data-do="intro" data-tip="${me.intro ? 'intro_on' : 'intro_off'}" role="switch" aria-checked="${me.intro}"`, i: 4 })}
+      ${winter ? row({ ic: 'snow', title: h('show_snow'), sub: h('show_snow_hint'), end: lever(snows), attrs: `data-do="snow" data-tip="${snows ? 'snow_on' : 'snow_off'}" role="switch" aria-checked="${snows}"`, i: 4 }) : ''}
     </div></div><div>
     <h3 class="section first">${h('uni_links')}</h3>
     <div class="list">${LINKS.filter(x => !x.only || x.only === me.role).map((x, i) => row({ ic: x.ic, title: h(x.title), sub: x.hint ? h(x.hint) : `<bdi dir="ltr">${x.sub}</bdi>`, end: icon('out'), tag: 'a', attrs: `href="${x.href}" target="_blank" rel="noopener"`, i })).join('')}</div>

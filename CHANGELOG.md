@@ -1,5 +1,13 @@
 # سجل التغييرات
 
+## 2.8.0 — تلج السنة الجديدة
+- **Snow on the first page** from 20 December to 15 January. It lies on the boxes and along the foot of the page; a finger wipes it into a ball, and one ball on another is a snowman with a graduation cap. Everything under it is pressed as always. It has a switch in "Account", and sleeps when nobody touches the page.
+- **Two ways to add students**: by hand, marked as the best and the surest, or out of an Excel, a Word or a **PDF** file. For a file, its kind is chosen first, and then there is a picture of it and its steps.
+- **Uploading marks starts with eight steps** and a file that is ready: everyone is in it by ID, with a column for each item, so only the marks are typed.
+- A title over a list, such as the name of the course or of the section, is no longer taken for the heading of a column or for a student.
+- On an iPhone the way to install the app begins by saying so, with every step in order.
+- The dean and the vice dean read no jokes anywhere, and have no snow.
+
 ## 2.7.1 — الدكتور الأول
 - **The doctor stands first** wherever people are listed, however late they came: in a course, in front of its students, on the admin's page, and in every sentence that names doctors and assistants.
 - **A number comes before what it counts**: «2 ناقصهم درجات», «3 طلبة», «0 من 3 حضروا». The word after it agrees with it, and a course without students says so instead of 0.

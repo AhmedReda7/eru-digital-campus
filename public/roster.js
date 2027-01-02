@@ -52,17 +52,18 @@ export function understand(tab, { known = [], items = [] } = {}) {
     return [row.cells[c] || (over && rows.find(r => r.n === over[0])?.cells[over[1]]) || '', over ? over[3] - over[1] + 1 : 1];
   };
   // What is written above a line of a column, the nearest first. A cell that lies over several columns speaks for each of them.
-  const above = (i, c) => { const out = []; for (let k = i - 1; k >= Math.max(0, i - 8); k--) { const [v, wide] = says(rows[k], c); if (v && v !== out.at(-1)?.[0]) out.push([v, wide]); } return out; };
-  const titleOver = (i, c) => above(i, c).find(([v]) => /\p{L}/u.test(v))?.[0] || '';
+  const above = (i, c) => { const out = []; for (let k = i - 1; k >= Math.max(0, i - 8); k--) { const [v, wide] = says(rows[k], c); if (v && v !== out.at(-1)?.[0]) out.push([v, wide, rows[k].cells.filter(Boolean).length < 2]); } return out; };
+  // What stands over a column. It is no heading of it, but the title of the list, when it stands alone on its line, has a number in it or is a whole sentence: the department, or "Section 3".
+  const headOf = (i, c) => { const [text = '', , alone] = above(i, c).find(([v]) => /\p{L}/u.test(v)) || []; return { text, title: !!alone || /\d/.test(text) || text.split(' ').length > 3 }; };
 
   /* the IDs */
   const ids = columns.map(c => {
     let list = rows.flatMap((r, i) => { const id = asId(r.cells[c] || ''); return id ? [{ i, id }] : []; });
     if (!list.length) return null;
     const numbers = list.filter(x => /^\d+$/.test(x.id)); if (numbers.length > .8 * list.length) list = numbers;   // the code of the course may stand above them
-    const title = titleOver(list[0].i, c), hits = part(list, x => listed.has(x.id.toLowerCase())), [length, same] = most(list.map(x => x.id.length));
+    const { text: title, title: loose } = headOf(list[0].i, c), hits = part(list, x => listed.has(x.id.toLowerCase())), [length, same] = most(list.map(x => x.id.length));
     const others = [/^(?:2?0)?1[0125]\d{8}$/, /^[23]\d{13}$/].some(kind => part(list, x => kind.test(x.id)) > .8);   // phone numbers, and the national ones
-    if (!hits && (others || (SAYS.otherNumber.test(title) && !SAYS.id.test(title)) || (Number(list[0].id) < 1000 && counting(list.map(x => Number(x.id)))))) return null;
+    if (!hits && (others || (SAYS.otherNumber.test(title) && !SAYS.id.test(title) && !loose) || (Number(list[0].id) < 1000 && counting(list.map(x => Number(x.id)))))) return null;
     const own = new Set(list.map(x => x.id)).size / list.length;
     if (!hits && (own < .7 || (length < 5 && !SAYS.id.test(title)))) return null;
     return { c, list, score: 10 * hits + (SAYS.id.test(title) ? 3 : 0) + 2 * own + same / list.length + 2 * list.length / rows.length };
@@ -73,10 +74,10 @@ export function understand(tab, { known = [], items = [] } = {}) {
   /* the names: English before Arabic, where there are both */
   const isWords = v => /\p{L}{2}/u.test(v) && !/@|\d{3}/.test(v);
   const wordy = columns.filter(c => c !== idColumn).map(c => {
-    const all = body.map(r => at(r, c)).filter(Boolean), list = all.filter(isWords), title = titleOver(first, c);
-    return { c, title, list, full: list.length >= .5 * all.length && all.length >= .3 * body.length, words: list.reduce((n, v) => n + v.split(' ').length, 0) / (list.length || 1), own: new Set(list.map(v => v.toLowerCase())).size / (list.length || 1), latin: part(list, v => ENGLISH.test(v)) };
+    const all = body.map(r => at(r, c)).filter(Boolean), list = all.filter(isWords), { text: title, title: loose } = headOf(first, c);
+    return { c, title, loose, list, full: list.length >= .5 * all.length && all.length >= .3 * body.length, words: list.reduce((n, v) => n + v.split(' ').length, 0) / (list.length || 1), own: new Set(list.map(v => v.toLowerCase())).size / (list.length || 1), latin: part(list, v => ENGLISH.test(v)) };
   }).filter(x => x.full && x.list.length);
-  const best = wordy.filter(x => !(SAYS.otherWords.test(x.title) && !/student|طالب/i.test(x.title)) && (SAYS.name.test(x.title) || (x.words >= 1.8 && (x.own >= .6 || x.list.length < 6))))
+  const best = wordy.filter(x => (x.loose || !SAYS.otherWords.test(x.title) || /student|طالب/i.test(x.title)) && (SAYS.name.test(x.title) || (x.words >= 1.8 && (x.own >= .6 || x.list.length < 6))))
     .map(x => ({ ...x, score: (x.latin >= .5 ? 4 : 0) + (SAYS.name.test(x.title) ? 2 : 0) + Math.min(x.words, 4) / 2 + x.own })).sort((a, b) => b.score - a.score)[0];
   const parts = wordy.filter(x => x.words < 1.8 && SAYS.partOfName.test(x.title)), named = !best || (best.words < 1.8 && parts.length > 1) ? parts.map(x => x.c) : [best.c];
   const nameOf = r => named.map(c => at(r, c)).join(' ').replace(/^\d+\s*[-.)]\s*/, '').replace(/[*•†]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -98,13 +99,16 @@ export function understand(tab, { known = [], items = [] } = {}) {
     const fits = n => n > 0 && n <= 1000 && part(values, v => v <= n) >= .8 ? n : null, which = numbers.find(n => wide > 1 && n < 20), said = OUT_OF.exec(title), inTitle = said && fits(Number(said[1] ?? said[2] ?? said[3]));
     const max = inTitle ?? fits(numbers.find(n => n !== which) ?? NaN) ?? fits(most(read.map(x => x[1][1]).filter(Boolean))[0] ?? NaN);
     const clean = (inTitle ? title.replace(said[0], ' ') : title).replace(/(?:^|\s)(?:marks?|scores?|degrees?|ال?درج[ةه]|ال?درجات)(?=\s|$)/gi, w => title.trim() === w.trim() ? w : ' ').replace(/\s+/g, ' ').trim(), name = itemName(which ? `${clean} ${which}` : clean), item = itemFor(items, name);
-    return [{ c, title: title || columnName(c + 1), name, max, item: item?.id || '', pick: !SAYS.notMark.test(clean) && (!!item || SAYS.mark.test(clean)), marks: read.map(([id, [v]]) => [id, v]), odd: all.length - read.length }];
+    // An item of the course under its own name is that item, even where such a word is over a sum or over who came anywhere else.
+    const own = item && bare(item.name) === bare(clean) && (!item.max || item.max === inTitle);
+    return [{ c, title: title || columnName(c + 1), name, max, item: item?.id || '', pick: own || (!SAYS.notMark.test(clean) && (!!item || SAYS.mark.test(clean))), marks: read.map(([id, [v]]) => [id, v]), odd: all.length - read.length }];
   });
   return { list: [...list].map(([id, name]) => ({ id, name })), ids: [...new Set(people.map(p => p.id))], foreign: [...foreign.values()], nameless: nameless.size, lost, hidden: tab.hidden, columns: marks };
 }
 // A table without a column of IDs may still have an ID and a name on each line, as a list that was typed in Word has.
 function lines(tab) {
-  const { list, foreign } = parseStudents(tab.rows.map(r => r.cells.filter(Boolean).join('\t')).join('\n'));
+  const { list: all, foreign } = parseStudents(tab.rows.map(r => r.cells.filter(Boolean).join('\t')).join('\n')), numbers = all.filter(p => /^\d+$/.test(p.id));
+  const list = numbers.length > .8 * all.length || (numbers.length > 1 && numbers.length === all.length - 1 && numbers[0] !== all[0]) ? numbers : all;   // the code of the course may stand above them
   return { list, ids: list.map(p => p.id), foreign, nameless: 0, lost: 0, hidden: tab.hidden, columns: [] };
 }
 

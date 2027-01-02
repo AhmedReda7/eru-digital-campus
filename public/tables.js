@@ -1,68 +1,11 @@
 // Reads the tables out of a file that someone picks: Excel, new and old, Word, and plain text. It is read on their own device, by this file alone.
 // A table is { name, rows, merges, hidden }. Each row is { n, cells }: its number in the file, and its words as the file shows them. Empty rows are left out,
 // and so are hidden ones, which are only counted. merges: [first row, first column, last row, last column] of cells that were made into one. Columns count from 0.
-const no = code => { throw Object.assign(new Error(code), { code }); };
-const BIGGEST = 20e6, UNPACKED = 120e6, SHEETS = 40;   // bytes of a file, bytes of one part of it once unpacked, and sheets that are looked at
+import { no, u16, u32, inflate, UNPACKED } from './inflate.js';
 
-const u16 = (b, at) => b[at] | b[at + 1] << 8, u32 = (b, at) => (u16(b, at) | u16(b, at + 2) << 16) >>> 0;
+const BIGGEST = 20e6, SHEETS = 40;   // bytes of a file, and sheets that are looked at
 const decode = (bytes, as = 'utf-8') => new TextDecoder(as).decode(bytes);
 
-/* ---------- unpacking (RFC 1951) ---------- */
-// What a length or a distance starts at, and how many more bits say how far past that it is.
-const ladder = (from, bits) => bits.map(b => { const at = from; from += 1 << b; return [at, b]; });
-const LENGTHS = [...ladder(3, Array.from({ length: 28 }, (_, i) => Math.max(0, (i >> 2) - 1))), [258, 0]], FAR = ladder(1, Array.from({ length: 30 }, (_, i) => Math.max(0, (i >> 1) - 1)));
-const ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
-// A table that gives, for the next bits, the symbol they stand for and how many of them it took.
-function codes(lengths) {
-  const most = Math.max(...lengths), table = new Uint16Array(1 << most), next = [], count = new Array(17).fill(0);
-  for (const n of lengths) if (n) count[n]++;
-  for (let n = 1, code = 0; n <= most; n++) next[n] = code = (code + count[n - 1]) << 1;
-  lengths.forEach((n, symbol) => {
-    if (!n) return;
-    let code = next[n]++, turned = 0;
-    for (let i = 0; i < n; i++) { turned = turned << 1 | code & 1; code >>= 1; }
-    for (let i = turned; i < table.length; i += 1 << n) table[i] = symbol << 4 | n;
-  });
-  return table;
-}
-const FIXED = [codes(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8)), codes(new Array(30).fill(5))];
-export function inflate(src, size = 0) {
-  let out = new Uint8Array(Math.min(size, UNPACKED) || src.length * 4 + 64), at = 0, pos = 0, bits = 0, have = 0;
-  const need = n => { while (have < n) { if (pos > src.length + 4) no('file_broken'); bits |= (src[pos++] || 0) << have; have += 8; } };
-  const take = n => { need(n); const v = bits & (1 << n) - 1; bits >>>= n; have -= n; return v; };
-  const symbol = table => { need(15); const e = table[bits & table.length - 1], n = e & 15; if (!n) no('file_broken'); bits >>>= n; have -= n; return e >> 4; };
-  const room = n => { if (at + n <= out.length) return; if (at + n > UNPACKED) no('file_big'); const more = new Uint8Array(Math.max(out.length * 2, at + n)); more.set(out.subarray(0, at)); out = more; };
-  const own = () => {
-    const words = take(5) + 257, far = take(5) + 1, known = take(4) + 4, lengths = new Array(19).fill(0), all = [];
-    for (let i = 0; i < known; i++) lengths[ORDER[i]] = take(3);
-    const how = codes(lengths);
-    while (all.length < words + far) {
-      const s = symbol(how), [v, n] = s < 16 ? [s, 1] : s === 16 ? [all.at(-1) || 0, 3 + take(2)] : [0, s === 17 ? 3 + take(3) : 11 + take(7)];
-      for (let i = 0; i < n; i++) all.push(v);
-    }
-    return [codes(all.slice(0, words)), codes(all.slice(words))];
-  };
-  for (let last = 0; !last;) {
-    last = take(1);
-    const kind = take(2);
-    if (kind === 3) no('file_broken');
-    if (!kind) {   // as it is, from the next whole byte
-      pos -= have >> 3; bits = have = 0;
-      const n = u16(src, pos); pos += 4; room(n);
-      out.set(src.subarray(pos, pos + n), at); at += n; pos += n;
-      continue;
-    }
-    const [words, far] = kind === 1 ? FIXED : own();
-    for (let s; (s = symbol(words)) !== 256;) {
-      if (s < 256) { room(1); out[at++] = s; continue; }
-      const [n0, more] = LENGTHS[s - 257] || no('file_broken'), n = n0 + take(more), [d0, extra] = FAR[symbol(far)] || no('file_broken'), back = d0 + take(extra);
-      if (back > at) no('file_broken');
-      room(n);
-      for (let i = 0; i < n; i++, at++) out[at] = out[at - back];
-    }
-  }
-  return out.subarray(0, at);
-}
 // The parts of a ZIP file, which is what a new Excel or Word file is. Returns a function that unpacks one by its name, or gives null.
 function unzip(b) {
   let end = b.length - 22;
@@ -330,8 +273,12 @@ function textOf(b) {
   return decode(b, 'windows-1256');
 }
 
+// A PDF says so within its first lines.
+export const isPdf = b => { for (let i = 0; i < Math.min(b.length, 1024); i++) if (u32(b, i) === 0x46445025) return true; return false; };
+
 // Every table of a file that has anything in it. What cannot be read says why: file_kind, file_old_word, file_pdf, file_locked, file_big, file_broken or file_empty.
-export function readTables(bytes) {
+// `pdf` reads a PDF: pdfTable of readpdf.js, which whoever picks such a file waits for (see assets.js).
+export function readTables(bytes, pdf = () => no('file_kind')) {
   if (bytes.length > BIGGEST) no('file_big');
   if (!bytes.length) no('file_empty');
   const starts = u32(bytes, 0);
@@ -341,7 +288,7 @@ export function readTables(bytes) {
     else if (starts === 0xe011cfd0) {
       const file = compound(bytes), book = file('Workbook') || file('Book');
       found = book ? oldExcel(book) : no(file('EncryptedPackage') ? 'file_locked' : file('WordDocument') ? 'file_old_word' : 'file_kind');
-    } else if (starts === 0x46445025) no('file_pdf');
+    } else if (isPdf(bytes)) found = pdf(bytes);
     else { const text = textOf(bytes); found = /^\s*<[^]{0,4000}(?:<table|<\w*:?worksheet|<html)/i.test(text) ? marked(text) : plainText(text); }
   } catch (e) { throw e.code ? e : Object.assign(new Error('file_broken'), { code: 'file_broken', cause: e }); }
   found = found.filter(t => t.rows.length);

@@ -1,5 +1,5 @@
 // State and the building blocks every screen uses: toasts, bottom sheets, pickers, avatars, the camera.
-import { translate, speak, spokenTo, called, knownLang, LANGS } from './i18n.js';
+import { translate, speak, spokenTo, called, solemn, knownLang, LANGS } from './i18n.js';
 import { esc, initials, untitled, codeIn } from './util.js';
 import { icon } from './icons.js';
 import { FIGURE_OF, NAME, codeForm, figureOf, kindOf } from './core.js';
@@ -20,8 +20,9 @@ export const $$ = s => [...app.querySelectorAll(s)];
 
 export const isolate = v => `\u2068${v}\u2069`;   // a name or a sum keeps its own direction inside a sentence of the other language
 // Every sentence is spoken to whoever is signed in, by name and as a man or a woman; `to` is for one that someone else will read.
-const DR = 'eru-dr';   // on the device: a doctor was the last to sign in here, and is spoken to as one on the sign-in page too
-const reader = () => spokenTo(S.me || S.guest || (store.get(DR) && { doctor: true }), S.lang);
+const DR = 'eru-dr';   // on the device: a doctor was the last to sign in here, and is spoken to as one on the sign-in page too. It says which title they have, or 1.
+const reader = () => spokenTo(S.me || S.guest || (store.get(DR) && { doctor: true, title: store.get(DR) }), S.lang);
+export const serious = () => solemn(reader());
 export const t = (key, vars, to = reader()) => translate(S.lang, key, vars && 'name' in vars ? { ...vars, name: isolate(vars.name) } : vars, to);
 export const h = (key, vars) => esc(t(key, vars));
 export const tip = key => TIPS[S.lang][key] && speak(S.lang, TIPS[S.lang][key], {}, reader());
@@ -50,7 +51,7 @@ export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 export const look = () => document.documentElement.dataset.look;
 export const mode = () => { const v = store.get('mode'); return v === 'light' || v === 'dark' ? v : ''; };
 // The look goes with the account: whoever signs in on another device finds the site as they left it.
-export const wear = me => { store.set(DR, me.doctor ? '1' : ''); if (me.look && me.look !== look()) { store.set('look', me.look); window.dress(); } };
+export const wear = me => { store.set(DR, me.doctor ? me.title || '1' : ''); if (me.look && me.look !== look()) { store.set('look', me.look); window.dress(); } };
 // The new choice opens in a circle from the button that was pressed, which keeps its place on the screen although everything around it changes size.
 // `after` runs together with the change, so the old picture still shows the old choice.
 export function redress(key, value, from, after) {

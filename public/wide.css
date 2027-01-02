@@ -126,6 +126,7 @@
   .sheet-body { padding: 24px 28px 28px; }
   .sheet-body > h2:first-child, .sheet-body > .question { margin-inline: 40px; }
   .sheet-body > .question { margin-top: 20px; }
+  .sheet-body > .go-on { margin-inline: -28px; padding-inline: 28px; padding-bottom: 20px; border-radius: 0 0 26px 26px; }
   .sheet-body > .wide { max-width: 420px; margin-inline: auto; }
   .sheet-wrap.out .sheet { animation: dialog-out .18s ease-in both; }
 

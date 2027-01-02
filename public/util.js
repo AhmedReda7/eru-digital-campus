@@ -3,6 +3,8 @@ export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const csv = rows => '\ufeff' + rows.map(r => r.map(v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }).join(',')).join('\r\n');
 // An iPad calls itself a Mac, but no Mac has a touch screen.
 export const onApple = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// The winter it is now, called by the year that it brings in, or 0: it snows from 20 December to 15 January, by the clock of the phone (see snow.js).
+export const winterOf = (now = new Date()) => { const day = (now.getMonth() + 1) * 100 + now.getDate(); return day >= 1220 ? now.getFullYear() + 1 : day <= 115 ? now.getFullYear() : 0; };
 // Opened from its icon on the home screen, not in a browser tab.
 export const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // Four kinds of line: a hard moment in someone's life, a saying by Ronaldo, one by a founder, and every other quotation.

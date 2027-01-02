@@ -13,7 +13,12 @@ const small = async (text, loader = 'js') => (await transform(text, { loader, mi
 // What is fetched only when it is needed.
 const library = keep('library', 'json', JSON.stringify({ quotes: JSON.parse(read('quotes.json')), moments: JSON.parse(read('moments.json')), people: JSON.parse(read('people.json')) }));
 const reader = keep('reader', 'js', await small(read('vendor/jsqr.js')));
-const packed = { name: 'packed', setup: b => b.onLoad({ filter: /public[\\/]assets\.js$/ }, () => ({ contents: `export const library = () => fetch('${library}').then(r => r.json()); export const READER = '${reader}';` })) };
+const apart = async name => keep(name, 'js', (await build({ entryPoints: [`public/${name}.js`], bundle: true, format: 'esm', minify: true, write: false, charset: 'utf8', target: TARGET })).outputFiles[0].text);
+const pdf = await apart('readpdf'), snow = await apart('snow');
+// A part that did not arrive is asked for under a new address the next time, since a browser may remember that the old one failed.
+const packed = { name: 'packed', setup: b => b.onLoad({ filter: /public[\\/]assets\.js$/ }, () => ({ contents: `export const library = () => fetch('${library}').then(r => r.json()); export const READER = '${reader}';
+  let tries = 0; const part = name => { const from = './' + name + (tries ? '?' + tries : ''); return import(from).catch(e => { tries++; throw e; }); };
+  export const pdfReader = () => part('${pdf.slice(7)}'), snow = () => part('${snow.slice(7)}');` })) };
 
 const code = (await build({ entryPoints: ['public/remote.js'], bundle: true, format: 'iife', minify: true, write: false, charset: 'utf8', target: TARGET, plugins: [packed] })).outputFiles[0].text;
 const app = keep('app', 'js', await small(read('vendor/qrcode.js')) + code), theme = keep('theme', 'js', await small(read('theme.js')));
@@ -26,4 +31,4 @@ const swaps = [[/<script src="theme\.js"><\/script>/, `<script src="${theme}"></
   [/href="style\.css"/, `href="${style}"`], [/<script src="vendor\/qrcode\.js"><\/script>\n/, ''], [/<script type="module" src="remote\.js"><\/script>/, `<script defer src="${app}"></script>`]];
 const page = swaps.reduce((html, [from, to]) => { if (!from.test(html)) throw new Error(`not in index.html: ${from}`); return html.replace(from, () => to); }, read('index.html'));
 writeFileSync(`${OUT}/index.html`, page);
-console.log([app, style, theme, library, reader].map(f => `${f} ${Math.round(readFileSync(`${OUT}/${f}`).length / 1024)} KB`).join('\n'));
+console.log([app, style, theme, library, reader, pdf, snow].map(f => `${f} ${Math.round(readFileSync(`${OUT}/${f}`).length / 1024)} KB`).join('\n'));

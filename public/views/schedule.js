@@ -1,5 +1,5 @@
 // The week's timetable, which is the home screen: on a phone days as tabs and periods as a list, and the whole week at once where there is room for it.
-import { S, $, on, tell, tip, t, h, esc, icon, bdi, hail, myself, call, go, sheet, pick, pickTime, celebrate, topbar, line, empty, ring, avatar, courseTile, colorOf, row, tabbar, renderTab, dayName, toast, still, roomy, ENGLISH_INPUT } from '../ui.js';
+import { S, $, on, tell, tip, t, h, esc, icon, bdi, hail, myself, call, go, sheet, pick, pickTime, celebrate, topbar, line, empty, ring, avatar, courseTile, colorOf, row, tabbar, renderTab, dayName, toast, still, serious, roomy, ENGLISH_INPUT } from '../ui.js';
 import { DAYS, DAY_TYPES, KINDS, CLASSES, WEEKS, MIDTERM, MAX_PLACES, defaultPeriods, minutesOf, held, inMidterms, allOff, hardWeek, kindOf } from '../core.js';
 import { setNotify, ringing } from '../notify.js';
 import { clock, placesOf, saveWeek } from '../timetable.js';
@@ -36,9 +36,11 @@ function words(slot, narrow) {
   return `<strong>${slot.course ? bdi(slot.course) : h('k_' + slot.kind)}</strong>${lines.filter(Boolean).map(x => `<small>${x}</small>`).join('')}`;
 }
 // What a day without periods shows instead: its picture, its name, and a word about it.
-const restCard = (type, own) => { const away = AWAY[type]; return `<div class="away ${type === 'midterm' ? '' : 'shut'}"><div>${ring(away.icon)}<strong>${h(away.title)}</strong><span>${h(own ? away.own : away.theirs || 'away_theirs')}</span></div></div>`; };
+// What stands under it is a joke to most people, and nothing to someone with whom the site does not joke.
+const under = (tag, key) => { const words = h(key); return words ? `<${tag}>${words}</${tag}>` : ''; };
+const restCard = (type, own) => { const away = AWAY[type]; return `<div class="away ${type === 'midterm' ? '' : 'shut'}"><div>${ring(away.icon)}<strong>${h(away.title)}</strong>${under('span', own ? away.own : away.theirs || 'away_theirs')}</div></div>`; };
 // A whole week off is a joke, and there is a way back from it.
-const jokeCard = () => `<div class="away shut"><div>${ring('game')}<strong>${h('all_off')}</strong><span>${h('all_off_text')}</span><button class="primary" data-do="open_days">${h('all_off_back')}</button></div></div>`;
+const jokeCard = () => `<div class="away shut"><div>${ring(serious() ? 'cup' : 'game')}<strong>${h('all_off')}</strong><span>${h('all_off_text')}</span><button class="primary" data-do="open_days">${h('all_off_back')}</button></div></div>`;
 // In place of the periods: for the whole week in the midterms or when every day is off, and for one day when that day is.
 const instead = (who, own) => inMidterms(who) ? restCard('midterm', own) : own && allOff(who) ? jokeCard() : '';
 const isLive = (now, d, p) => { const minutes = now.getHours() * 60 + now.getMinutes(); return d === now.getDay() && minutes >= minutesOf(p.from) && minutes < minutesOf(p.to); };
@@ -88,7 +90,7 @@ function board(who, own, now = new Date()) {
   };
   const cells = (d, n) => {
     const away = AWAY[typeOf(who, d)], place = (from, all = 1) => `style="grid-area:${from + 2}/${n + 2}/span ${all};--i:${n + from}"`;
-    if (away) return `<${tag} class="cell rest" ${place(0, rows)} ${own ? 'data-do="daykind"' : 'data-tip="daykind"'} data-d="${d}"><span>${ring(away.icon)}<strong>${h(away.title)}</strong>${own ? `<small>${h(away.own)}</small>` : ''}</span></${tag}>`;
+    if (away) return `<${tag} class="cell rest" ${place(0, rows)} ${own ? 'data-do="daykind"' : 'data-tip="daykind"'} data-d="${d}"><span>${ring(away.icon)}<strong>${h(away.title)}</strong>${own ? under('small', away.own) : ''}</span></${tag}>`;
     return who.periods.map((p, r) => {
       const slot = who.schedule[`${d}:${p.id}`], live = isLive(now, d, p);
       return `<${tag} class="cell ${held(slot) ? colorOf(slot.course || slot.kind) : 'free'} ${live ? 'on-now' : ''}" ${place(r)} ${held(slot) ? `data-kind="${slot.kind}"` : ''} ${own ? 'data-do="slot"' : 'data-tip="slot"'} data-d="${d}" data-p="${p.id}" ${own ? `aria-label="${esc(dayName(d))} ${esc(clock(p.from))}: ${esc(slot ? slot.course || slot.note || t('k_' + slot.kind) : t('empty_slot'))}"` : ''}>${held(slot) ? lead(slot, own) : slot ? icon('cup') : own ? icon('plus') : ''}${live ? `<em>${h('now')}</em>` : ''}${slot ? `<span>${words(slot, true)}</span>` : ''}</${tag}>`;
@@ -161,7 +163,7 @@ export async function schedule() {
 
   return `${top}${me.role === 'student' ? switcher(true) : ''}
     <div class="home-top ${quoteDue() ? 'two-up' : ''}"><div id="quote" class="quote-slot"></div><div>${termStrip(me.term)}
-    ${hard ? `<p class="hard ${news && !still() ? 'pop-in' : ''}" data-tip="hard">${h('hard_week')}</p>` : ''}
+    ${hard && !serious() ? `<p class="hard ${news && !still() ? 'pop-in' : ''}" data-tip="hard">${h('hard_week')}</p>` : ''}
     ${Object.values(me.schedule).some(held) || midterms ? '' : `<div class="nudge">${icon('edit')}<p><strong>${h('write_schedule')}</strong><span>${h(all ? 'write_schedule_all' : 'write_schedule_hint')}</span></p></div>`}</div></div>
     ${all ? board(me, true) : phoneWeek()}
     <div class="under">${midterms ? '' : row({ ic: 'tune', title: h('edit_periods'), end: icon('next'), attrs: 'data-do="periods"', i: me.periods.length })}

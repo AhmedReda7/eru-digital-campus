@@ -265,11 +265,17 @@ export async function course(id) {
     <button class="wide soft red apart" data-do="drop_course" data-tip="${c.owner ? 'drop_course' : 'leave_course'}">${icon(c.owner ? 'trash' : 'exit')}${h(c.owner ? 'drop_course' : 'leave_course')}</button></div></div>`;
 }
 
+let typing = '';   // the course whose names are being typed by hand
 export async function students(id) {
   const c = await call('course', { course: id }); if (!c) return '';
 
   on.codes = () => codesSheet(c);
   on.from_file = () => fromFile(c, 'names');
+  on.by_hand = b => {
+    const box = document.querySelector('.by-hand'), open = box.hidden;
+    typing = open ? id : ''; box.hidden = !open; b.setAttribute('aria-expanded', open);
+    if (open) box.querySelector('textarea').focus();
+  };
   on.add = async f => {
     const first = !c.students.length, r = await call('addStudents', { course: id, text: f.elements.list.value }, f); if (!r) return;
     celebrate(r.added ? t('added_n', { n: r.added }) : undefined);
@@ -296,15 +302,17 @@ export async function students(id) {
   on.student = b => detailsSheet(c, c.students.find(x => x.id === b.dataset.id), { manage: () => S.render() });
 
   const folded = S.me.doctor && c.students.length > 0;   // the assistants have written the names already; there is room to add one more
-  const file = card('from_file', 'upload', 'from_file', 'from_file_hint');
   const notes = [['card', 'add_note_2'], ['qr', 'add_note_3'], ['order', 'add_note_1']].map(([name, key]) => `<li>${icon(name)}<span>${h(key)}</span></li>`).join('');
+  // By hand or out of a file, in the owner's words on which is better.
   return `${topbar(h('students'), { back: `#/course/${id}` })}
     <div class="split side"><div>
-    ${folded ? `<details class="more"><summary data-tip="add_students"><span>${h('step_students')}</span>${icon('down')}</summary>` : `<div class="group">${file}</div><p class="or-type">${h('or_type')}</p>`}
-    <form data-do="add" data-tip="add_students" class="composer"><textarea name="list" dir="ltr" spellcheck="false" autocomplete="off" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('step_students')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
+    ${folded ? `<details class="more" ${typing === id ? 'open' : ''}><summary data-tip="add_students"><span>${h('step_students')}</span>${icon('down')}</summary>` : ''}
+    <div class="group add-ways"><button class="sheet-card by" data-do="by_hand" aria-expanded="${typing === id}">${icon('edit')}<span class="grow"><strong>${h('by_hand')}</strong><em class="best">${icon('check', true)}${h('best_way')}</em><small>${h('by_hand_hint')}</small></span>${icon('down')}</button>
+    <div class="by-hand" ${typing === id ? '' : 'hidden'}><form data-do="add" data-tip="add_students" class="composer"><textarea name="list" dir="ltr" spellcheck="false" autocomplete="off" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('step_students')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
-    <ul class="notes" data-tip="add_notes">${notes}</ul>${folded ? '</details>' : ''}
-    </div><div>${c.students.length ? `<div class="group">${card('codes', 'qr', 'codes_title', 'codes_hint')}${folded ? file : ''}</div>` : ''}
+    <ul class="notes" data-tip="add_notes">${notes}</ul></div>
+    <button class="sheet-card" data-do="from_file">${icon('upload')}<span class="grow"><strong>${h('from_file')}</strong><small>${h('from_file_hint')}</small></span>${icon('next')}</button></div>${folded ? '</details>' : ''}
+    </div><div>${c.students.length ? `<div class="group">${card('codes', 'qr', 'codes_title', 'codes_hint')}</div>` : ''}
     ${c.students.length > 8 ? searchBox() : ''}
     <div class="list people">${c.students.map((p, i) => row({ lead: avatar(p.name, '', p.photo), title: named(p.name), sub: bdi(p.id), end: icon('edit'), attrs: `data-do="student" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"`, i: Math.min(i, 12) })).join('')}</div></div></div>`;
 }

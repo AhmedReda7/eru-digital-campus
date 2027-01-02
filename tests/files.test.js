@@ -3,13 +3,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
-import { readTables, inflate } from '../public/tables.js';
+import { readTables as read } from '../public/tables.js';
+import { pdfTable } from '../public/readpdf.js';
+import { inflate } from '../public/inflate.js';
 import { understand, together, matcher, itemName } from '../public/roster.js';
-import { gradeBook } from '../public/workbook.js';
+import { gradeBook, marksBook } from '../public/workbook.js';
 import { xlsx, zip } from '../public/xlsx.js';
 import { OPEN_WEEKS } from '../public/core.js';
 
 const sample = name => new Uint8Array(readFileSync(new URL(`files/${name}`, import.meta.url)));
+const readTables = bytes => read(bytes, pdfTable);
 const text = s => new TextEncoder().encode(s);
 const says = bytes => { try { readTables(bytes); return 'read'; } catch (e) { return e.code; } };
 const cells = tab => tab.rows.map(r => r.cells);
@@ -61,7 +64,7 @@ test('plain text and pages that call themselves Excel files are read too', () =>
 test('a file that cannot be read says why', () => {
   const book = sample('marks.xlsx');
   assert.deepEqual([new Uint8Array(0), text('  \n '), text('%PDF-1.7 x'), new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]), sample('locked.xlsx'), book.subarray(0, 5000), zip([['mimetype', 'x']]), new Uint8Array(21e6)].map(says),
-    ['file_empty', 'file_empty', 'file_pdf', 'file_kind', 'file_locked', 'file_broken', 'file_kind', 'file_big']);
+    ['file_empty', 'file_empty', 'file_broken', 'file_kind', 'file_locked', 'file_broken', 'file_kind', 'file_big']);
 });
 
 test('a list is understood however it is laid out', () => {
@@ -78,6 +81,41 @@ test('a list is understood however it is laid out', () => {
   assert.deepEqual([pages.list.length, pages.lost, pages.nameless, pages.ids.length], [7, 1, 1, 8]);
   // The course's own list settles where the IDs are, when nothing else does.
   assert.deepEqual(understand(tab([['a', 'b'], ...NAMES.map((n, i) => [1000 + i, 100 + i])]), { known: NAMES.map((n, i) => String(100 + i)) }).ids[0], '100');
+});
+
+test('a title over a list is no heading of a column', () => {
+  // The department, the course or the section, alone on its line, over both columns or over the whole list: it says nothing of the column that it stands over.
+  for (const title of ['Section 3 - CS307', 'Course: CS307 Computer Graphics', 'Students of the course', 'Level 3', 'Group A', 'قسم علوم البيانات', 'كشف أسماء طلبة المادة', 'Attendance sheet week 3 section 2']) {
+    const rows = NAMES.map((n, i) => [ID(i), n]), lists = [tab([[title], ...rows]), tab([['', title], ...rows]), tab([[title], ...rows], [[1, 0, 1, 1]]), tab([[title], ...rows.map(r => [r.join(' ')])])];
+    for (const t of lists) assert.deepEqual(understand(t).list, NAMES.map((name, i) => ({ id: String(ID(i)), name })), title);
+  }
+  // Where it is a heading, it still is: nobody is called by the department, and a seat number is no ID.
+  const found = understand(tab([['Seat No', 'Department', 'Student', 'Code'], ...NAMES.map((n, i) => [1001 + i, 'Data Science Department', n, ID(i)])]));
+  assert.deepEqual([found.list[0], found.list.length], [{ id: '241000', name: NAMES[0] }, 7]);
+});
+
+test('a PDF gives its list, whatever made it', () => {
+  // A sheet of Calc over two pages with names that go on in a second line, lines typed in Writer under a title, and a page printed by a browser with the names before the IDs.
+  const lists = JSON.parse(readFileSync(new URL('files/pdf-lists.json', import.meta.url)));
+  for (const [file, people] of Object.entries(lists)) {
+    const [table, ...rest] = readTables(sample(file)), found = understand(table);
+    assert.deepEqual([rest.length, table.pdf, found.list.map(p => [p.id, p.name]), found.foreign, found.nameless, found.lost], [0, true, people, [], 0, 0], file);
+  }
+  // A picture of a list, a file with a lock on it, half a file, and one that only says it is one.
+  assert.deepEqual(['scan.pdf', 'locked.pdf'].map(f => says(sample(f))), ['file_scan', 'file_guarded']);
+  for (const size of [60, 900, 9000]) assert.match(says(sample('sheet.pdf').subarray(0, size)), /^file_/);
+});
+
+test('the file of marks that the site makes comes back as it went out, and brings what was typed in it', () => {
+  const items = [{ id: 'i1', name: 'Quiz 1', max: 10 }, { id: 'i2', name: 'Midterm', max: 20 }, { id: 'i3', name: 'Bonus work', max: null }, { id: 'i4', name: 'Attendance', max: 5 }];
+  const course = scores => ({ items, students: [['900102', NAMES[1]], ['0012345', NAMES[0]], ['900103', NAMES[2]]].map(([id, name]) => ({ id, name, scores: scores[id] || {} })) });
+  const read = c => understand(readTables(new Uint8Array(xlsx(marksBook(c))))[0], { known: c.students.map(p => p.id), items });
+  const typed = read(course({ '0012345': { i1: 0, i2: 17.5, i3: 2, i4: 5 }, 900102: { i1: 8, i4: 4 } }));
+  assert.deepEqual(typed.list, [{ id: '0012345', name: NAMES[0] }, { id: '900102', name: NAMES[1] }, { id: '900103', name: NAMES[2] }]);   // the zeros in front are still there
+  assert.deepEqual(typed.columns.map(x => [x.item, x.max, x.pick, x.marks]), [['i1', 10, true, [['0012345', 0], ['900102', 8]]], ['i2', 20, true, [['0012345', 17.5]]], ['i3', null, true, [['0012345', 2]]], ['i4', 5, true, [['0012345', 5], ['900102', 4]]]]);   // who has no mark is not given a zero
+  assert.deepEqual([read(course({})).columns, read({ ...course({}), items: [] }).ids.length], [[], 3]);
+  // Before the course has items, there are columns to begin with.
+  assert.deepEqual(readTables(new Uint8Array(xlsx(marksBook({ ...course({}), items: [] }))))[0].rows[0].cells, ['ID', 'Name', 'Quiz 1', 'Quiz 2', 'Midterm']);
 });
 
 test('the marks are found, and where they belong', () => {

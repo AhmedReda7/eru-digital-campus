@@ -1,29 +1,42 @@
-// Names and marks out of an Excel or a Word file. It is read on this device and shown to whoever picked it, and nothing is saved before they say so.
+// Names out of an Excel, a Word or a PDF file, and marks out of an Excel file. It is read on this device and shown to whoever picked it, and nothing is saved before they say so.
 import { S, t, h, esc, icon, bdi, isolate, named, line, ring, sheet, pick, call, oops, celebrate, toast, ENGLISH_INPUT } from '../ui.js';
 import { toNumber } from '../core.js';
 import { standing } from '../workbook.js';
-import { readTables } from '../tables.js';
+import { readTables, isPdf } from '../tables.js';
+import { pdfReader } from '../assets.js';
 import { understand, together, matcher } from '../roster.js';
 import { codesSheet } from '../codes.js';
+import { KINDS, namesGuide, marksGuide } from './guide.js';
 
-const OFFICE = 'application/vnd.openxmlformats-officedocument', KINDS = `.xlsx,.xls,.csv,.docx,${OFFICE}.spreadsheetml.sheet,${OFFICE}.wordprocessingml.document,application/vnd.ms-excel,text/csv,text/comma-separated-values`;
+const LONG = 3e5;   // bytes that take a moment to read
 const FEW = 4, MANY = 60;   // how many of a list are shown at once, and how many when it is opened
-function choose(done) {
+function choose(kind, done) {
   document.querySelector('.chosen-file')?.remove();
-  const input = Object.assign(document.createElement('input'), { type: 'file', accept: KINDS, className: 'chosen-file', hidden: true });
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: KINDS[kind].accept, className: 'chosen-file', hidden: true });
   input.addEventListener('change', () => { const [file] = input.files; input.remove(); if (file) done(file); });
   document.body.append(input); input.click();
 }
-// want: 'names' or 'marks'. done: what follows once something was saved.
-export const fromFile = (c, want, done = S.render) => choose(async file => {
-  const again = () => fromFile(c, want, done);
-  let tables;
-  try { tables = readTables(new Uint8Array(await file.arrayBuffer())); } catch (e) { return sorry(t(`e_${e.code || 'file_broken'}`), again); }
-  const given = { name: file.name, tables, again };
-  if (want === 'names') names(c, given, done); else marks(c, given, done);
-});
-function sorry(why, again) {
-  const s = sheet(`${ring('warn')}<h2>${h('up_failed')}</h2><p class="muted center">${esc(why)}</p><button class="wide primary" data-do="other_file">${icon('upload')}${h('other_file')}</button><button class="wide soft" data-close>${h('cancel')}</button>`, { other_file: () => { s.close(); again(); } });
+// What to do comes first, step by step, and then the file. want: 'names' or 'marks'. done: what follows once something was saved.
+export function fromFile(c, want, done = S.render) {
+  const steps = kind => want === 'names' ? namesGuide(open, kind) : marksGuide(c, open);
+  const open = kind => choose(kind, async file => {
+    const given = { name: file.name, again: () => open(kind), steps: () => steps(kind) }, wait = file.size > LONG && sheet(`<p class="reading" role="status">${h('up_reading')}</p>`);
+    if (wait) await new Promise(r => setTimeout(r, 60));   // it is said before the page is busy
+    let why = '', pdf;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (isPdf(bytes)) ({ pdfTable: pdf } = await pdfReader().catch(() => { throw { code: 'network' }; }));
+      given.tables = readTables(bytes, pdf);
+    } catch (e) { why = e.code || 'file_broken'; }
+    if (wait) wait.close();
+    if (!why && want === 'marks' && given.tables[0].pdf) why = 'marks_pdf';
+    if (why) return sorry(t(`e_${why}`), given);
+    if (want === 'names') names(c, given, done); else marks(c, given, done);
+  });
+  steps();
+}
+function sorry(why, { again, steps }) {
+  const s = sheet(`${ring('warn')}<h2>${h('up_failed')}</h2><p class="muted center">${esc(why)}</p><button class="wide primary" data-do="other_file">${icon('upload')}${h('other_file')}</button><button class="wide soft" data-do="see_steps">${h('see_steps')}</button>`, { other_file: () => { s.close(); again(); }, see_steps: () => { s.close(); steps(); } });
 }
 
 // What is looked at of a file that has several sheets, or several tables: the one that was open when it was saved, or all of them. `all` is -1.
@@ -47,15 +60,15 @@ const said = (key, n) => n ? `<p class="hint center">${h(key, { n })}</p>` : '';
 
 /* ---------- names ---------- */
 function names(c, given, done) {
-  const at = parts(given, c, f => f.list.length + f.foreign.length), { again } = given;
-  if (at.none) return sorry(t('up_none'), again);
+  const at = parts(given, c, f => f.list.length + f.foreign.length), { again } = given, alone = !!given.tables[0].pdf;   // marks are not taken out of a PDF
+  if (at.none) return sorry(t('up_none'), given);
   const there = new Map(c.students.map(p => [p.id, p.name])), match = matcher([...there.keys()]);
   const look = () => {
     const f = at.now(), list = f.list.map(p => ({ id: match(p.id) || p.id, name: p.name }));
     return { f, list, fresh: list.filter(p => !there.has(p.id)), renamed: list.filter(p => there.has(p.id) && there.get(p.id) !== p.name) };
   };
   const view = () => {
-    const { f, list, fresh, renamed } = look(), to = fresh.length || renamed.length, marked = !to && f.columns.some(x => x.pick) && f.ids.some(match);
+    const { f, list, fresh, renamed } = look(), to = fresh.length || renamed.length, marked = !alone && !to && f.columns.some(x => x.pick) && f.ids.some(match);
     const body = !list.length ? `<p class="note warn center">${h('up_foreign_all')}</p>${few(f.foreign.map(x => `<li><span>${bdi(x)}</span></li>`))}`
       : `<p class="found"><b>${fresh.length || renamed.length || list.length}</b><span>${h(fresh.length ? 'up_fresh' : renamed.length ? 'up_renamed' : 'up_all_there', { n: to })}</span></p>
       <div class="chips center"><span class="chip">${h('n_in_file', { n: list.length })}</span>${fresh.length && list.length > fresh.length ? `<span class="chip">${h('n_there', { n: list.length - fresh.length })}</span>` : ''}</div>
@@ -77,7 +90,7 @@ function names(c, given, done) {
       s.close(); celebrate(r.added ? t('added_n', { n: r.added }) : undefined); await done();
       // The same file may hold marks. The codes of whoever is new are ready after that.
       const codes = () => { if (r.added > 4 || (r.added && !c.students.length)) codesSheet(now, { ready: true }); };
-      if (f.columns.some(x => x.pick)) marks(now, given, done, codes); else codes();
+      if (!alone && f.columns.some(x => x.pick)) marks(now, given, done, codes); else codes();
     },
   });
 }
@@ -86,7 +99,7 @@ function names(c, given, done) {
 // `then` is given when the names of the same file have just gone in: the marks are offered, and it runs whether they are wanted or not.
 function marks(c, given, done, then) {
   const at = parts(given, c, f => f.ids.length && f.columns.length ? f.ids.length : 0), { again } = given;
-  if (at.none) return sorry(t('up_none_marks'), again);
+  if (at.none) return sorry(t('up_none_marks'), given);
   let f, columns, people, match;
   // Where each column goes: to an item (its id), to a new one, or nowhere (''). Of two that would go to the same one, the first does.
   const load = () => {

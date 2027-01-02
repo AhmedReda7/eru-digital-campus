@@ -3,6 +3,7 @@
 
 /* ========== Moscow: the white, blue and red of the Russian flag, with rings around what matters, coloured tiles and cards ========== */
 [data-look=moscow] {
+  --snow: #fff; --snow-low: #e1e8f3; --snow-edge: #bcc8de; --flake: #b9c7de; --twig: #7a5638;
   --bg: #fff; --fill: #eff3fa; --fill-2: #d9e2f1; --ink: #0c1730; --muted: #55617b; --line: #e1e8f3; --edge: #bcc8de;
   --white: #cdd7e8; --blue: #0a3fa8; --flag-red: #d52b1e; --tint: #e3ebf9; --on-tint: #0a3fa8;
   --accent: #0a3fa8; --on-accent: #fff; --pick: #0a3fa8; --on-pick: #fff; --hot: #d52b1e; --on-hot: #fff; --hot-ink: #c8241a;
@@ -13,6 +14,7 @@
   --rings: conic-gradient(from 6deg, var(--white) 0 108deg, #0000 0 120deg, var(--blue) 0 228deg, #0000 0 240deg, var(--flag-red) 0 348deg, #0000 0);
 }
 .dark[data-look=moscow] {
+  --snow: #eef3fc; --snow-low: #c4cfe4; --snow-edge: #eef3fc; --flake: #9aa8c4; --twig: #a57c55;
   --bg: #0a1120; --fill: #161f33; --fill-2: #28344f; --ink: #eef3fc; --muted: #98a5c0; --line: #1b253b; --edge: #3c4a6b;
   --white: #eef3fc; --blue: #4a82f0; --flag-red: #e5392b; --tint: #1b2a4a; --on-tint: #8fb2ff;
   --accent: #2a62d3; --pick: #2a62d3; --hot: #dc3426; --hot-ink: #ff7467; --bad: #dc3426; --red: #ff7467; --ok: #0f8048; --green: #3fce80; --amber: #ffb340; --warn: #3a2d10;
@@ -135,6 +137,7 @@
 
 /* ========== Badr: the town the campus is in, and the word for a full moon. Green, a yellow moon, and every day a moon as full as its timetable ========== */
 [data-look=badr] {
+  --snow: #fff; --snow-low: #dbe5df; --snow-edge: #b4c4ba; --flake: #bccac2; --twig: #7a5638;
   --bg: #f1f5f2; --fill: #fff; --fill-2: #d3dfd8; --ink: #10241d; --muted: #55695f; --line: #dde7e1; --edge: #aebfb5;
   --night: #0f3b2f; --moon: #ffc933; --shade: #d3dfd8;
   --accent: #0f5c49; --on-accent: #fff; --pick: #0f5c49; --on-pick: #fff; --hot: #ffc933; --on-hot: #10241d; --hot-ink: #8a5a00;
@@ -143,6 +146,7 @@
   --tabs: calc(84px + env(safe-area-inset-bottom)); color-scheme: light;
 }
 .dark[data-look=badr] {
+  --snow: #eef5f1; --snow-low: #c5d3cb; --snow-edge: #eef5f1; --flake: #9cafa5; --twig: #a57c55;
   --bg: #0a1411; --fill: #16241f; --fill-2: #2a3d35; --ink: #eef5f1; --muted: #97aca2; --line: #1b2b25; --edge: #40564d;
   --night: #16342b; --moon: #ffd24a; --shade: #283a33;
   --accent: #ffd24a; --on-accent: #10241d; --pick: #ffd24a; --on-pick: #10241d; --hot: #ffd24a; --hot-ink: #ffd24a;

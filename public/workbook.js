@@ -195,6 +195,22 @@ function lecturesSheet(course, weeks) {
   return tab;
 }
 
+// A file for marks alone: everyone on the list by their ID, and a column for each item with the marks that are in. It is filled in and brought back, so no ID is typed by hand.
+export function marksBook({ items, students }) {
+  const list = items.length ? items.map(i => [i.max ? `${i.name} (${i.max})` : i.name, i.id]) : ['Quiz 1', 'Quiz 2', 'Midterm'].map(name => [name]), last = list.length + 2;
+  const tab = grid('Grades', [14, 36, ...list.map(([title]) => Math.max(13, title.length + 4))]);
+  ['ID', 'Name', ...list.map(x => x[0])].forEach((title, i) => tab.put(1, i + 1, title, 'logHead'));
+  tab.heights = { 1: 28 };
+  [...students].sort(byId).forEach((p, n) => {
+    tab.put(n + 2, 1, p.id, 'code'); tab.put(n + 2, 2, p.name, 'value');
+    list.forEach(([, item], i) => tab.put(n + 2, i + 3, p.scores?.[item] ?? '', 'cell'));
+  });
+  tab.boxes.push([1, 1, students.length + 1, last, 'light']);
+  if (students.length) tab.formats.push([2, 1, students.length + 1, 1, '@']);
+  tab.freeze = [1, 2];
+  return [tab];
+}
+
 // The two histories the department keeps beside the marks.
 function logSheet(name, headings, widths, rows) {
   const tab = grid(name, widths);

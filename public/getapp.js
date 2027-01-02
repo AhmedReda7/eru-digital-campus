@@ -7,8 +7,8 @@ const has = () => Number(store.get(HAS)) || 0, shown = () => !installed() && !ha
 let ask = null, waiting = null;   // the browser's own question, once it is ready to put it, and whoever waits for that
 
 const onAndroid = () => /android/i.test(navigator.userAgent), onPhone = () => onAndroid() || onApple();
-// Pages that other apps show inside themselves, where nothing can be installed.
-const inside = () => /; wv\)|FBA[NV]|Instagram|Line\//.test(navigator.userAgent);
+// Pages that other apps show inside themselves, where nothing can be installed. On an iPhone every browser says Safari, and those pages do not.
+const inside = () => /; wv\)|FBA[NV]|Instagram|Line\//.test(navigator.userAgent) || (onApple() && !/Safari\//.test(navigator.userAgent));
 
 // The preview is no site of its own, so there is nothing to install from it.
 export const appLink = () => S.api.preview ? '' : `<button class="get-app" data-do="get_app" ${shown() ? '' : 'hidden'}><img src="icon-192.png" alt=""><span>${h('get_app')}</span>${icon('download')}</button>`;
@@ -24,9 +24,12 @@ export async function getApp() {
 
 // Where the browser does not ask by itself, its own menu does the same. Chrome asks only after someone has looked around for half a minute, so the button may still come up here.
 function steps() {
-  const { protocol, host } = location, list = onApple() ? [['share', 'ios_1', 'ios_1_hint'], ['add_box', 'ios_2', 'ios_2_hint'], ['', 'ios_3', '']]
+  const apple = onApple(), { protocol, host } = location;
+  const list = apple ? [...(inside() ? [['globe', 'ios_0', 'ios_0_hint']] : []), ['share', 'ios_1', 'ios_1_hint'], ['add_box', 'ios_2', 'ios_2_find'], ['check', 'ios_add', 'ios_add_hint'], ['', 'ios_3', 'ios_3_hint']]
     : onAndroid() ? [['more', 'app_menu', 'app_menu_hint'], ['download', 'app_add', 'app_add_hint'], ['', 'ios_3', '']] : [['download', 'app_bar', 'app_bar_hint'], ['', 'ios_3', '']];
-  const view = () => `<h2>${h(onPhone() ? 'app_phone' : 'app_computer')}</h2><p class="muted">${h('app_why')}</p>
+  // An iPhone never asks by itself, and whoever has one is told so first, in the owner's words.
+  const first = () => apple ? `<p class="say-big">${h(/ipad|macintosh/i.test(navigator.userAgent) ? 'app_ipad' : 'app_iphone')}</p>` : `<p class="muted">${h('app_why')}</p>`;
+  const view = () => `<h2>${h(onPhone() ? 'app_phone' : 'app_computer')}</h2>${first()}
     ${ask ? `<button class="wide primary" data-do="get_now" data-tip="get_app">${icon('download')}${h('get_app')}</button>`
     : inside() && onAndroid() ? `<p class="note center">${h('app_inside')}</p><a class="btn primary wide" data-tip="app_chrome" href="intent://${host}/#Intent;scheme=${protocol.slice(0, -1)};package=com.android.chrome;end">${icon('out')}${h('app_chrome')}</a>`
     : `<ol class="steps">${list.map(([name, title, hint]) => `<li><i>${name ? icon(name) : '<img src="icon-192.png" alt="">'}</i><span><strong>${h(title)}</strong>${hint ? `<small>${h(hint)}</small>` : ''}</span></li>`).join('')}</ol>

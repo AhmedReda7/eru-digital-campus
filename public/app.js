@@ -1,5 +1,5 @@
 // The frame and the router. Each screen lives in views/.
-import { S, on, tell, app, h, ring, store, call, closeSheets, stopCamera, tabbar, foot, fitFoot, langButton, switchLang, wear, LOST } from './ui.js';
+import { S, on, tell, app, h, t, ring, store, call, closeSheets, stopCamera, tabbar, foot, fitFoot, langButton, switchLang, wear, LOST, still, serious, celebrate, toast } from './ui.js';
 import { NAME, isAction } from './core.js';
 import { knownLang } from './i18n.js';
 import { auth } from './views/auth.js';
@@ -18,6 +18,8 @@ import { intro, remember } from './intro.js';
 import { keepJoin, enterCourse } from './join.js';
 import { watch } from './net.js';
 import { appLink, getApp, watchApp } from './getapp.js';
+import { winterOf } from './util.js';
+import { snow } from './assets.js';
 import './hold.js';
 
 // depth decides which way a screen slides in.
@@ -35,6 +37,28 @@ const frame = (html, tab, motion) => `${tab ? tabbar(tab) : ''}<main class="scre
 // In place of a page that could not be read.
 const lost = () => { const k = S.lost === 'server' ? 'lost_server' : 'lost'; return `<header class="bare-top">${langButton('pill')}</header><section class="lost">${ring(k === 'lost' ? 'wifi_off' : 'wifi')}<h1>${h(k)}</h1><p>${h(k + '_text')}</p><button class="primary wide" data-do="reopen">${h('retry')}</button></section>`; };
 
+// In the days around New Year it snows on the page that the site opens with (see snow.js): not for the dean and the vice dean, nor where it was turned off in "Account".
+let winter, told;
+async function weather(first) {
+  const year = winterOf(), snows = () => first && year && store.get('snow') !== 'off' && !serious() && !still(), here = last;
+  if (!snows()) return winter?.leave();
+  try { winter ||= await snow(); } catch { return; }
+  const host = app.querySelector('.screen, .auth');
+  if (last !== here || !host) return;
+  const [when, kept] = (store.get('snowman') || '').split('|');
+  winter.enter(host, {
+    kept: when === String(year) ? kept : '', save: man => store.set('snowman', man ? `${year}|${man}` : ''), buzz: ms => navigator.vibrate?.(ms), cheer: () => celebrate(t(S.me ? 'snow_hello' : 'snow_hello_all')),
+    moving: !host.closest('.still'),
+  });
+  // What there is to do with it is said once, when nothing else is being said.
+  clearInterval(told);
+  if (S.me && store.get('snow_told') !== String(year)) told = setInterval(() => {
+    if (last !== here) return clearInterval(told);
+    if (document.querySelector('.sheet-wrap, .intro, .burst, #toast.show')) return;
+    clearInterval(told); store.set('snow_told', year); toast(t('snow_told'));
+  }, 2500);
+}
+
 const FRESH = 10_000;   // how long what the site knows of its visitor is good for, if nothing was changed here
 let turn = 0, last = null, tries = 0;
 S.render = async function render() {
@@ -50,7 +74,7 @@ S.render = async function render() {
   if (name === 'join') { if (arg) keepJoin(arg); location.replace('#/'); return; }   // a link into a course; the page behind it is drawn next
   if (S.unsure) {   // nobody could be asked whether this phone is signed in
     S.lost = S.unsure; on.reopen = start;
-    app.className = 'signed-in'; app.innerHTML = frame(lost(), '', ''); last = null;
+    app.className = 'signed-in'; app.innerHTML = frame(lost(), '', ''); last = null; weather();
     return;
   }
   if (!S.me || (name === 'owner' && arg && S.api.claim)) {   // the admin's link opens for anyone, whoever is signed in on this phone
@@ -58,6 +82,7 @@ S.render = async function render() {
     app.className = 'signed-out'; app.innerHTML = html; app.classList.toggle('still', last?.id === id);
     fitFoot();
     last = { id, depth: -1 };
+    weather(!name);
     return;
   }
   S.drawing = true;
@@ -81,6 +106,7 @@ S.render = async function render() {
   if (!only && !S.lost) { if (await enterCourse()) return; firstSteps(); }
   fitFoot();
   on.after?.();
+  weather(!only && !S.lost && key === (S.me.doctor ? 'courses' : 'home'));
 };
 
 const act = (el, e) => on[el.dataset.do]?.(el, e);

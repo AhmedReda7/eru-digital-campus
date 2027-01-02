@@ -3,6 +3,7 @@
    The other looks, in looks.css, set these same names again and change some shapes. theme.js puts data-look, and the class "dark", on the page.
    All of it is drawn for a phone. What a tablet and a computer do differently is in wide.css. */
 :root, [data-look=cairo] {
+  --snow: #fff; --snow-low: #e7e7e9; --snow-edge: #c4c4c9; --flake: #c6c6cb; --twig: #7a5638;   /* of New Year, see snow.js */
   --bg: #fff; --fill: #f2f2f3; --fill-2: #e2e2e5; --ink: #000; --muted: #69696e; --line: #e7e7e9; --edge: #cbcbd0;
   --accent: #d90f1e; --on-accent: #fff;                     /* the main button */
   --pick: #000; --on-pick: #fff;                            /* what is chosen */
@@ -13,6 +14,7 @@
   color-scheme: light;
 }
 .dark {
+  --snow: #f5f5f5; --snow-low: #cfcfd2; --snow-edge: #f5f5f5; --flake: #a6a6ab; --twig: #a57c55;
   --bg: #000; --fill: #1c1c1e; --fill-2: #303033; --ink: #f5f5f5; --muted: #98989e; --line: #242426; --edge: #47474c;
   --accent: #e01e2e; --pick: #f5f5f5; --on-pick: #000; --hot: #e01e2e; --hot-ink: #ff4d59;
   --bad: #e01e2e; --red: #ff4d59; --ok: #0f8048; --green: #34c776; --amber: #ffb340; --warn: #35290c;
@@ -717,9 +719,52 @@ details.more summary small { display: block; color: var(--muted); font-size: 13.
 details.more summary .ic { transition: transform .2s var(--out); }
 details.more[open] summary .ic { transform: rotate(180deg); }
 
+/* ---------- New Year: snow over the first page (snow.js) ---------- */
+#snow { position: fixed; top: 0; z-index: 15; pointer-events: none; }
+.snow-caps { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 5; pointer-events: none; }
+.snow-cap { position: absolute; pointer-events: none; }
+.in-snow { cursor: grabbing; } .in-snow body { user-select: none; -webkit-user-select: none; }
+
 /* ---------- names and marks out of a file ---------- */
-.or-type { display: flex; align-items: center; gap: 12px; margin-block: 16px 8px; color: var(--muted); font-size: 14px; }
-.or-type::before, .or-type::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+/* Two ways to add the students, and the better one says so. */
+.add-ways .best { display: flex; align-items: center; gap: 5px; margin-block: 2px; color: var(--green); font-size: 15px; font-weight: 600; font-style: normal; }
+.best .ic { width: 18px; height: 18px; }
+.add-ways strong { text-wrap: balance; }
+.add-ways .by > .ic:first-child { color: var(--ink); }
+.add-ways .by > .ic:last-child { transition: transform .2s var(--out); }
+.add-ways .by[aria-expanded=true] > .ic:last-child { transform: rotate(180deg); }
+.add-ways .by-hand { padding: 0 15px 6px; border-top: 0; }
+.add-ways .composer { display: grid; gap: 10px; }
+.kinds-of { margin-top: 14px; }
+.kinds-of .sheet-card { min-height: 74px; }
+.kinds-of .ic:first-child { width: 34px; height: 34px; }
+.kinds-of strong { font-size: 18px; text-align: start; }
+html[dir=rtl] .kinds-of strong { text-align: right; }
+.kinds-of .word > .ic:first-child { color: var(--ink); }
+/* What to do, one step after another. */
+.how { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 12px; list-style: none; counter-reset: step; }
+.how > li { position: relative; display: flex; gap: 13px; padding-block: 9px; counter-increment: step; }
+.how > li::before { content: counter(step); display: grid; place-items: center; flex: none; width: 29px; height: 29px; border-radius: 50%; background: var(--pick); color: var(--on-pick); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.how > li:not(:last-child)::after { content: ''; position: absolute; inset: 42px auto -5px; inset-inline-start: 13.5px; width: 2px; background: var(--line); }
+.how > li > span { flex: 1; min-width: 0; }
+.how strong { display: block; font-size: 16.5px; line-height: 1.6; }
+.how small { display: block; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+.how .pill { margin-block: 8px 4px; }
+/* A few lines of a file as they should be, with the colour of the program it is opened in. */
+.sample { overflow-x: auto; margin-block: 10px 6px; border: 1px solid var(--edge); border-top: 4px solid var(--ink); border-radius: 6px; scrollbar-width: none; }
+.sample.excel { border-top-color: var(--green); } .sample.pdf { border-top-color: var(--red); }
+.sample table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.35; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sample :is(th, td) { padding: 7px 10px; border: 1px solid var(--line); }
+.sample tr:first-child > * { border-top: 0; } .sample tr:last-child > * { border-bottom: 0; } .sample tr > :first-child { border-left: 0; } .sample tr > :last-child { border-right: 0; }
+.sample th { background: var(--fill); font-weight: 700; }
+.sample .gap { box-shadow: inset 0 0 0 2px var(--amber); }
+.how .sample table { font-size: 13px; } .how .sample :is(th, td) { padding-inline: 7px; }
+@media (max-width: 359px) { .how .sample { position: relative; z-index: 1; margin-inline-start: -42px; background: var(--bg); } .how .sample table { font-size: 12px; } .how .sample :is(th, td) { padding-inline: 5px; } }
+/* The button stays in sight while the steps are read. */
+.sheet-body:has(> .go-on) { padding-bottom: 0; }
+.go-on { position: sticky; bottom: 0; z-index: 1; margin: 8px -18px 0; padding: 0 18px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+.go-on .wide { margin-top: 10px; }
+.reading { padding: 26px 0 14px; font-size: 17px; font-weight: 600; text-align: center; }
 .file-name { margin-top: 2px; overflow-wrap: anywhere; text-align: center; font-size: 14px; }
 .found { display: grid; justify-items: center; margin-block: 12px 2px; }
 .found b { font-size: 46px; font-weight: 700; line-height: 1.15; }

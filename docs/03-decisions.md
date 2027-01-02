@@ -142,3 +142,9 @@
 - D-138 (2027-01-01): a doctor records lecture attendance by ID first, as the assistants do, and by QR or from the names after that (owner's request: the surest and the fastest).
 - D-139 (2027-01-01): the sheet with the file of QR codes says in large letters to send it to the students, and who scans it (owner's request; the sentence is worded by Claude, as he asked).
 - D-140 (2027-01-01): the greeting that is ready on WhatsApp is «السلام عليكم ازيك يا احمد عامل ايه», with no title (owner's request).
+- D-141 (2027-01-02): students are added by hand, "the best and the surest", or from Excel, Word or PDF; the kind is chosen first and its steps are shown before the file (owner's request).
+- D-142 (2027-01-02): a PDF is read by the site's own code on the device (Claude's choice: the usual library is ten times the size). Names only; marks come from Excel alone, so that none goes to someone else.
+- D-143 (2027-01-02): uploading marks begins with steps (owner's request), and the first of them is a file made by the site with the IDs already in it (Claude's choice).
+- D-144 (2027-01-02): the dean and the vice dean read no joke, emoji or playful word (owner's request for the vice dean), and have no snow (Claude's choice).
+- D-145 (2027-01-02): snow to play with on the first page for New Year (owner's request). 20 December to 15 January, the switch, the cap on the snowman and the sleep are Claude's choices.
+- D-146 (2027-01-02): an iPhone is told it is one, in the owner's words, and then the steps (owner's request).
