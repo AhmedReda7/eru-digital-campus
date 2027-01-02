@@ -1205,7 +1205,7 @@ const NOT_FOR_A_DOCTOR = {
   assistants: 'hello call_as new_ta call_just call_no_way title_eng title_mohandes',
   admin: 'stop_ask delete_ask gate_on gate_ask gate_yes all_students_ask all_assistants_ask refuse_ask left_to_check back_to_account reset_to_owner send_code_on owner_text owner_twin owner_go owner_dead_text',
   anyone: 'who_are_you new_dr title_dr title_prof title_vice title_dean',   // before it is known who is there, and words that name somebody
-  tips: 'claim back_to_account box_student box_ta approve give_code code_done gate_on title reach_student cheer go_courses_student go_qr page_tas page_qr qr save_qr attended bonus_sum minus_sum field_studentId',
+  tips: 'call_eng claim back_to_account box_student box_ta approve give_code code_done gate_on title reach_student cheer go_courses_student go_qr page_tas page_qr qr save_qr attended bonus_sum minus_sum field_studentId',
 };
 test('an assistant says what they are called: a title or none, and whether with «حضرتك»', () => {
   const { s, at, ta, stu, person } = setup(), dr = person('dr', 'Laila Hassan', 'laila@eru.test'), u = s.users.find(x => x.id === ta), says = (lang, key, vars) => translate(lang, key, vars, spokenTo(u, lang));
