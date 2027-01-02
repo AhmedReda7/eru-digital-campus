@@ -389,6 +389,7 @@ function newItem(s, c, name, max) {
   if (c.items.length >= MAX_ITEMS) fail('bad_input');
   const item = { id: nid(s, 'i'), name: itemLabel(c, name), max: maxScore(max) };
   c.items.push(item);
+  if (c.best && itemGroup(item.name) === 'quiz') c.best.items.push(item.id);   // one more to choose the best from
   return item.id;
 }
 // A mark as typed, checked against what the item is out of.
@@ -751,9 +752,24 @@ const actions = {
     delete c.scores[item];
     for (const id of Object.keys(c.gifts)) fit(c, id, item, now); // the bonus that was put on it is the student's again
     c.items = c.items.filter(i => i.id !== item);
+    if (c.best) { c.best.items = c.best.items.filter(id => id !== item); if (c.best.items.length <= c.best.n) delete c.best; }
     // The minuses that were taken from it go with it.
     for (const box of Object.values(c.att).flatMap(Object.values)) if (box.from?.[item]) { box.minus -= box.from[item]; delete box.from[item]; }
     s.audit.push({ at: now, by: u.id, what: 'remove_item', course: c.id, item });
+    return { ok: true };
+  },
+
+  // How many of the quizzes count: the best `n` of `items` for each student, or all of them when it is 0. Every mark stays as it was recorded.
+  saveBest(s, u, { course, n, items = [] }, now) {
+    const c = mine(s, u, course);
+    if (!Number.isInteger(n) || n < 0 || !Array.isArray(items)) fail('bad_input');
+    if (!n) delete c.best;
+    else {
+      const on = [...new Set(items.map(id => itemIn(c, id).id))];
+      if (on.length < 2 || n >= on.length) fail('bad_input');
+      c.best = { n, items: c.items.map(i => i.id).filter(id => on.includes(id)) };
+    }
+    s.audit.push({ at: now, by: u.id, what: 'quizzes_counted', course: c.id, n });
     return { ok: true };
   },
 
@@ -941,7 +957,7 @@ const queries = {
         tas: peopleOf(s, c).map(x => ({ id: x.id, name: calledBy(x), doctor: !!x.doctor, photo: x.photo || '', email: x.email, me: x === u })),
         invites: doctorsFirst(c.invites.map(x => person(s, x.user)).filter(Boolean)).map(x => ({ user: x.id, name: calledBy(x), doctor: !!x.doctor })),
         students: [...c.students].sort(byId).map(p => { const a = members.get(p.id); return { id: p.id, name: p.name, member: !!a, photo: a?.photo || '', contacts: contactsOf(a), ...copy(recordFor(u, c, p.id)) }; }),
-        items: c.items, times: timesOf(s, c).map(x => ({ ...x, mine: inTimetable(x) && x.ta === u.id, edit: !u.doctor && changeable(x, u) })),
+        items: c.items, best: c.best ? copy(c.best) : null, times: timesOf(s, c).map(x => ({ ...x, mine: inTimetable(x) && x.ta === u.id, edit: !u.doctor && changeable(x, u) })),
       };
     }
     // A student sees the line of their own ID, and nothing of anyone else's.
@@ -958,7 +974,7 @@ const queries = {
   gradebook(s, u, { course }) {
     const c = mine(s, u, course), { name, students, items, att, scores, gifts, log } = c;
     const lines = u.doctor || !log ? log : { ...log, attendance: log.attendance.filter(line => !String(line[5]).startsWith('Lecture')) };
-    return { course: copy({ name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), students, items, att, scores, gifts, log: lines, ...(u.doctor ? { lec: c.lec || {} } : {}) }), staff: staffOf(s, c) };
+    return { course: copy({ name, ...Object.fromEntries(DETAILS.map(k => [k, c[k] || ''])), students, items, ...(c.best ? { best: c.best } : {}), att, scores, gifts, log: lines, ...(u.doctor ? { lec: c.lec || {} } : {}) }), staff: staffOf(s, c) };
   },
   // The codes of everyone on the list, or of one of them, to be printed or sent. They are made here because only the server can sign them.
   codes(s, u, { course, student }) {

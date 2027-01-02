@@ -5,6 +5,7 @@ import { standing, lecturesOf } from '../workbook.js';
 import { detailsSheet } from './details.js';
 import { editItem, itemFacts } from './courses.js';
 import { fromFile } from './upload.js';
+import { bestCard, bestSheet } from './best.js';
 
 let only = '', slid = { left: 0, top: 0 };   // the course of which only those who lack a mark are shown, and how far the table was pushed
 // Where there is more than fits, the last column in sight is cut in half, so that nobody has to guess that the table can be pushed.
@@ -24,13 +25,13 @@ export async function marks(id) {
 
   // Somebody lacks a mark when it was given to others: an exam that has not been held yet is missing for nobody.
   const lacking = () => { const given = items.filter(i => c.students.some(p => p.scores[i.id] !== undefined)); return c.students.filter(p => given.some(i => p.scores[i.id] === undefined)); };
-  const mark = (p, i, now = standing(p)) => {
+  const mark = (p, i, now = standing(p, c.best)) => {
     const n = now.mark(i.id), plus = p.gifts[i.id] || 0, minus = now.off.items[i.id] || 0;
-    return `<button class="mark ${n === null ? 'none' : ''}" data-do="mark_cell" aria-label="${esc(i.name)}: ${esc(p.name)}"><b dir="ltr">${n ?? '—'}</b>${plus || minus ? `<small dir="ltr">${plus ? `<em class="up">+${plus}</em>` : ''}${minus ? `<em class="down">−${minus}</em>` : ''}</small>` : ''}</button>`;
+    return `<button class="mark ${n === null ? 'none' : now.out.has(i.id) ? 'out' : ''}" data-do="mark_cell" aria-label="${esc(i.name)}: ${esc(p.name)}"><b dir="ltr">${n ?? '—'}</b>${plus || minus ? `<small dir="ltr">${plus ? `<em class="up">+${plus}</em>` : ''}${minus ? `<em class="down">−${minus}</em>` : ''}</small>` : ''}</button>`;
   };
-  const { doctor } = S.me, counts = (p, now = standing(p)) => [...(doctor ? [lecturesOf(p)] : []), now.attended, now.left];
+  const { doctor } = S.me, counts = (p, now = standing(p, c.best)) => [...(doctor ? [lecturesOf(p)] : []), now.attended, now.left];
   const line = p => {
-    const now = standing(p);
+    const now = standing(p, c.best);
     return `<tr data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"><th scope="row"><button data-do="student">${named(p.name)}<small>${bdi(p.id)}</small></button></th>
       <td class="all" data-tip="sum_total"><b>${now.total}</b></td>${items.map(i => `<td data-item="${i.id}">${mark(p, i, now)}</td>`).join('')}${counts(p, now).map(n => `<td class="count">${n}</td>`).join('')}</tr>`;
   };
@@ -38,7 +39,7 @@ export async function marks(id) {
   const rowOf = p => $$('.book tbody tr').find(tr => tr.dataset.id === p.id), studentOf = el => c.students.find(p => p.id === el.closest('tr').dataset.id);
   // Draws one student again, all but a mark that is being written.
   const refresh = p => {
-    const tr = rowOf(p), now = standing(p); if (!tr) return;
+    const tr = rowOf(p), now = standing(p, c.best); if (!tr) return;
     tr.querySelector('.all b').textContent = now.total;
     for (const i of items) { const td = tr.querySelector(`[data-item="${i.id}"]`); if (!td.querySelector('textarea')) td.innerHTML = mark(p, i, now); }
     tr.querySelectorAll('.count').forEach((td, k) => { td.textContent = counts(p, now)[k]; });
@@ -87,6 +88,7 @@ export async function marks(id) {
   on.enter = box => { const next = box.name === 'mark' && beside(box.closest('td'), 0, 1); if (next) open(next); else box.blur(); };
   on.student = b => { const p = studentOf(b); detailsSheet(c, p, { changed: () => refresh(p) }); };
   on.item = b => editItem(c, items.find(i => i.id === b.dataset.id));
+  on.best = () => bestSheet(c);
   on.new_item = () => editItem(c, {});
   on.find = sift;
   on.show_all = on.show_lacking = b => {
@@ -95,7 +97,7 @@ export async function marks(id) {
     sift();
   };
   tell.item = b => itemFacts(c, items.find(i => i.id === b.dataset.id));
-  tell.mark_cell = b => { const p = studentOf(b), i = items.find(x => x.id === b.closest('td').dataset.item), n = standing(p).mark(i.id); return { title: p.name, text: p.id, list: [[i.name, n === null ? t('not_marked') : `${n}${i.max ? ` / ${i.max}` : ''}`]] }; };
+  tell.mark_cell = b => { const p = studentOf(b), i = items.find(x => x.id === b.closest('td').dataset.item), n = standing(p, c.best).mark(i.id); return { title: p.name, text: p.id, list: [[i.name, n === null ? t('not_marked') : `${n}${i.max ? ` / ${i.max}` : ''}`]] }; };
   tell.student = b => { const p = studentOf(b); return { title: p.name, text: p.id, copy: [[t('copy_id'), p.id], [t('copy_name'), p.name]] }; };
   on.after = () => {
     const book = $('.book');
@@ -109,10 +111,12 @@ export async function marks(id) {
   const head = i => `<th scope="col"><button data-do="item" data-id="${i.id}">${bdi(i.name)}${i.max ? `<small dir="ltr">/ ${i.max}</small>` : ''}</button></th>`;
   return `${title}
     <p class="ta-courses">${bdi(c.name)}</p>
+    <a class="btn primary wide by-id" href="#/grade/${id}">${icon('card')}${h('grade_by_id')}</a>
+    ${bestCard(c)}
     ${c.students.length > 8 ? searchBox() : ''}
     <div class="chips sift">${filter('show_all', 'everyone', c.students.length, only !== id)}${filter('show_lacking', 'lacking', lacking().length, only === id)}</div>
     <p class="hint center">${h('review_hint')}</p>
     <div class="book" tabindex="-1"><table><thead><tr><th scope="col">${h('students')}</th><th scope="col" class="all" data-tip="sum_total">${h('total')}</th>${items.map(head).join('')}${doctor ? `<th scope="col">${h('lectures')}</th>` : ''}<th scope="col">${h('sections')}</th><th scope="col">${h('bonus')}</th></tr></thead>
       <tbody>${c.students.map(line).join('')}</tbody></table><p class="nobody muted center" hidden></p></div>
-    <div class="two under-book"><button class="soft" data-do="marks_file">${icon('upload')}${h('marks_file')}</button><button class="soft" data-do="new_item">${icon('plus')}${h('add_item')}</button><a class="btn soft" href="#/grade/${id}">${icon('card')}${h('grade_by_id')}</a></div>`;
+    <div class="two under-book"><button class="soft" data-do="marks_file">${icon('upload')}${h('marks_file')}</button><button class="soft" data-do="new_item">${icon('plus')}${h('add_item')}</button></div>`;
 }

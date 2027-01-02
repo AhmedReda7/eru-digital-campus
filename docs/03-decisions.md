@@ -155,3 +155,5 @@
 - D-151 (2027-01-02): three styles for the PDF of grades, one of them without colour (owner's request). Red and black, the third, is Claude's choice. The file of QR codes keeps its one style.
 - D-152 (2027-01-02): the red and black style of D-151 is taken out again, and the steps for Word and PDF are in the owner's words (owner's request).
 - D-153 (2027-01-02): the snow can be turned off on the first page itself (owner's request). The same button brings it back (Claude's choice).
+- D-154 (2027-01-02): a course may count only its best quiz, or its best few (owner's request). Any of its teachers may change it, as they may its items. Every quiz counts until someone says otherwise; the marks themselves are compared, not their share of the maximum, and the sheet says so when the maximums differ; of two equal marks the earlier counts; a new quiz joins those compared (Claude's choice).
+- D-155 (2027-01-02): a doctor's page of students is not folded, entering by ID goes to the top of the table, and the sentence about research is gone for doctors (owner's request).

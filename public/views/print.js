@@ -22,13 +22,14 @@ export function pdfSheet(c, edit) {
   const chosen = new Set([(marked.at(-1) || c.items[0])?.id ?? 'attendance']);   // what was recorded last is the likeliest wish
   let names = true, saved = false, style = Object.hasOwn(STYLES, store.get('pdf_style')) ? store.get('pdf_style') : 'color';
   // Who came: to the sections, and for a doctor to the lectures as well, which are theirs to show.
-  const counts = [...(S.me.doctor ? [{ id: 'lectures', title: 'Lectures', says: 'lecture_attendance', of: lecturesOf }] : []), { id: 'attendance', title: S.me.doctor ? 'Sections' : 'Attendance', says: S.me.doctor ? 'section_attendance' : 'attendance', of: (p, now) => now.attended }];
+  const counts = [...(S.me.doctor ? [{ id: 'lectures', title: 'Lectures', says: 'lecture_attendance', of: lecturesOf }] : []), { id: 'attendance', title: S.me.doctor ? 'Sections' : 'Attendance', says: S.me.doctor ? 'section_attendance' : 'attendance', of: (p, now) => now.attended },
+    ...(c.best ? [{ id: 'best', title: c.best.n === 1 ? 'Best quiz' : `Best ${c.best.n} quizzes`, says: 'best_total', of: (p, now) => now.quizzes }] : [])];
   const doctors = c.tas.filter(x => x.doctor), tas = c.tas.filter(x => !x.doctor);
 
   const file = () => {
     const items = c.items.filter(i => chosen.has(i.id)), came = counts.filter(x => chosen.has(x.id));
     const titles = [...items.map(i => i.name), ...came.map(x => x.title)];
-    const rows = c.students.map(p => { const now = standing(p); return { id: p.id, name: p.name, marks: [...items.map(i => now.mark(i.id)), ...came.map(x => x.of(p, now))] }; });
+    const rows = c.students.map(p => { const now = standing(p, c.best); return { id: p.id, name: p.name, marks: [...items.map(i => now.mark(i.id)), ...came.map(x => x.of(p, now))] }; });
     const bytes = marksPdf({
       university: NAME, course: c.name, code: c.courseCode, title: titles.join(', '), date: today(), names, rows, style,
       details: [['Faculty', c.faculty], ['Department', c.department], [doctors.length > 1 ? 'Doctors' : 'Doctor', doctors.map(x => x.name)], [tas.length > 1 ? 'Teaching assistants' : 'Teaching assistant', tas.map(x => titled(x.name))], ['Students', String(c.students.length)]],

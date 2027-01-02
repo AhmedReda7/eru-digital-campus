@@ -14,6 +14,7 @@ import { timesCards } from './times.js';
 import { greeting } from './schedule.js';
 import { codesSheet } from '../codes.js';
 import { fromFile } from './upload.js';
+import { bestCard, bestSheet } from './best.js';
 
 const codeOf = code => code ? `<bdi dir="ltr">${esc(code)}</bdi>` : '';
 // A few facts on a line. Where it is too short, it breaks between two of them, never inside one.
@@ -301,17 +302,15 @@ export async function students(id) {
   };
   on.student = b => detailsSheet(c, c.students.find(x => x.id === b.dataset.id), { manage: () => S.render() });
 
-  const folded = S.me.doctor && c.students.length > 0;   // the assistants have written the names already; there is room to add one more
   const notes = [['card', 'add_note_2'], ['qr', 'add_note_3'], ['order', 'add_note_1']].map(([name, key]) => `<li>${icon(name)}<span>${h(key)}</span></li>`).join('');
   // By hand or out of a file, in the owner's words on which is better.
   return `${topbar(h('students'), { back: `#/course/${id}` })}
     <div class="split side"><div>
-    ${folded ? `<details class="more" ${typing === id ? 'open' : ''}><summary data-tip="add_students"><span>${h('step_students')}</span>${icon('down')}</summary>` : ''}
     <div class="group add-ways"><button class="sheet-card by" data-do="by_hand" aria-expanded="${typing === id}">${icon('edit')}<span class="grow"><strong>${h('by_hand')}</strong><em class="best">${icon('check', true)}${h('best_way')}</em><small>${h('by_hand_hint')}</small></span>${icon('down')}</button>
     <div class="by-hand" ${typing === id ? '' : 'hidden'}><form data-do="add" data-tip="add_students" class="composer"><textarea name="list" dir="ltr" spellcheck="false" autocomplete="off" rows="${c.students.length ? 2 : 6}" required placeholder="${esc(t('paste_example'))}" aria-label="${h('step_students')}"></textarea><button class="primary" aria-label="${h('add')}">${icon('plus')}${h('add')}</button></form>
     <p class="hint">${h('paste_hint')}</p>
     <ul class="notes" data-tip="add_notes">${notes}</ul></div>
-    <button class="sheet-card" data-do="from_file">${icon('upload')}<span class="grow"><strong>${h('from_file')}</strong><small>${h('from_file_hint')}</small></span>${icon('next')}</button></div>${folded ? '</details>' : ''}
+    <button class="sheet-card" data-do="from_file">${icon('upload')}<span class="grow"><strong>${h('from_file')}</strong><small>${h('from_file_hint')}</small></span>${icon('next')}</button></div>
     </div><div>${c.students.length ? `<div class="group">${card('codes', 'qr', 'codes_title', 'codes_hint')}</div>` : ''}
     ${c.students.length > 8 ? searchBox() : ''}
     <div class="list people">${c.students.map((p, i) => row({ lead: avatar(p.name, '', p.photo), title: named(p.name), sub: bdi(p.id), end: icon('edit'), attrs: `data-do="student" data-id="${esc(p.id)}" data-hay="${esc(`${p.name} ${p.id}`.toLowerCase())}"`, i: Math.min(i, 12) })).join('')}</div></div></div>`;
@@ -343,9 +342,10 @@ export async function items(id) {
   on.custom = () => editItem(c, {});
   on.item = b => editItem(c, c.items.find(x => x.id === b.dataset.id));
   on.marks_file = () => fromFile(c, 'marks');
+  on.best = () => bestSheet(c);
   const unused = PRESETS.map(k => t(k)).filter(name => !c.items.some(i => i.name === name));
   return `${topbar(h('items'), { back: `#/course/${id}` })}
-    <div class="${c.items.length ? 'split even' : ''}"><div><div class="list">${c.items.map((x, i) => row({ title: named(x.name), end: `<em>${h(x.max ? 'out_of' : 'no_max', { n: x.max })}</em>${icon('edit')}`, attrs: `data-do="item" data-id="${x.id}"`, i })).join('')}</div></div><div>
+    <div class="${c.items.length ? 'split even' : ''}"><div><div class="list">${c.items.map((x, i) => row({ title: named(x.name), end: `<em>${h(x.max ? 'out_of' : 'no_max', { n: x.max })}</em>${icon('edit')}`, attrs: `data-do="item" data-id="${x.id}"`, i })).join('')}</div>${bestCard(c)}</div><div>
     <h2 class="section first">${h('quick_add')}</h2>
     <div class="chips big">${unused.map((name, i) => `<button class="chip-btn" style="--i:${i}" data-do="preset" data-v="${esc(name)}">${icon('plus')}${bdi(name)}</button>`).join('')}<button class="chip-btn line" data-do="custom">${icon('edit')}${h('other_item')}</button></div>
     ${c.students.length ? `<div class="group">${card('marks_file', 'upload', 'marks_file', 'marks_file_hint')}</div>` : ''}</div></div>`;

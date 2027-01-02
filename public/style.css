@@ -532,7 +532,8 @@ textarea[data-line]::-webkit-scrollbar { display: none; }
 .book .nobody { padding: 30px 16px; }
 .under-book { margin-top: 12px; }
 .under-book > * { padding-inline: 12px; font-size: 15px; }
-.under-book > :first-child { grid-column: 1 / -1; }
+.by-id { min-height: 54px; margin-block: 2px 12px; font-size: 17px; } .best-card { margin-block: 12px; }
+:is(.mark b, .mark-now).out, .mark.out b { color: var(--muted); text-decoration: line-through; } .mark-now.out small { display: inline-block; }
 @media (hover: hover) { .book :is(.mark, tbody th button, thead button):hover { background: var(--fill); } .book thead button:hover { text-decoration: underline; text-underline-offset: 3px; } }
 /* A doctor's first page while it has no course: the box for the code of one, in the middle of it. */
 .first-course { max-width: 420px; margin: 26px auto 0; text-align: center; }

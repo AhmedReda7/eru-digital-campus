@@ -46,6 +46,36 @@ test('student lists are read in either order, with Arabic digits, and bad lines 
   assert.deepEqual(r.bad, ['no id here', '900004']);
 });
 
+test('a course counts all of its quizzes, the best one, or the best few, as whoever teaches it says', () => {
+  const { s, at, ta, other, stu, course, view } = setup(), [a, b] = ['900001', '900002'];
+  for (const name of ['Quiz 2', 'Quiz 3', 'Practical quiz', 'Midterm']) at(ta, 'saveItem', { course, name });
+  const id = Object.fromEntries(view().items.map(i => [i.name, i.id])), quizzes = [id['Quiz 1'], id['Quiz 2'], id['Quiz 3']];
+  const give = (student, scores) => at(ta, 'saveScores', { course, student, scores: Object.fromEntries(Object.entries(scores).map(([name, v]) => [id[name], String(v)])) });
+  give(a, { 'Quiz 1': 7, 'Quiz 2': 9, 'Quiz 3': 7, 'Practical quiz': 4, Midterm: 20 }); give(b, { 'Quiz 2': 3 });
+  const now = student => { const c = view(); return standing(c.students.find(p => p.id === student), c.best); }, say = (n, items = quizzes) => at(ta, 'saveBest', { course, n, items });
+  // The file says the same as the site, and its formulas do too.
+  const line = student => { const tab = tabsOf(s)[0], heads = tab.rows[10].map(x => x?.v), row = tab.rows.find(r => r[1]?.v === student); return { quiz: row[heads.findIndex(v => /^Total Quiz/.test(v))], title: heads.find(v => /^Total Quiz/.test(v)), total: row.at(-1) }; };
+  const agree = (n, quiz, total) => { const x = line(a); assert.deepEqual([now(a).total, x.total.v, x.quiz.v], [total, total, quiz], String(n)); return x; };
+  assert.equal(view().best, null);
+  assert.match(agree(0, 23, 47).quiz.f, /,SUM\(/);
+  say(1); assert.match(agree(1, 9, 33).quiz.f, /,MAX\(/); assert.deepEqual([...now(a).out], [id['Quiz 1'], id['Quiz 3']]);
+  say(2); assert.match(agree(2, 16, 40).quiz.f, /LARGE\([^{]*\{1,2\}/); assert.equal(line(a).title, 'Total Quiz (best 2)');
+  assert.deepEqual([...now(a).out], [id['Quiz 3']]);   // of two equal marks the earlier one counts
+  assert.deepEqual([now(b).total, now(b).out.size, line(b).quiz.v, line(b).total.v], [3, 0, 3, 3]);   // fewer marks than are counted
+  // What is not among those it is chosen from always counts, and anything may be put among them.
+  say(1, [id['Quiz 1'], id['Practical quiz']]); agree('mixed', 7, 43);
+  // A bonus put on a mark, or a minus off it, is part of the mark that is compared; no mark is ever changed.
+  say(1); at(ta, 'attend', { course, week: 1, student: a }); at(ta, 'adjust', { course, week: 1, student: a, kind: 'bonus', amount: 3 }); at(ta, 'give', { course, student: a, item: id['Quiz 1'], amount: 3 });
+  assert.deepEqual([...now(a).out], [id['Quiz 2'], id['Quiz 3']]); agree('bonus', 10, 35);
+  assert.equal(view().students.find(p => p.id === a).scores[id['Quiz 2']], 9);
+  // A new quiz joins them, a deleted one leaves, and when there is nothing left to choose from all of them count again.
+  at(ta, 'saveItem', { course, name: 'Quiz 4' }); assert.equal(view().best.items.length, 4);
+  say(2); at(ta, 'removeItem', { course, item: id['Quiz 2'] }); assert.equal(view().best, null);
+  say(1, [id['Quiz 1'], id['Quiz 3']]); say(0, []); assert.equal(view().best, null);
+  for (const [n, items] of [[2, [id['Quiz 1'], id['Quiz 3']]], [1, [id['Quiz 1']]], [1, [id['Quiz 1'], id['Quiz 1']]], [-1, []], [1.5, [id['Quiz 1'], id['Quiz 3']]], ['1', [id['Quiz 1'], id['Quiz 3']]], [1, 'x']]) assert.throws(() => at(ta, 'saveBest', { course, n, items }), code('bad_input'), JSON.stringify([n, items]));
+  for (const who of [other, stu]) assert.throws(() => at(who, 'saveBest', { course, n: 0 }), code('forbidden'));
+});
+
 test('the code is found in the link, and in the whole message that carries the link', () => {
   const link = 'https://eru-campus.vercel.app/#/join/119C880';
   assert.equal(codeIn(link), '119C880');
@@ -1147,7 +1177,7 @@ test('a doctor is spoken to as one, in every sentence they read', () => {
   }
   for (const v of [...Object.values(STRINGS.en), ...Object.values(TIPS.en)]) assert.doesNotMatch(speak('en', v, vars, sir), /[<>|]/, v);
   assert.deepEqual([sir, madam, him].map(to => translate('ar', 'away_off_mine', {}, to)), ['يا بختك يا دكتور سامى', 'يا بختك يا دكتورة ليلى', 'يا بختك']);
-  assert.deepEqual([sir, madam].map(to => translate('ar', 'away_research_mine', {}, to)), ['شكلك حضرتك بتحضّر بحث ولا حاجة، ربنا يعينك 🥲', 'شكلك حضرتك بتحضّرى بحث ولا حاجة، ربنا يعينك 🥲']);
+  assert.deepEqual([sir, madam].map(to => translate('ar', 'away_research_mine', {}, to)), ['', '']);
   assert.equal(translate('ar', 'drop_ask', { name: 'A <b|c> D' }, sir), 'حضرتك متأكد إنك عايز تحذف A <b|c> D يا دكتور سامى؟');   // what people type is never read as ours
   // And whoever is a professor, or holds an office of the faculty, is called by that.
   const names = lang => [{ doctor: true }, { doctor: true, title: 'prof' }, { doctor: true, title: 'vice' }, { doctor: true, title: 'dean' }, { doctor: true, title: 'vice', woman: true }, {}].map(x => called(lang, { name: lang === 'ar' ? 'سامى' : 'Samy', ...x }));

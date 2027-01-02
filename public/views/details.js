@@ -20,15 +20,15 @@ export function detailsSheet(c, p, { changed = () => {}, manage } = {}) {
   const lists = S.me.doctor ? ['lecture', 'section'] : ['section'];
 
   const facts = () => {
-    const now = standing(p), sections = Object.values(p.weeks).filter(w => w.present).length, missed = missedBy(c, p, 'section').length;
+    const now = standing(p, c.best), sections = Object.values(p.weeks).filter(w => w.present).length, missed = missedBy(c, p, 'section').length;
     return [...(S.me.doctor ? [['lectures', lecturesOf(p), 'green'], ['sections', sections, 'green']] : [['came', sections, 'green'], ...(missed ? [['missed', missed, 'red']] : [])]), ...(now.bonus ? [['bonus', now.left, '']] : []), ...(now.minus ? [['minus', `−${now.minus}`, '']] : []), ['total', now.total, 'solid']]
       .map(([name, n, cls]) => `<span class="chip ${cls}" data-tip="fact_${name}">${h(name)} <bdi dir="ltr">${n}</bdi></span>`).join('');
   };
   const outOf = i => i.max ? `<small>/${i.max}</small>` : '';
   const row = i => {
-    const now = standing(p), plus = p.gifts[i.id] || 0, minus = now.off.items[i.id] || 0, mark = now.mark(i.id);
-    return `<div class="mark-line ${latest === i.id ? 'pop' : ''}"><span class="grow"><strong>${bdi(i.name)}</strong>${plus || minus ? `<small dir="ltr"><span>${p.scores[i.id]}</span>${plus ? `<em class="up">+ ${plus}</em>` : ''}${minus ? `<em class="down">− ${minus}</em>` : ''}</small>` : ''}</span>
-      <b class="mark-now ${mark === null ? 'none' : ''}" data-tip="mark_now" dir="ltr">${mark ?? '—'}${outOf(i)}</b><button class="pill" data-do="edit_mark" data-id="${i.id}" aria-label="${h('edit')} ${esc(i.name)}">${icon('edit')}${h('edit')}</button></div>`;
+    const now = standing(p, c.best), plus = p.gifts[i.id] || 0, minus = now.off.items[i.id] || 0, mark = now.mark(i.id);
+    return `<div class="mark-line ${latest === i.id ? 'pop' : ''}"><span class="grow"><strong>${bdi(i.name)}</strong>${plus || minus ? `<small dir="ltr"><span>${p.scores[i.id]}</span>${plus ? `<em class="up">+ ${plus}</em>` : ''}${minus ? `<em class="down">− ${minus}</em>` : ''}</small>` : ''}${now.out.has(i.id) ? `<small>${h('best_out')}</small>` : ''}</span>
+      <b class="mark-now ${mark === null ? 'none' : now.out.has(i.id) ? 'out' : ''}" data-tip="mark_now" dir="ltr">${mark ?? '—'}${outOf(i)}</b><button class="pill" data-do="edit_mark" data-id="${i.id}" aria-label="${h('edit')} ${esc(i.name)}">${icon('edit')}${h('edit')}</button></div>`;
   };
   const form = i => `<form class="mark-line" data-do="save_mark" data-id="${i.id}"><span class="grow"><strong>${bdi(i.name)}</strong></span>
     <span class="mark-in" dir="ltr"><textarea name="score" data-tip="mark_box" inputmode="decimal" enterkeyhint="done" dir="ltr" maxlength="6" placeholder="—" aria-label="${esc(i.name)}" ${QUIET}>${p.scores[i.id] ?? ''}</textarea>${i.max ? `<small class="max">/ ${i.max}</small>` : ''}</span><button class="pill solid">${h('save')}</button></form>`;

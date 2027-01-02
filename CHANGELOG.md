@@ -1,5 +1,11 @@
 # سجل التغييرات
 
+## 2.10.0 — حساب الكويزات
+- **Whoever teaches a course says how its quizzes count**: all of them, the best one, or the best few, and which quizzes are compared. The total, the Excel file and its formulas follow. A mark that is not counted is crossed out, and stays recorded.
+- A doctor's page of students shows the two ways of adding them at once.
+- Entering grades by ID stands alone at the top of the table of grades.
+- A doctor is not told anything about research on a research day.
+
 ## 2.9.2
 - How to play with the snow is closed by each person for themselves, so a doctor sees it even where an assistant closed it on the same phone. A button opens it again.
 
