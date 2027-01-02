@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { STYLES, marksPdf, codesPdf, cardsOn, picturesPdf } from '../public/pdf.js';
+import { STYLES, marksPdf, codesPdf, picturesPdf } from '../public/pdf.js';
 
 const qrcode = createRequire(import.meta.url)('qrcode-generator');
 const dotsOf = text => { const q = qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(); return Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => q.isDark(y, x))); };
@@ -61,11 +61,12 @@ test('the file says where each of its parts starts, to the byte', () => {
 
 test('the sheet of codes has a card for every student, and each code is drawn dot by dot', () => {
   const list = people(30).map(p => ({ ...p, token: `ERU.${p.id}.0123456789abcdef.CS201` })).map(p => ({ ...p, dots: dotsOf(p.token) }));
-  const file = codesPdf({ university: 'Egyptian Russian University', course: 'Data Structures', code: 'CS201', date: '1 January 2027', list, per: 12 }), text = words(file), body = Buffer.from(file).toString('latin1');
-  assert.equal(pages(file), 3);   // twelve to a page
+  const file = codesPdf({ university: 'Egyptian Russian University', course: 'Data Structures', code: 'CS201', date: '1 January 2027', list }), text = words(file), body = Buffer.from(file).toString('latin1');
+  sound(file); assert.equal(pages(file), 30);   // one to a page, and nothing to cut
+  assert.ok(!body.includes('[4 3] 0 d'));
   for (const p of list) assert.deepEqual([p.id, p.name].map(w => text.filter(x => x === w).length), [1, 1], p.id);
   assert.equal(text.filter(w => w === 'CS201 - Data Structures').length, 30);
-  assert.ok(text.includes('Page 3 of 3') && text.includes('QR codes for attendance'));
+  assert.ok(text.includes('Page 30 of 30') && text.includes('QR codes for attendance'));
   // The dark stretches of every code, put back into rows, are the code it was made of.
   const drawn = [...body.matchAll(/q 0 g [\d.]+ 0 0 [\d.]+ [\d.]+ [\d.]+ cm\n([^f]*)\nf Q/g)].map(m => m[1].split('\n').map(r => r.split(' ').map(Number)));
   assert.equal(drawn.length, 30);
@@ -74,20 +75,8 @@ test('the sheet of codes has a card for every student, and each code is drawn do
     for (const [x, y, w] of rects) for (let k = 0; k < w; k++) grid[n - 1 - y][x + k] = true;
     assert.deepEqual(grid, list[i].dots, list[i].id);
   });
-  // From one to a page, which is what it is unless something else is asked for, to twelve: everybody once, nothing off the page or over something else, and never larger than with fewer.
-  const make = per => codesPdf({ university: 'Egyptian Russian University', course: 'Data Structures', code: 'CS201', date: '1 January 2027', list, per }), sides = [];
-  assert.deepEqual(make(1), make(undefined));
-  for (let per = 1; per <= 12; per++) {
-    const made = make(per), said = words(made), raw = Buffer.from(made).toString('latin1'), { side, under, drop, tall, wide, across, down } = cardsOn(per, 541.28, 727.89);
-    sound(made); assert.equal(pages(made), Math.ceil(30 / per));
-    for (const p of list) assert.deepEqual([p.id, p.name].map(w => said.filter(x => x === w).length), [1, 1], `${per}: ${p.id}`);
-    const at = [...raw.matchAll(/q 0 g ([\d.]+) 0 0 [\d.]+ ([\d.]+) ([\d.]+) cm/g)].map(m => m.slice(1).map(Number));
-    assert.equal(at.length, 30); assert.ok(at.every(([each, x, y]) => Math.abs(each * list[0].dots.length - side) < 1 && x > 27 && x + side < 568 && y > 40 + under - 5), String(per));
-    assert.ok(across * down >= per && drop + side + under <= tall + 1 && side * 1.2 <= wide + 1 && drop >= side * .1, `${per}: room`);
-    assert.equal(raw.includes('[4 3] 0 d'), per > 1);   // lines to cut along, where there is something to cut
-    sides.push(side);
-  }
-  assert.deepEqual(sides, [...sides].sort((a, b) => b - a)); assert.ok(sides[0] === 430 && sides[11] > 100, sides.map(Math.round).join());
+  const at = [...body.matchAll(/q 0 g ([\d.]+) 0 0 [\d.]+ ([\d.]+) ([\d.]+) cm/g)].map(m => m.slice(1).map(Number));
+  assert.ok(at.every(([each, x, y]) => Math.abs(each * list[0].dots.length - 430) < 1 && Math.abs(x - 82.6) < 1 && y > 220));
   // A long name takes two lines, and a course without a code leaves nothing behind.
   const long = 'Mohamed Abdelrahman Mahmoud Ibrahim Hassan', plain = words(codesPdf({ university: 'U', course: 'Networks', date: '', list: [{ id: '900001', name: long, dots: dotsOf('x') }] }));
   assert.ok(plain.includes('900001') && plain.join(' ').includes(long) && !plain.some(w => w.startsWith(' - ')));

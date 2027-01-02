@@ -7,6 +7,7 @@ const CELL = 4;                                   // the width of one column of 
 const SHELF = 11, FLOOR = 26;                     // how deep it gets by itself, on a box and along the foot
 const PULL = 1700, BREAKS = 1180, FLUFF = .85;  // how fast a ball falls, the speed at which it breaks, and how much larger it is than the snow that went into it
 const SMALL = 9, BIG = 48, LEVELS = 3, MANY = 7;  // the size of a ball, how many may stand on one another, and how many there may be
+const GAZE = 6;                                   // how long a snowman goes on looking at where something was
 const AWAKE = 45;                                 // seconds of snow after the last touch
 
 /* ---------- snow that lies: a row of columns ---------- */
@@ -47,7 +48,7 @@ export const sizeOf = mass => Math.min(BIG, 4 + Math.sqrt(mass * FLUFF / Math.PI
 const massOf = r => Math.PI * (r - 4) ** 2 / FLUFF;
 
 /* ---------- the sky ---------- */
-const S = { on: false, host: null, caps: null, sky: null, c: null, say: {}, x: 0, w: 0, floor: 0, scale: 1, ground: null, shelves: [], flakes: [], bits: [], balls: [], hands: new Map(), ink: {}, frame: 0, last: 0, time: 0, touched: 0, odd: 0, watch: null, late: 0 };
+const S = { on: false, host: null, caps: null, sky: null, c: null, say: {}, x: 0, w: 0, floor: 0, scale: 1, ground: null, shelves: [], flakes: [], bits: [], balls: [], hands: new Map(), ink: {}, frame: 0, last: 0, time: 0, touched: 0, odd: 0, watch: null, late: 0, eye: { x: 0, y: 0, at: -99 } };
 const any = (a, b) => a + Math.random() * (b - a), some = list => list[Math.floor(Math.random() * list.length)];
 const covered = () => document.querySelector('.sheet-wrap, .intro, .hold-card');
 const typing = () => document.activeElement?.matches('input, textarea');
@@ -144,6 +145,7 @@ function ballsMove(dt) {
   for (const b of S.balls) if (!b.on && b.up && b.rest) {
     let top = b; while (top.up) top = top.up;
     b.man ||= { dress: 0, wave: 0 };
+    look(b.man, top, dt);
     if (S.time - (top.since ?? -9) < .7) continue;
     if (!b.man.dress) S.say.buzz?.(18);
     b.man.dress = Math.min(1, b.man.dress + dt * 2.4);
@@ -151,6 +153,14 @@ function ballsMove(dt) {
     b.man.wave = Math.max(0, b.man.wave - dt);
   }
 }
+// A snowman watches what is done: the finger or the mouse, or a ball that is in the air. When nothing moves for a while he looks straight ahead again.
+function look(man, head, dt) {
+  const thrown = S.balls.find(b => !b.held && !b.rest && !b.on), hand = S.time - S.eye.at < GAZE ? S.eye : null, at = [...S.hands.values()].find(x => x.mine) || thrown || hand;
+  const dx = at ? at.x - head.x : 0, dy = at ? at.y - head.y : 0, far = Math.hypot(dx, dy), part = far ? Math.min(1, far / (head.r * 2.2)) / far : 0, near = Math.min(1, 9 * dt);
+  man.x = (man.x || 0) + (dx * part - (man.x || 0)) * near; man.y = (man.y || 0) + (dy * part - (man.y || 0)) * near;
+  man.turning = Math.hypot(dx * part - man.x, dy * part - man.y) > .01;
+}
+function see(x, y) { Object.assign(S.eye, { x, y, at: S.time }); if (S.balls.some(b => b.man)) wake(); }
 // The snowman of this year is still there the next time the page is opened on this phone.
 function keep() {
   const base = S.balls.find(b => !b.on && b.up && b.rest), rs = []; for (let b = base; b; b = b.up) rs.push(Math.round(b.r));
@@ -206,8 +216,9 @@ function drop(id, time = Infinity) {
   setTimeout(keep, 1500);
   return true;
 }
-function touchstart(e) { for (const f of e.changedTouches) if (reach(f.identifier, f.clientX, f.clientY, e.target, true)?.grabbed) quiet(e.target); }
+function touchstart(e) { see(e.changedTouches[0].clientX, e.changedTouches[0].clientY); for (const f of e.changedTouches) if (reach(f.identifier, f.clientX, f.clientY, e.target, true)?.grabbed) quiet(e.target); }
 function touchmove(e) {
+  see(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
   for (const f of e.changedTouches) {
     const hand = S.hands.get(f.identifier); if (!hand) continue;
     if (!hand.mine) { if (!e.cancelable || !claims(hand, f.clientX, f.clientY)) { S.hands.delete(f.identifier); continue; } begin(hand); }
@@ -219,6 +230,7 @@ function touchend(e) { for (const f of e.changedTouches) drop(f.identifier, e.ti
 let swallow = false;
 function mousedown(e) { if (!e.button && reach('mouse', e.clientX, e.clientY, e.target, false)?.grabbed) quiet(e.target); }
 function mousemove(e) {
+  see(e.clientX, e.clientY);
   const hand = S.hands.get('mouse'); if (!hand) return;
   if (!e.buttons) return drop('mouse', e.timeStamp);
   if (!hand.mine) { if (Math.hypot(e.clientX - hand.x, e.clientY - hand.y) < 3) return; begin(hand); getSelection()?.removeAllRanges(); }
@@ -270,9 +282,16 @@ function drawFace(c, head, body, man) {
   // the scarf
   c.fillStyle = '#1d1d1d'; c.beginPath(); c.moveTo(-r * .78, r * .56); c.quadraticCurveTo(0, r * 1.02, r * .78, r * .56); c.lineTo(r * .8, r * .84); c.quadraticCurveTo(0, r * 1.34, -r * .8, r * .84); c.closePath(); c.fill();
   c.save(); c.translate(r * .38, r * .98); c.rotate(-.16); c.fillRect(-r * .15, 0, r * .32, r * .74); c.fillStyle = '#fff'; c.fillRect(-r * .15, r * .5, r * .32, r * .08); c.restore();
-  // the face
-  c.fillStyle = '#1d1d1d'; dot(-r * .32, -r * .14, r * .1 * pop); dot(r * .3, -r * .14, r * .1 * pop); for (let i = -2; i <= 2; i++) dot(i * r * .15, r * (.42 - i * i * .035), r * .042);
-  c.fillStyle = '#e8740c'; c.beginPath(); c.moveTo(-r * .06, 0); c.lineTo(r * .58 * pop, r * .15); c.lineTo(-r * .02, r * .2); c.closePath(); c.fill();
+  // the face, which turns a little towards what he looks at, and the eyes more
+  const X = man.x || 0, Y = man.y || 0; c.save(); c.translate(X * r * .13, Y * r * .07);
+  for (const side of [-1, 1]) {
+    c.fillStyle = '#fff'; c.strokeStyle = '#1d1d1d'; c.lineWidth = Math.max(1, r * .045); c.beginPath(); c.arc(side * r * .31, -r * .17, r * .19 * pop, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = '#1d1d1d'; dot(side * r * .31 + X * r * .085, -r * .17 + Y * r * .085, r * .1 * pop);
+  }
+  for (let i = -2; i <= 2; i++) dot(i * r * .15, r * (.46 - i * i * .035), r * .042);
+  // The nose points there too. Seen from the front it is only round.
+  const tip = [X * r * .56 * pop, r * (.13 + Y * .2)], long = Math.hypot(tip[0], tip[1] - r * .1) || 1, [ox, oy] = [-(tip[1] - r * .1) / long * r * .1, tip[0] / long * r * .1];
+  c.fillStyle = '#e8740c'; dot(0, r * .1, r * .1 * pop); c.beginPath(); c.moveTo(ox, r * .1 + oy); c.lineTo(...tip); c.lineTo(-ox, r * .1 - oy); c.closePath(); c.fill(); c.restore();
   // the cap, which comes down on the head
   c.rotate(-.1); c.translate(0, -(1 - show) * r * 1.2); c.fillStyle = S.ink.red;
   c.beginPath(); c.moveTo(-r * .56, -r * .74); c.lineTo(-r * .5, -r * 1.08); c.lineTo(r * .5, -r * 1.08); c.lineTo(r * .56, -r * .74); c.quadraticCurveTo(0, -r * .98, -r * .56, -r * .74); c.fill();
@@ -326,7 +345,8 @@ function step(dt) {
   });
   ballsMove(dt);
 }
-const busy = () => S.hands.size || S.bits.length || S.balls.some(b => b.held || !b.rest || b.press || (b.up && !b.on && (!b.man || b.man.dress < 1 || b.man.wave)));
+const busy = () => S.hands.size || S.bits.length || S.balls.some(b => b.held || !b.rest || b.press || (b.up && !b.on && (!b.man || b.man.dress < 1 || b.man.wave || b.man.turning)));
+const watching = () => S.time - S.eye.at < GAZE && S.balls.some(b => b.man);
 function tick(now) {
   S.frame = 0; if (!S.on || document.hidden) return;
   const gone = now - S.last; if (gone < 11) { S.frame = requestAnimationFrame(tick); return; }
@@ -335,7 +355,7 @@ function tick(now) {
   S.last = now;
   if (++S.odd % 40 === 0 && shifted()) again();
   if (!covered()) { const dt = Math.min(.05, gone / 1000); step(dt); draw(); }
-  if (busy() || S.flakes.length || S.time - S.touched < AWAKE || [S.ground, ...S.shelves.map(s => s.pile)].some(p => p.due.some(d => d > .01))) S.frame = requestAnimationFrame(tick); else keep();
+  if (busy() || watching() || S.flakes.length || S.time - S.touched < AWAKE || [S.ground, ...S.shelves.map(s => s.pile)].some(p => p.due.some(d => d > .01))) S.frame = requestAnimationFrame(tick); else keep();
 }
 function wake() { if (S.on && !S.frame && !document.hidden) { S.last = performance.now(); S.frame = requestAnimationFrame(tick); } }
 function stir() { S.touched = S.time; wake(); }
@@ -365,4 +385,4 @@ export function leave() {
   S.sky.remove(); S.caps.remove();
 }
 // For the tests of the whole page: what there is right now.
-export const about = () => ({ awake: !!S.frame, flakes: S.flakes.length, shelves: S.shelves.map(s => Math.round(weight(s.pile))), ground: Math.round(weight(S.ground)), balls: S.balls.map(b => ({ x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), rest: b.rest, held: !!b.held, on: !!b.on, dressed: b.man?.dress === 1 })), floor: S.floor });
+export const about = () => ({ awake: !!S.frame, flakes: S.flakes.length, shelves: S.shelves.map(s => Math.round(weight(s.pile))), ground: Math.round(weight(S.ground)), balls: S.balls.map(b => ({ x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), rest: b.rest, held: !!b.held, on: !!b.on, dressed: b.man?.dress === 1, looks: b.man ? [b.man.x || 0, b.man.y || 0].map(v => +v.toFixed(2)) : null })), floor: S.floor });

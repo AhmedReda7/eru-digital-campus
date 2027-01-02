@@ -167,3 +167,5 @@
 - D-163 (2027-01-02): a mark that is in already is changed only after a tap on "change the mark" (owner's request).
 - D-164 (2027-01-02): assistants choose their title and whether they are spoken to with «حضرتك» (owner's request). It is between the site and them: lists, files and colleagues keep the plain name. Whoever asks for «حضرتك» reads what doctors read, with a fourth part in a sentence where that is about the doctor's own work. Whoever closes the question is asked again on their next visit (Claude's choice).
 - D-165 (2027-01-02): title and «حضرتك» are chosen apart from each other, «أستاذ» is gone, and every assistant is asked again (owner's request). `CALL_ASKED` in core.js counts the askings: raising it asks everyone once more.
+- D-166 (2027-01-02): one QR to a page and no choice (owner's request; replaces D-158).
+- D-167 (2027-01-02): the snowman watches what is done on the page (owner's request). He stops after six seconds without movement, and the drawing sleeps as before (Claude's choice).

@@ -749,11 +749,6 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .add-ways .composer { display: grid; gap: 10px; }
 .kinds-of { margin-top: 14px; }
 .kinds-of .sheet-card { min-height: 74px; }
-.how-many { margin-block: 10px; }
-.how-many textarea { flex: none; width: 104px; height: 64px; padding: 0 6px; text-align: center; font-size: 34px; font-weight: 800; line-height: 62px; }
-.how-many button:disabled { opacity: .4; }
-.per-page { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 92px; margin-bottom: 12px; font-size: 17px; }
-.per-page .bad { color: var(--red); } .page-pic { flex: none; width: 62px; }
 .kinds-of .ic:first-child { width: 34px; height: 34px; }
 .kinds-of strong { font-size: 18px; text-align: start; }
 html[dir=rtl] .kinds-of strong { text-align: right; }
