@@ -86,12 +86,14 @@ export const ENGLISH = /^[\p{Script=Latin}\d(][\p{Script=Latin}\d .,'()&+\-\/#:_
 // Without the invisible direction marks and curly punctuation that phones and Excel put in.
 export const plain = v => String(v ?? '').normalize('NFC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u2013\u2014]/g, '-');
 const english = (v, max, optional) => { const t = text(digits(plain(v)), max, optional); if (t && !ENGLISH.test(t)) fail('english'); return t; };
+// The question of what to call an assistant, as it stands now. Whoever answered an earlier one is asked again.
+export const CALL_ASKED = 2;
 // How an assistant wants to be called: a title that is known, a word of their own, or nothing in front of the name. And whether the site says «حضرتك» to them.
 function callOf({ title = '', word, sir } = {}) {
   if (title && title !== 'other' && !Object.hasOwn(WORDS, title)) fail('bad_input');
   const own = title === 'other' ? text(plain(word), 20) : '';
   if (own && !/^[\p{L}\p{M}][\p{L}\p{M} ./]*$/u.test(own)) fail('bad_title');
-  return { title, ...(own ? { word: own } : {}), sir: sir === true };
+  return { title, ...(own ? { word: own } : {}), sir: sir === true, asked: CALL_ASKED };
 }
 // What someone is called, in Arabic letters: their first name alone, even if they wrote more.
 const COMPOUND = /^(?:عبد|[أا]بو|[أا]م) ?\S+|^\S+ الدين(?= |$)|^\S+/;

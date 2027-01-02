@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 2.13.1
+- The title before the name and the word «حضرتك» are two choices beside each other, either of them or both, and each has a row of its own on the account page. «أستاذ» is no longer offered.
+- Every assistant is asked once more, whatever they answered before, and is told that it can be changed from the account page.
+
 ## 2.13.0 — نناديك بإيه؟
 - An assistant chooses what the site calls them: a title before the name, one of their own, or none, and whether it says «حضرتك» to them. Everyone is asked once on coming in, old accounts too, and it changes from the account page. Doctors are not asked.
 - A mark that is in already is said first, for doctors and assistants. The box for a new one opens from a button.

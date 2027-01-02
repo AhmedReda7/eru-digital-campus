@@ -1202,7 +1202,7 @@ test('the site speaks Arabic to a man as to a man and to a woman as to a woman, 
 // Who the other sentences are for: nobody of these is a doctor.
 const NOT_FOR_A_DOCTOR = {
   students: 'as_on_card reach_s reach_s_hint discord_mine_s tas_none free_hint no_courses_student present qr_hint save_qr_hint cheer_1 cheer_3 cheer_4 cheer_9 cheer_10 full_in full_mark doing_great reach_mine_s reach_add_s photo_me_student erase_student e_id_taken new_student',
-  assistants: 'hello call_as new_ta call_just call_no_way call_sir_ask',
+  assistants: 'hello call_as new_ta call_just call_no_way title_eng title_mohandes',
   admin: 'stop_ask delete_ask gate_on gate_ask gate_yes all_students_ask all_assistants_ask refuse_ask left_to_check back_to_account reset_to_owner send_code_on owner_text owner_twin owner_go owner_dead_text',
   anyone: 'who_are_you new_dr title_dr title_prof title_vice title_dean',   // before it is known who is there, and words that name somebody
   tips: 'claim back_to_account box_student box_ta approve give_code code_done gate_on title reach_student cheer go_courses_student go_qr page_tas page_qr qr save_qr attended bonus_sum minus_sum field_studentId',
@@ -1213,7 +1213,8 @@ test('an assistant says what they are called: a title or none, and whether with 
   assert.equal(says('ar', 'logout_ask'), 'عايز تخرج من حسابك يا أحمد؟');
   for (const [call, ar, en, out] of [
     [{ title: 'eng', sir: true }, 'باشمهندس أحمد', 'Engineer Ahmed', 'حضرتك عايز تخرج من الحساب يا باشمهندس أحمد؟'],
-    [{ title: 'ustaz', sir: false }, 'أستاذ أحمد', 'Mr. Ahmed', 'عايز تخرج من حسابك يا أستاذ أحمد؟'],
+    [{ title: 'mohandes', sir: false }, 'مهندس أحمد', 'Eng. Ahmed', 'عايز تخرج من حسابك يا مهندس أحمد؟'],
+    [{ title: '', sir: true }, 'أحمد', 'Ahmed', 'حضرتك عايز تخرج من الحساب يا أحمد؟'],   // one of the two without the other
     [{ title: 'other', word: '  كابتن ', sir: false }, 'كابتن أحمد', 'كابتن Ahmed', 'عايز تخرج من حسابك يا كابتن أحمد؟'],
     [{ title: '', sir: false }, 'أحمد', 'Ahmed', 'عايز تخرج من حسابك يا أحمد؟'],
   ]) {
@@ -1222,6 +1223,8 @@ test('an assistant says what they are called: a title or none, and whether with 
     assert.equal(says('ar', 'logout_ask').replace(/حساب حضرتك/, 'الحساب'), out);
   }
   assert.equal(called('ar', { name: 'منى', woman: true, call: { title: 'eng' } }), 'باشمهندسة منى');
+  assert.equal(called('ar', { name: 'أحمد', call: { title: 'ustaz' } }), 'أحمد');   // a title that is offered no more
+  assert.equal(at(ta, 'me').call.asked, core.CALL_ASKED);
   for (const call of [{ title: 'king' }, { title: 'constructor' }]) assert.throws(() => at(ta, 'setPrefs', { call }), code('bad_input'));
   for (const word of ['<b>', 'a|b', '007', '{name}']) assert.throws(() => at(ta, 'setPrefs', { call: { title: 'other', word } }), code('bad_title'), word);
   assert.throws(() => at(ta, 'setPrefs', { call: { title: 'other', word: ' ' } }), code('empty'));
