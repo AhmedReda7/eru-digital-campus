@@ -727,7 +727,7 @@ details.more[open] summary .ic { transform: rotate(180deg); }
 .snow-how h2 { display: flex; align-items: center; gap: 8px; padding-inline-end: 34px; font-size: 16.5px; }
 .snow-how ol { counter-reset: play; margin-top: 4px; font-size: 15px; line-height: 1.75; }
 .snow-how li { display: flex; gap: 9px; counter-increment: play; } .snow-how li::before { content: counter(play); flex: none; width: 1ch; font-weight: 700; }
-.snow-switch { margin-top: 10px; } .snow-how .snow-switch { background: var(--bg); } .snow-only { margin-block: 6px 12px; } .snow-only .snow-switch { margin: 0; } .auth .snow-only { margin-top: 16px; text-align: center; }
+.snow-switch { margin-top: 10px; } .snow-how .snow-switch { background: var(--bg); } .snow-only { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 6px 12px; } .auth .snow-only { justify-content: center; } .snow-only .snow-switch { margin: 0; } .auth .snow-only { margin-top: 16px; text-align: center; }
 .snow-how .round { position: absolute; top: 3px; inset-inline-end: 3px; }
 .in-snow { cursor: grabbing; } .in-snow body { user-select: none; -webkit-user-select: none; }
 

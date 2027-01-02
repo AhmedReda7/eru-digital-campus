@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.9.2
+- How to play with the snow is closed by each person for themselves, so a doctor sees it even where an assistant closed it on the same phone. A button opens it again.
+
 ## 2.9.1
 - The steps for Word and PDF files are the owner's own, as those for Excel are.
 - The PDF of grades comes in colour, or in black and white. Red and black is gone.
