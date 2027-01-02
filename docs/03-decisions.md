@@ -159,3 +159,4 @@
 - D-155 (2027-01-02): a doctor's page of students is not folded, entering by ID goes to the top of the table, and the sentence about research is gone for doctors (owner's request).
 - D-156 (2027-01-02): Attendance and Bonus come right after the weeks in the Excel file, before any mark, and a note after the download tells sections from lectures (owner's request). What each file holds is unchanged.
 - D-157 (2027-01-02): sections and lectures are two Excel files, never one, and what a file holds is said before the download (owner's request; replaces the note of D-156). The doctor's file of the sections is the same as the assistants' (Claude's choice).
+- D-158 (2027-01-02): the maker of the QR file writes how many codes go on a page, from 1 to 12, and it starts at 1 every time (owner's request). The cards are laid out so that the codes are as large as they can be; some numbers share a size, as 3 does with 4 (Claude's choice).

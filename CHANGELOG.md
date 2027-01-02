@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.11.0 — عدد الأكواد فى الصفحة
+- Whoever makes the file of QR codes writes how many go on a page, from 1 to 12. It starts at 1. The codes are as large as that number lets them be, and a small picture of the page and the number of pages follow what is written.
+
 ## 2.10.2
 - A doctor has two Excel files and chooses between them: the sections with the grades, and the lectures alone.
 - Whose attendance a file holds is said before it is downloaded, not after.

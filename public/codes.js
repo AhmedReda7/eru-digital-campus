@@ -1,8 +1,8 @@
 // The code of a student for one course: with everyone else's in one PDF, to be printed or sent to the group, or as a picture of its own.
-import { S, t, h, esc, icon, nameHead, sheet, call, qrCode, qrSvg, colorOf } from './ui.js';
-import { NAME } from './core.js';
+import { S, t, h, esc, icon, nameHead, sheet, call, qrCode, qrSvg, colorOf, QUIET } from './ui.js';
+import { NAME, digits } from './core.js';
 import { onApple } from './util.js';
-import { codesPdf } from './pdf.js';
+import { codesPdf, cardsOn, MOST_CARDS } from './pdf.js';
 import { saveFile, fileName, canShare } from './files.js';
 
 const PNG = 'image/png', PDF = 'application/pdf';
@@ -52,7 +52,7 @@ export async function oneCode(c, p) {
 const today = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'long' }).format(Date.now());
 const dotsOf = token => { const q = qrCode(token), n = q.getModuleCount(); return Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => q.isDark(y, x))); };
 // Hundreds of codes take a phone some seconds. So they are made a few at a time, and the page answers in between. `tell` hears how far it is, and ends it by saying false.
-async function everyone(c, tell) {
+async function everyone(c, tell) {   // gives what makes the file, with so many codes to a page
   const r = await call('codes', { course: c.id }); if (!r) return null;
   const list = [];
   let since = performance.now();
@@ -64,26 +64,49 @@ async function everyone(c, tell) {
     since = performance.now();
   }
   tell(1);
-  const bytes = codesPdf({ university: NAME, course: r.name, code: r.code, date: today(), list });
-  return new File([bytes], fileName(`${r.name} - QR`, 'pdf'), { type: PDF });
+  return per => new File([codesPdf({ university: NAME, course: r.name, code: r.code, date: today(), list, per })], fileName(`${r.name} - QR - ${per} per page`, 'pdf'), { type: PDF });
+}
+// A page as it will be, in small.
+function page(per) {
+  const { across, side, wide, tall, drop } = cardsOn(per, 541, 728), k = 30 / 595;
+  return `<svg class="page-pic" viewBox="0 0 30 42.4" aria-hidden="true"><rect x=".5" y=".5" width="29" height="41.4" rx="2" fill="none" stroke="currentColor"/>${Array.from({ length: per }, (_, i) => {
+    const line = Math.floor(i / across), short = across - Math.min(across, per - line * across), x = (27 + wide * (i % across + short / 2) + (wide - side) / 2) * k, y = (76 + tall * line + drop) * k, w = side * k;
+    return `<path fill="currentColor" d="M${x} ${y}h${w}v${w}h-${w}zM${x + w * .15} ${y + w * 1.1}h${w * .7}v${w * .1}h-${w * .7}z"/>`;
+  }).join('')}</svg>`;
 }
 // `ready`: it opens by itself, because the names have just gone in. The file is made while the sheet comes up: a phone opens its own menu only right after a tap.
 export function codesSheet(c, { ready = false } = {}) {
-  let part = 1, saved = false, shut = false;
+  let per = 1, part = 1, saved = false, shut = false;
   const says = () => part < 1 ? h('codes_making', { n: Math.round(part * 100) }) : '';
   const make = () => everyone(c, now => { part = now; s.$('.making').innerHTML = says(); return !shut; });
   let making = make();
-  const made = async () => { const file = await making; if (!file) making = make(); return file; };   // the line was lost: the next tap asks again
-  const view = () => `<i class="ring">${icon('qr')}</i><h2>${h(ready ? 'codes_ready' : 'codes_title')}</h2>
-    <p class="say-big">${h('codes_send')}</p><p class="note center">${h('code_both')}</p><p class="hint center">${h('codes_text')}</p><p class="hint center making">${says()}</p>
+  const made = async () => { const asked = per, file = await making; if (!file) making = make(); return file && file(asked); };   // the line was lost: the next tap asks again
+  const count = c.students?.length;
+  const looks = () => per ? `${page(per)}<b>${count ? h('codes_pages', { n: Math.ceil(count / per) }) : ''}</b>` : `<b class="bad">${h('codes_range', { n: MOST_CARDS })}</b>`;
+  const settle = () => {
+    s.$('.per-page').innerHTML = looks();
+    s.$('[data-do=codes_less]').disabled = per === 1; s.$('[data-do=codes_more]').disabled = per === MOST_CARDS;
+    for (const b of s.$$('[data-do=codes_save], [data-do=codes_send]')) b.disabled = !per;
+  };
+  const step = by => () => { per = Math.min(MOST_CARDS, Math.max(1, per + by)); s.$('[name=per]').value = per; settle(); };
+  const view = () => `<h2>${h(ready ? 'codes_ready' : 'codes_title')}</h2>
+    <p class="say-big">${h('codes_send')}</p><p class="note center">${h('code_both')}</p>
+    <p class="ask">${h('codes_per')}</p>
+    <div class="stepper how-many" dir="ltr"><button data-do="codes_less" aria-label="${h('less')}">${icon('minus')}</button><textarea name="per" data-tip="codes_per" inputmode="numeric" enterkeyhint="done" dir="ltr" maxlength="2" aria-label="${h('codes_per')}" ${QUIET}>${per || ''}</textarea><button data-do="codes_more" aria-label="${h('more')}">${icon('plus')}</button></div>
+    <div class="per-page" aria-live="polite">${looks()}</div>
+    <p class="note center">${h('codes_fewer')}</p><p class="note center">${h('codes_more_of')}</p>
+    <p class="hint center making">${says()}</p>
     <button class="wide primary" data-do="codes_save">${icon('download')}${h('codes_save')}</button>
     ${canShare(PDF) ? `<button class="wide soft" data-do="codes_send">${icon('share')}${h('pdf_share')}</button>` : ''}
     ${c.groupLink ? `<a class="wa wide ${saved ? 'next-step' : ''}" href="${esc(c.groupLink)}" target="_blank" rel="noopener">${icon('people')}<span>${h('pdf_group')}</span></a>` : ''}
     <button class="wide soft" data-close>${h(ready ? 'later' : 'done')}</button>`;
-  const save = async file => { if (await saveFile(file.name, file)) { saved = true; s.set(view()); } };
-  const busy = async (b, job) => { b.disabled = true; try { const file = await made(); if (file) await job(file); } finally { b.disabled = false; } };
+  const save = async file => { if (await saveFile(file.name, file)) { saved = true; s.set(view()); settle(); } };
+  const busy = async (b, job) => { b.disabled = true; try { const file = await made(); if (file) await job(file); } finally { b.disabled = !per; } };
   const s = sheet(view(), {
+    codes_less: step(-1), codes_more: step(1),
+    input: box => { if (box.name !== 'per') return; const v = digits(box.value).trim(); per = /^\d+$/.test(v) && v >= 1 && v <= MOST_CARDS ? Number(v) : 0; settle(); },
     codes_save: b => busy(b, save),
     codes_send: b => busy(b, async file => { try { await navigator.share({ files: [file] }); } catch (e) { if (e?.name !== 'AbortError') await save(file); } }),
   }, { onClose: () => { shut = true; } });
+  settle();
 }

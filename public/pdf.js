@@ -160,14 +160,30 @@ export function marksPdf({ university, course, code = '', details = [], title, d
 }
 
 // Cards to be cut out, or sent as they are: for every student the code that says who they are in this one course, with their name and their ID under it.
-// list: [{ id, name, dots }], dots being the code as rows of true and false.
-const CARDS = { across: 3, down: 4 };
-export function codesPdf({ university, course, code = '', date, list }) {
-  const W = NARROW, H = TALL, edge = 27, top = 76, wide = (W - 2 * edge) / CARDS.across, tall = (H - top - MARGIN + 2) / CARDS.down, side = 110, many = CARDS.across * CARDS.down;
+// list: [{ id, name, dots }], dots being the code as rows of true and false. `per` is how many go on a page, from one to twelve: the fewer, the larger.
+export const MOST_CARDS = 12;
+// A card whose code is this large: the name with the space between its lines, the ID and the course grow with it. `white` is what a reader needs around a code, clear of lines and words. `under` is the room for a name of two lines and all that follows it.
+function cardOf(side) {
+  const name = 3.5 + .0547 * side, step = name * 1.2, id = 5.75 + .075 * side, of = 6 + .0186 * side;
+  return { side, name, step, id, of, white: side * .1, under: side * .05 + step * 2 + id * 1.05 + of * 2 + 4 };
+}
+// How the cards lie on a page of this room: as many beside each other as leaves the codes largest.
+export function cardsOn(per, room, height) {
+  let best;
+  for (let across = 1; across <= Math.min(3, per); across++) {
+    const down = Math.ceil(per / across), wide = room / across, tall = height / down;
+    let card = cardOf(Math.min(430, wide / 1.2));
+    while (card.side > 40 && card.side + card.under + card.white + 6 > tall) card = cardOf(card.side - 1);
+    if (!best || card.side > best.side) best = { ...card, across, down, wide, tall };
+  }
+  return { ...best, drop: Math.max(best.white, Math.min((best.tall - best.side - best.under) / 2, 60)) };
+}
+export function codesPdf({ university, course, code = '', date, list, per = 1 }) {
+  const W = NARROW, H = TALL, edge = 27, top = 76, size = cardsOn(per, W - 2 * edge, H - top - MARGIN + 2), { side, drop, across, wide, tall } = size;
   const pages = [];
   let out;
   const pencil = pen(() => out), { put, soft } = pencil, title = 'QR codes for attendance';
-  for (let from = 0; from < Math.max(1, list.length); from += many) {
+  for (let from = 0; from < Math.max(1, list.length); from += per) {
     out = []; pages.push(out);
     flag(pencil, W, H);
     const tag = known(code), room = tag ? widthOf(tag, 'F2', 11) + 24 : 0, right = W - edge - 2;
@@ -175,18 +191,20 @@ export function codesPdf({ university, course, code = '', date, list }) {
     put(fits(known(course), 'F2', 15, W - 2 * edge - room - 16), edge + 2, H - 40, { font: 'F2', size: 15 });
     put(title, edge + 2, H - 58, { font: 'F2', color: RED });
     put(date, right, H - 62, { size: 9.5, color: GREY, align: 'right' });
-    list.slice(from, from + many).forEach(({ id, name, dots }, k) => {
-      const x = edge + wide * (k % CARDS.across), y = H - top - tall * Math.floor(k / CARDS.across), middle = x + wide / 2, each = side / dots.length;
+    list.slice(from, from + per).forEach(({ id, name, dots }, k) => {
+      const line = Math.floor(k / across), short = across - Math.min(across, per - line * across);   // a last line with room left stands in the middle
+      const x = edge + wide * (k % across + short / 2), y = H - top - tall * line, middle = x + wide / 2, each = side / dots.length;
       // Where to cut. A line between two cards is drawn twice, in the same place.
-      out.push(`q .68 .72 .79 RG .6 w [4 3] 0 d ${n(x)} ${n(y)} m ${n(x + wide)} ${n(y)} l ${n(x)} ${n(y - tall)} m ${n(x + wide)} ${n(y - tall)} l ${n(x)} ${n(y)} m ${n(x)} ${n(y - tall)} l ${n(x + wide)} ${n(y)} m ${n(x + wide)} ${n(y - tall)} l S Q`);
+      if (per > 1) out.push(`q .68 .72 .79 RG .6 w [4 3] 0 d ${n(x)} ${n(y)} m ${n(x + wide)} ${n(y)} l ${n(x)} ${n(y - tall)} m ${n(x + wide)} ${n(y - tall)} l ${n(x)} ${n(y)} m ${n(x)} ${n(y - tall)} l ${n(x + wide)} ${n(y)} m ${n(x + wide)} ${n(y - tall)} l S Q`);
       // The code: each row as the dark stretches in it, a hair taller than it is, so that no light shows between two rows.
       const rows = dots.flatMap((row, r) => [...row.map(dark => dark ? '#' : ' ').join('').matchAll(/#+/g)].map(m => `${m.index} ${dots.length - 1 - r} ${m[0].length} 1.06 re`));
-      out.push(`q 0 g ${n(each)} 0 0 ${n(each)} ${n(middle - side / 2)} ${n(y - 12 - side)} cm\n${rows.join('\n')}\nf Q`);
-      const called = lines(known(name), 'F2', 9.5, wide - 18, 2);
-      let at = y - 12 - side - 13;
-      for (const words of called) { put(words, middle, at, { font: 'F2', size: 9.5, align: 'center' }); at -= 11.5; }
-      put(fits(known(id), 'F2', 14, wide - 18), middle, at - 5, { font: 'F2', size: 14, color: BLUE, align: 'center' });
-      put(fits(known([code, course].filter(Boolean).join(' - ')), 'F1', 8, wide - 18), middle, at - 17, { size: 8, color: GREY, align: 'center' });
+      out.push(`q 0 g ${n(each)} 0 0 ${n(each)} ${n(middle - side / 2)} ${n(y - drop - side)} cm\n${rows.join('\n')}\nf Q`);
+      const called = lines(known(name), 'F2', size.name, wide - 18, 2);
+      let at = y - drop - side * 1.05 - size.step;
+      for (const words of called) { put(words, middle, at, { font: 'F2', size: size.name, align: 'center' }); at -= size.step; }
+      at -= size.id * .36;
+      put(fits(known(id), 'F2', size.id, wide - 18), middle, at, { font: 'F2', size: size.id, color: BLUE, align: 'center' });
+      put(fits(known([code, course].filter(Boolean).join(' - ')), 'F1', size.of, wide - 18), middle, at - size.of * 1.6, { size: size.of, color: GREY, align: 'center' });
     });
   }
   footers(pages, W, { university, course });
