@@ -1066,7 +1066,7 @@ test('a course is deleted for oneself and stays with the others, goes only with 
   // Whoever made it deletes it from their own list, and the others have it as it was.
   assert.deepEqual(at(ta, 'dropCourse', { course }), { left: true });
   const theirs = at(other, 'course', { course });
-  assert.deepEqual([at(ta, 'courses'), at(ta, 'me').bin, theirs.owner, theirs.students[0].scores[item], at(stu, 'courses').length], [[], [], true, 7, 1]);
+  assert.deepEqual([at(ta, 'courses'), at(ta, 'me').bin, theirs.owner, theirs.students[0].scores[item], at(stu, 'courses').length], [[], [{ id: course, name: 'DS', photo: '', days: 7, others: true }], true, 7, 1]);
   at(ta, 'joinCourse', { code: theirs.code }); assert.equal(view().owner, false);
   at(other, 'dropCourse', { course }); assert.equal(view().owner, true);
 
@@ -1081,6 +1081,26 @@ test('a course is deleted for oneself and stays with the others, goes only with 
   assert.deepEqual(later(ta, 'me', {}, 7).bin, []);
   later(ta, 'restoreCourse', { course }, 6.9);
   assert.deepEqual([view().tas.length, view().students[0].scores[item], at(stu, 'course', { course }).items[0].score, at(ta, 'me').bin], [1, 7, 7, []]);
+});
+
+test('a course deleted from one\'s own list by mistake comes back for a week, with one\'s place in it', () => {
+  const { s, at, ta, other, course, view } = setup(), later = (who, name, args, days) => run(s, who, name, args, T + days * 864e5);
+  at(other, 'joinCourse', { code: 'CS201' });
+  at(ta, 'saveTime', { course, ta, day: 0, from: '08:00', to: '08:45' });
+  const was = [view().times, view().tas.map(x => x.id)]; assert.equal(was[0].length, 1);
+  at(ta, 'dropCourse', { course });
+  assert.deepEqual([at(other, 'course', { course }).times, at(other, 'me').bin], [[], []]);
+  assert.throws(() => at(other, 'restoreCourse', { course }), code('not_found'));
+  assert.ok(!JSON.stringify(at(other, 'course', { course })).includes('left'));
+  later(ta, 'restoreCourse', { course }, 6.9);
+  assert.deepEqual([view().times, view().tas.map(x => x.id), view().owner, at(ta, 'me').bin, s.courses[0].left], [...was, true, [], undefined]);
+  // Not after a week, and not when the code let them in meanwhile. An account that goes takes its trace with it.
+  at(ta, 'leaveCourse', { course });
+  assert.deepEqual(later(ta, 'me', {}, 7).bin, []); assert.throws(() => later(ta, 'restoreCourse', { course }, 7), code('not_found'));
+  at(ta, 'joinCourse', { code: 'CS201' }); assert.deepEqual([at(ta, 'me').bin, view().tas.length], [[], 2]);
+  at(other, 'dropTa', { course, user: ta }); assert.throws(() => at(ta, 'restoreCourse', { course }), code('not_found'));   // taken out is not gone by mistake
+  at(other, 'inviteTa', { course, number: '700001' }); at(ta, 'answerInvite', { course, accept: true });
+  at(ta, 'leaveCourse', { course }); core.dropAccount(s, ta); assert.equal(s.courses[0].left, undefined);
 });
 
 test('an account that is deleted leaves the marks, and takes only the courses nobody else has', () => {

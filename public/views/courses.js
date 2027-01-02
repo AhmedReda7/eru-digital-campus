@@ -44,7 +44,7 @@ export async function courses() {
   };
   const asking = invites.map(x => `<article class="who-card invite" data-tip="invite"><div class="who-head">${courseTile(x.name)}<div class="grow"><h2>${bdi(x.name)}</h2><p>${h('invited_by', { name: x.from })}</p></div></div>
     <div class="two"><button class="wide soft" data-do="decline" data-id="${x.id}">${h('decline')}</button><button class="wide yes" data-do="accept" data-id="${x.id}">${icon('check')}${h('accept')}</button></div></article>`).join('');
-  const gone = bin.length ? `<h2 class="section">${h('bin_title')}</h2><div class="list cards gone">${bin.map((c, i) => row({ lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: h(c.days > 2 ? 'bin_days' : c.days > 1 ? 'bin_2' : 'bin_last', { n: c.days }), end: `<button class="pill" data-do="restore" data-id="${c.id}">${icon('undo')}${h('restore')}</button>`, tag: 'div', i })).join('')}</div>` : '';
+  const gone = bin.length ? `<h2 class="section">${h('bin_title')}</h2><div class="list cards gone">${bin.map((c, i) => row({ lead: courseTile(c.name, '', c.photo), title: named(c.name), sub: h(c.others ? 'bin_others' : c.days > 2 ? 'bin_days' : c.days > 1 ? 'bin_2' : 'bin_last', { n: c.days }), end: `<button class="pill" data-do="restore" data-id="${c.id}">${icon('undo')}${h('restore')}</button>`, tag: 'div', i })).join('')}</div>` : '';
   if (doctor) {
     on.dr_enter = entryActs.dr_enter;
     return `${greeting()}${asking ? `<div class="asking">${asking}</div>` : ''}${list.length ? `<div class="list cards">${list.map((c, i) => row({
@@ -204,18 +204,17 @@ function teamSheet(c) {
   }, { onClose: () => left && S.render() });   // the page behind counts them, and shows their sections
 }
 
-// Where others teach it too, a course is deleted from one's own list only, and stays with them. Whoever is alone in it deletes the whole: that says what goes with it, and offers its file first.
+// Before a course goes, whoever deletes it reads what that does, and is offered its file first: a tap may be a mistake. Where others teach it too, it goes from one's own list only. Either way it can be brought back for a week.
 async function dropCourse(c) {
-  const gone = words => { toast(t(words)); go('#/courses'); };
-  if (c.tas.length > 1) { if (await confirmSheet(t('leave_ask', { name: c.name }), t('leave_yes'), true) && await call('leaveCourse', { course: c.id })) gone('left_course'); return; }
-  const s = sheet(`<h2>${h('drop_ask', { name: c.name })}</h2>
-    <p class="muted center">${h('drop_text')}</p><p class="counts">${h('drop_counts', { students: c.students.length, items: c.items.length })}</p>
+  const others = c.tas.length > 1;
+  const s = sheet(`<h2>${h(others ? 'leave_ask' : 'drop_ask', { name: c.name })}</h2>
+    <p class="note warn center">${h(others ? 'leave_text' : 'drop_text')}</p><p class="counts">${h('drop_counts', { students: c.students.length, items: c.items.length })}</p>
+    ${c.students.length ? `<p class="ask">${h('drop_file_why')}</p><button class="wide primary" data-do="excel">${icon('download')}${h('drop_file')}</button>` : ''}
     <p class="note center">${h('drop_back', { n: KEPT_DAYS })}</p>
-    ${c.students.length ? `<button class="wide soft" data-do="excel">${icon('download')}${h('drop_file')}</button>` : ''}
-    <button class="wide soft red" data-do="drop_yes">${icon('trash')}${h('drop_yes')}</button>
+    <button class="wide soft red" data-do="drop_yes">${icon('trash')}${h(others ? 'leave_yes' : 'drop_yes')}</button>
     <button class="wide soft" data-close>${h('cancel')}</button>`, {
     excel: () => S.me.doctor ? excelSheet(c.id) : downloadExcel(c.id),
-    drop_yes: async () => { const r = await call('dropCourse', { course: c.id }); if (r) { s.close(); gone(r.left ? 'left_course' : 'dropped'); } },   // someone may have joined meanwhile
+    drop_yes: async () => { const r = await call('dropCourse', { course: c.id }); if (r) { s.close(); toast(t(r.left ? 'left_course' : 'dropped')); go('#/courses'); } },   // someone may have joined meanwhile, or the last of the others gone
   });
 }
 

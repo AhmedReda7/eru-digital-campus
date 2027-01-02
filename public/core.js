@@ -230,7 +230,7 @@ export function adminAccount(s) {
 // Takes an account away, with its sessions. A student's marks stay on the lists they are on, under their ID; a course goes only with its last assistant.
 export function dropAccount(s, id) {
   delete s.resets[person(s, id)?.email];
-  for (const c of s.courses) if ([...c.tas, ...c.invites.flatMap(x => [x.user, x.by]), ...(c.out || [])].includes(id)) { without(c, id); if (c.out) c.out = c.out.filter(x => x !== id); }
+  for (const c of s.courses) if ([...c.tas, ...c.invites.flatMap(x => [x.user, x.by]), ...(c.out || []), ...(c.left || []).map(x => x.user)].includes(id)) { without(c, id); forget(c, id); if (c.out) c.out = c.out.filter(x => x !== id); }
   s.courses = s.courses.filter(c => c.tas.length);
   s.bin = s.bin.filter(x => x.by !== id);
   s.users = s.users.filter(u => u.id !== id);
@@ -280,7 +280,7 @@ export function maySee(s, userId, id) {
   const inside = s.courses.filter(c => u.role === 'ta' ? c.tas.includes(u.id) : lists(c, u));
   if (owner?.role === 'student') return u.role === 'ta' && approved(owner) && inside.some(c => lists(c, owner));
   if (owner) return inside.some(c => c.tas.includes(owner.id));
-  return [...inside, ...s.bin.filter(x => x.by === u.id).map(x => x.course)].some(c => c.photo === id);
+  return [...inside, ...s.courses.filter(c => c.left?.some(x => x.user === u.id)), ...s.bin.filter(x => x.by === u.id).map(x => x.course)].some(c => c.photo === id);
 }
 
 /* ---------- the timetable of a course ---------- */
@@ -358,6 +358,14 @@ function without(c, id) {
   c.invites = c.invites.filter(x => x.user !== id && x.by !== id);
   if (c.times) c.times = c.times.filter(x => x.ta !== id);
 }
+// Whoever deletes a course from their own list may have done so by mistake. So their place in it and the sections they wrote are kept for a week.
+const forget = (c, id) => { if (c.left) { c.left = c.left.filter(x => x.user !== id); if (!c.left.length) delete c.left; } };
+function leave(c, id, now) {
+  const kept = { user: id, at: now, place: c.tas.indexOf(id), times: (c.times || []).filter(x => x.ta === id) };
+  without(c, id); forget(c, id);
+  c.left = [...(c.left || []), kept];
+}
+const leftBy = (c, u, now) => c.left?.find(x => x.user === u.id && now - x.at < KEPT);
 // The two histories the sheet keeps beside the marks: who was given what, and when.
 function note(c, kind, line) {
   const log = c.log ||= { grades: [], attendance: [] };
@@ -624,6 +632,7 @@ const actions = {
     if (c.out?.includes(u.id)) fail('taken_out');
     c.invites = c.invites.filter(x => x.user !== u.id);
     if (fresh) c.tas.push(u.id);
+    forget(c, u.id);
     return { id: c.id, name: c.name, fresh };
   },
   // A doctor of the course takes out anyone in it. An assistant takes out assistants only, and only from a course that they made: never a doctor. No code and no link lets them in again: only being asked in does.
@@ -657,7 +666,7 @@ const actions = {
     need(u, 'ta');
     const c = s.courses.find(x => x.id === course && x.invites.some(i => i.user === u.id)) || fail('not_found');
     c.invites = c.invites.filter(x => x.user !== u.id);
-    if (accept) { c.tas.push(u.id); if (c.out) c.out = c.out.filter(id => id !== u.id); }
+    if (accept) { c.tas.push(u.id); forget(c, u.id); if (c.out) c.out = c.out.filter(id => id !== u.id); }
     return { id: c.id };
   },
   saveCourse(s, u, given) {
@@ -696,7 +705,7 @@ const actions = {
   // Only whoever made the course, or has it since they left, removes it for everyone. It is kept for a week, for them to bring back.
   dropCourse(s, u, { course }, now) {
     const c = mine(s, u, course);
-    if (c.tas.length > 1) { without(c, u.id); return { left: true }; }   // nobody deletes it for the others, not even whoever made it
+    if (c.tas.length > 1) { leave(c, u.id, now); return { left: true }; }   // nobody deletes it for the others, not even whoever made it
     s.courses = s.courses.filter(x => x !== c);
     c.invites = [];
     s.bin.push({ at: now, by: u.id, course: c });
@@ -704,6 +713,13 @@ const actions = {
     return { ok: true };
   },
   restoreCourse(s, u, { course }, now) {
+    const open = s.courses.find(x => x.id === course), back = open && !open.tas.includes(u.id) && leftBy(open, u, now);
+    if (back) {   // the others had it all the while
+      open.tas.splice(back.place, 0, u.id);
+      if (back.times.length) open.times = [...(open.times || []), ...back.times];
+      forget(open, u.id);
+      return { id: open.id };
+    }
     const kept = binOf(s, u, now).find(x => x.course.id === course) || fail('not_found'), c = kept.course;
     s.bin = s.bin.filter(x => x !== kept);
     c.tas = c.tas.filter(id => person(s, id));
@@ -711,10 +727,10 @@ const actions = {
     s.courses = [...s.courses, c].sort(inOrder);
     return { id: c.id };
   },
-  leaveCourse(s, u, { course }) {
+  leaveCourse(s, u, { course }, now) {
     const c = mine(s, u, course);
     if (c.tas.length < 2) fail('last_ta');
-    without(c, u.id);
+    leave(c, u.id, now);
     return { ok: true };
   },
   addStudents(s, u, { course, text: raw }) {
@@ -893,7 +909,8 @@ const queries = {
       ...(u.role === 'admin' ? { gate: !!s.gate } : {}),
       ...(u.role === 'ta' ? {
         invites: s.courses.flatMap(c => c.invites.filter(x => x.user === u.id).map(x => ({ id: c.id, name: c.name, from: person(s, x.by) ? calledBy(person(s, x.by)) : '' }))),
-        bin: binOf(s, u, now).map(x => ({ id: x.course.id, name: x.course.name, photo: x.course.photo || '', days: Math.ceil((x.at + KEPT - now) / 864e5) })),
+        bin: [...binOf(s, u, now), ...s.courses.flatMap(c => { const x = leftBy(c, u, now); return x ? [{ at: x.at, course: c, others: true }] : []; })]
+          .map(x => ({ id: x.course.id, name: x.course.name, photo: x.course.photo || '', days: Math.ceil((x.at + KEPT - now) / 864e5), ...(x.others ? { others: true } : {}) })),
       } : {}) };
   },
   // New accounts that wait for the admin, doctors first and then the oldest, with what the courses' lists and the other accounts say about each ID.
@@ -1043,6 +1060,7 @@ export function tidy(s, now) {
   for (const [key, { at }] of Object.entries(s.sent)) if (now - at > 2 * 864e5) delete s.sent[key];
   for (const [key, r] of Object.entries(s.resets)) if (resetStale(r, now)) delete s.resets[key];
   s.bin = s.bin.filter(x => now - x.at < KEPT);
+  for (const c of s.courses) for (const x of c.left || []) if (now - x.at >= KEPT) forget(c, x.user);
   for (const u of s.users.filter(x => x.state === 'refused' && now - x.at >= REFUSED)) dropAccount(s, u.id);
   for (const u of s.users) if ('figure' in u) delete u.figure;   // a choice that is no longer there
 }

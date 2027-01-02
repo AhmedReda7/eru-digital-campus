@@ -1,5 +1,9 @@
 # سجل التغييرات
 
+## 2.12.0 — تحذير قبل حذف المادة
+- Before a course is deleted, a doctor and an assistant alike read what it does and are offered the Excel file first.
+- A course deleted from one's own list is brought back within 7 days from the page of courses, with one's place in it and one's sections, without its code.
+
 ## 2.11.3
 - Adding students by hand is no longer called the best and safest way.
 
