@@ -166,7 +166,7 @@ function teamSheet(c) {
   let found = null, left = false;
   const { chip, send, acts } = passes(c);
   const takeOut = x => `<button class="round" data-do="drop_ta" data-id="${x.id}" aria-label="${h('drop_ta', { name: x.name })}">${icon('x')}</button>`;
-  const member = x => ({ lead: avatar(x.name, '', x.photo), sub: bdi(x.email), end: x.me ? `<em>${h('you')}</em>` : c.owner ? takeOut(x) : '' });
+  const member = x => ({ lead: avatar(x.name, '', x.photo), sub: bdi(x.email), end: x.me ? `<em>${h('you')}</em>` : S.me.doctor || (c.owner && !x.doctor) ? takeOut(x) : '' });
   const asked = x => ({ lead: avatar(x.name), sub: h('invite_waiting'), end: `<button class="round" data-do="cancel_invite" data-id="${x.user}" aria-label="${h('cancel_invite')}">${icon('x')}</button>` });
   // A doctor who has not answered yet stands with the doctors as well.
   const everyone = () => [...c.tas, ...c.invites].sort((a, b) => b.doctor - a.doctor);

@@ -626,11 +626,12 @@ const actions = {
     if (fresh) c.tas.push(u.id);
     return { id: c.id, name: c.name, fresh };
   },
-  // Whoever has the course takes out someone who does not teach it. No code and no link lets them in again: only being asked in does.
+  // A doctor of the course takes out anyone in it. An assistant takes out assistants only, and only from a course that they made: never a doctor. No code and no link lets them in again: only being asked in does.
   dropTa(s, u, { course, user }, now) {
     const c = mine(s, u, course);
-    if (c.tas[0] !== u.id) fail('not_owner');
+    if (!u.doctor && c.tas[0] !== u.id) fail('not_owner');
     if (user === u.id || !c.tas.includes(user)) fail('not_found');
+    if (!u.doctor && person(s, user).doctor) fail('doctor_stays');
     without(c, user);
     c.out = [...(c.out || []), user].slice(-MAX_OUT);
     s.audit.push({ at: now, by: u.id, what: 'drop_ta', course: c.id, user });

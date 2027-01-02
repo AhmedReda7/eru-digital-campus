@@ -233,7 +233,8 @@ test('a doctor is here as an assistant is, called a doctor, and not asked for an
   assert.deepEqual([view().tas.map(x => [x.name, x.doctor]), at(stu, 'course', { course }).tas.map(x => x.name), at(other, 'findCourse', { code: 'CS201' }).found.tas], [[['Dr. Laila Hassan', true], ['Ahmed Samy', false]], ['Dr. Laila Hassan', 'Ahmed Samy'], ['Dr. Laila Hassan', 'Ahmed Samy']]);
   assert.deepEqual([at(ta, 'courses'), at(dr, 'courses')].map(([c]) => [c.tas, c.doctors, c.names]), Array(2).fill([1, 1, ['Ahmed Samy']]));
   // One who was taken out comes back only when they are asked in, by their email since they have no ID.
-  at(ta, 'dropTa', { course, user: dr });
+  const head = person('dr', 'Hany Zaki', 'hany.zaki@eru.test'); at(head, 'joinCourse', { code: 'CS201' });
+  at(head, 'dropTa', { course, user: dr }); at(head, 'leaveCourse', { course });
   assert.throws(() => at(dr, 'joinCourse', { code: 'CS201' }), code('taken_out'));
   assert.deepEqual(at(ta, 'findTa', { number: ' Laila@ERU.test ' }), { id: dr, name: 'Dr. Laila Hassan' });
   for (const [number, why] of [['mona@eru.test', 'no_ta'], ['m@eru.test', 'no_ta'], ['laila@', 'bad_email']]) assert.throws(() => at(ta, 'findTa', { number }), code(why), number);   // nobody else is found by an email
@@ -972,6 +973,21 @@ test('the code of a course brings everyone who teaches it into one and the same 
   assert.throws(() => at(third, 'joinCourse', { code: 'CS201' }), code('bad_code'));
   assert.equal(at(third, 'findCourse', { code: link }).found.id, course);
   assert.equal(at(third, 'joinCourse', { code: link }).id, course);
+});
+
+test('a doctor takes anyone out of their course, and no assistant takes a doctor out', () => {
+  const { s, at, ta, other, course, view, person } = setup(), dr = person('dr', 'Laila Hassan', 'laila@eru.test'), second = person('dr', 'Samy Fathy', 'samy@eru.test'), outside = person('dr', 'Nour Adel', 'nour@eru.test');
+  for (const who of [other, dr, second]) at(who, 'joinCourse', { code: 'CS201' });
+  assert.throws(() => at(ta, 'dropTa', { course, user: dr }), code('doctor_stays'));   // not even where the assistant made the course
+  assert.throws(() => at(other, 'dropTa', { course, user: dr }), code('not_owner'));
+  assert.throws(() => at(outside, 'dropTa', { course, user: ta }), code('forbidden'));   // only in a course of theirs
+  assert.equal(view().tas.length, 4);
+  at(dr, 'dropTa', { course, user: other }); at(dr, 'dropTa', { course, user: second });
+  at(dr, 'dropTa', { course, user: ta });   // whoever made it as well, and then it is the doctor's
+  assert.deepEqual([at(dr, 'course', { course }).tas.map(x => x.id), at(dr, 'course', { course }).owner], [[dr], true]);
+  assert.throws(() => at(ta, 'course', { course }), code('forbidden')); assert.throws(() => at(ta, 'joinCourse', { code: 'CS201' }), code('taken_out'));
+  assert.throws(() => at(dr, 'dropTa', { course, user: dr }), code('not_found'));
+  assert.deepEqual(s.audit.slice(-3).map(x => [x.by, x.what]), Array(3).fill([dr, 'drop_ta']));
 });
 
 test('whoever made a course takes out an assistant who is not in it, and no code lets them in again', () => {

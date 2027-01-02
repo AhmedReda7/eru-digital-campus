@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.11.1
+- An assistant can no longer take a doctor out of a course, even one that the assistant made. A doctor takes out anyone in their course.
+
 ## 2.11.0 — عدد الأكواد فى الصفحة
 - Whoever makes the file of QR codes writes how many go on a page, from 1 to 12. It starts at 1. The codes are as large as that number lets them be, and a small picture of the page and the number of pages follow what is written.
 
