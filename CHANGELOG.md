@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.14.1
+- Whatever waits for students to have accounts says «قريبًا» to doctors and assistants: how students reach them, and who sees their name, picture and places.
+
 ## 2.14.0 — رجل التلج بيبص عليك
 - The snowman follows the finger, the mouse and every ball with his eyes, and looks ahead again when nothing moves.
 - The PDF of QR codes has one code to a page, and nothing to choose.

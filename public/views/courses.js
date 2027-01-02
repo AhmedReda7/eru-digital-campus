@@ -4,7 +4,7 @@ import { downloadExcel } from '../files.js';
 import { excelSheet } from './excel.js';
 import { joinLink } from '../join.js';
 import { eng } from '../util.js';
-import { contactPicker, toggleWay, waysIn, waysNamed } from '../contact.js';
+import { contactPicker, toggleWay, waysIn, waysNamed, soonLine } from '../contact.js';
 import { FACULTY, KEPT_DAYS, STUDENTS } from '../core.js';
 import { standing, lecturesOf } from '../workbook.js';
 import { photoButton, photoSheet } from '../photo.js';
@@ -66,7 +66,7 @@ const nameBox = value => line('name', t('course_name'), `required maxlength="80"
 const courseFields = (c = {}) => `${codeBox('maxlength="20"', c.courseCode)}
   ${nameBox(c.name)}
   ${line('groupLink', t('group_link'), 'maxlength="200" dir="ltr" inputmode="url"', c.groupLink)}
-  ${S.me.doctor && !STUDENTS ? `<p class="hint">${h('group_hint')}</p>` : `<details class="more" ${Object.keys(S.me.contacts).length ? '' : 'open'}><summary data-tip="reach_ta"><span>${h('reach')}${Object.keys(S.me.contacts).length ? `<small><bdi dir="ltr">${esc(waysNamed(S.me.contacts))}</bdi></small>` : ''}</span>${icon('down')}</summary>
+  ${!STUDENTS ? `<p class="hint">${h('group_hint')}</p>${soonLine()}` : `<details class="more" ${Object.keys(S.me.contacts).length ? '' : 'open'}><summary data-tip="reach_ta"><span>${h('reach')}${Object.keys(S.me.contacts).length ? `<small><bdi dir="ltr">${esc(waysNamed(S.me.contacts))}</bdi></small>` : ''}</span>${icon('down')}</summary>
     ${contactPicker('ta', S.me.contacts)}</details>
   <p class="hint">${h('optional_for_students')}</p>`}
   <details class="more" data-sheet><summary>${h('sheet_details')}${icon('down')}</summary>

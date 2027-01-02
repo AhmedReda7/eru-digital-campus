@@ -164,7 +164,7 @@ export async function account() {
   on.try = async b => { b.disabled = true; await tryOne(); b.disabled = false; };
   on.steps = () => installSteps();
   on.reach = reachSheet;
-  const reached = !me.doctor || STUDENTS;   // only students read how a doctor is reached
+  on.not_yet = () => toast(t('reach_soon'));
   on.call_me = () => callSheet();
   on.my_name = nameSheet;
   if (ta) { on.my_id = idSheet; on.my_title = () => callSheet('choose'); on.my_sir = sirFlip; }
@@ -197,7 +197,7 @@ export async function account() {
       ${row({ ic: 'bell', title: h('notifications'), sub: h('notify_hint'), end: lever(bell), attrs: `data-do="notify" data-tip="${bell ? 'bell_on' : 'bell_off'}" role="switch" aria-checked="${bell}"`, i: 0 })}
       ${bell ? row({ ic: 'send', title: h('try_note'), sub: h('try_hint'), end: icon('next'), attrs: 'data-do="try"', i: 1 }) : ''}
       ${steps ? row({ ic: 'device', title: h('ios_title'), sub: h('ios_row'), end: icon('next'), attrs: 'data-do="steps"', i: 1 }) : ''}
-      ${reached ? row({ ic: 'chat', title: h(asks(me.role).row), sub: Object.keys(me.contacts).length ? `<bdi dir="ltr">${esc(waysNamed(me.contacts))}</bdi>` : h(asks(me.role).add), end: icon('next'), attrs: `data-do="reach" data-tip="reach_${me.role}"`, i: 2 }) : ''}
+      ${me.role !== 'student' && !STUDENTS ? row({ ic: 'chat', title: h('reach_mine'), sub: h('reach_soon'), end: `<em class="soon">${h('soon')}</em>`, attrs: 'data-do="not_yet" data-tip="reach_soon"', i: 2 }) : row({ ic: 'chat', title: h(asks(me.role).row), sub: Object.keys(me.contacts).length ? `<bdi dir="ltr">${esc(waysNamed(me.contacts))}</bdi>` : h(asks(me.role).add), end: icon('next'), attrs: `data-do="reach" data-tip="reach_${me.role}"`, i: 2 })}
       ${row({ ic: 'globe', title: h('language'), end: `<em>${esc(LANGS.find(l => l[0] === S.lang)[1])}</em>`, attrs: 'data-do="lang"', i: 2 })}
       ${row({ ic: 'quote', title: h('show_quotes'), sub: h('show_quotes_hint'), end: lever(me.quotes), attrs: `data-do="quotes" data-tip="${me.quotes ? 'quotes_on' : 'quotes_off'}" role="switch" aria-checked="${me.quotes}"`, i: 3 })}
       ${row({ ic: 'save', title: h('kept'), sub: h(me.kept.length ? 'kept_n' : 'kept_none', { n: me.kept.length }), end: icon('next'), tag: 'a', attrs: 'href="#/kept"', i: 4 })}

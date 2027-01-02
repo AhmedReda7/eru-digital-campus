@@ -169,3 +169,4 @@
 - D-165 (2027-01-02): title and «حضرتك» are chosen apart from each other, «أستاذ» is gone, and every assistant is asked again (owner's request). `CALL_ASKED` in core.js counts the askings: raising it asks everyone once more.
 - D-166 (2027-01-02): one QR to a page and no choice (owner's request; replaces D-158).
 - D-167 (2027-01-02): the snowman watches what is done on the page (owner's request). He stops after six seconds without movement, and the drawing sleeps as before (Claude's choice).
+- D-168 (2027-01-02): what only student accounts would use says "soon" to doctors and assistants (owner's request). Ways of contact are not asked for until then; those already given are kept. Names, marks, attendance and QR files work without accounts and stay as they are (Claude's reading). When `STUDENTS` is turned on, the forms come back by themselves, and the sentences `my_name_ta`, `photo_me_ta`, `place_hint` and `free_hint_ta` have to lose their «قريبًا» (O-17).

@@ -6,7 +6,7 @@ import { welcome, remember, lastCast } from '../intro.js';
 import { portrait, meeting } from '../scene.js';
 import { asked } from '../join.js';
 import { freshLine } from '../quote.js';
-import { asks, contactPicker, toggleWay, waysOpen, waysIn } from '../contact.js';
+import { asks, contactPicker, toggleWay, waysOpen, waysIn, soonLine } from '../contact.js';
 import { appLink } from '../getapp.js';
 
 const title = () => `<h1 class="campus-name" dir="ltr" aria-label="${esc(NAME)}">${nameLetters()}</h1>`;
@@ -74,7 +74,7 @@ export function auth(page, arg) {
       ${field('name', t(student ? 'long_name' : 'two_names'), `id="fullName" required maxlength="80" autocomplete="name" ${ENGLISH_INPUT} ${filled(draft.name)}`)}
       ${dr ? '' : `${line(number, t(student ? 'student_id' : 'staff_id'), `required maxlength="20" ${student ? 'inputmode="numeric"' : ''} dir="ltr"`, draft.number)}<p class="hint">${h(student ? 'as_on_card' : 'as_on_card_ta')}</p>`}
       ${email(draft.email)}${secret(t('password_new'), 'new-password')}
-      ${dr ? '' : `<p class="faces-title reach-title">${h(asks(arg).title)}</p><p class="hint center">${h(asks(arg).hint)}</p>${contactPicker(arg, draft.contacts, ways)}`}
+      ${dr ? '' : arg === 'ta' && !STUDENTS ? soonLine() : `<p class="faces-title reach-title">${h(asks(arg).title)}</p><p class="hint center">${h(asks(arg).hint)}</p>${contactPicker(arg, draft.contacts, ways)}`}
       <button class="primary wide">${h('create_account')}</button></form>`, { back: '#/new' });
   }
   const inside = name => `<span class="pile" aria-hidden="true">${Object.keys(FIGURE_OF).map(g => `<img src="${portrait(name, figureOf(name, g))}" alt="">`).join('')}</span><strong>${h(name)}</strong>`;

@@ -1088,3 +1088,5 @@ html[dir=rtl] .kinds-of strong { text-align: right; }
 .slow-load { min-height: 100dvh; margin: 0; display: grid; place-content: center; text-align: center; color: var(--muted); animation: late .4s 4s both; }
 @keyframes net-wait { 50% { opacity: .45; } }
 @keyframes late { from { opacity: 0; } }
+
+.soon-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block: 14px; color: var(--muted); font-weight: 600; } .soon-line em, em.soon { flex: none; padding: 3px 12px; border-radius: 99px; background: var(--fill); color: var(--muted); font-style: normal; font-size: 14px; font-weight: 600; }

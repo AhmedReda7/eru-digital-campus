@@ -17,6 +17,8 @@ const WAYS = {
 
 /* ---------- on a form ---------- */
 // What is asked for, and who will see it: the keys of the words for either of the two.
+// Until students have accounts nobody reads how an assistant or a doctor is reached. So its place says «soon», and nothing is asked for.
+export const soonLine = () => `<p class="soon-line"><span>${h('reach_mine')}</span><em>${h('soon')}</em></p>`;
 export const asks = role => role === 'ta' ? { title: 'reach', hint: 'reach_hint', row: 'reach_mine', add: 'reach_add' } : { title: 'reach_s', hint: 'reach_s_hint', row: 'reach_mine_s', add: 'reach_add_s' };
 // Five buttons, and a box for each one that is on. `open` are the ones that are on; whatever is filled in, unless the page knows better.
 export const contactPicker = (role, given = {}, open = Object.keys(given)) => `<div class="kinds ways" role="group" aria-label="${h(asks(role).title)}">${CONTACTS.map(k => `<button type="button" class="kind ${open.includes(k) ? 'on' : ''}" data-do="way" data-tip="way_${k}" data-v="${k}" aria-pressed="${open.includes(k)}"><i>${icon(WAYS[k].ic, true)}</i>${h('way_' + k)}</button>`).join('')}</div>
