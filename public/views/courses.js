@@ -204,24 +204,18 @@ function teamSheet(c) {
   }, { onClose: () => left && S.render() });   // the page behind counts them, and shows their sections
 }
 
-// Removing a course says what goes with it, and offers its file first. Only its owner removes it; anyone else leaves it.
+// Where others teach it too, a course is deleted from one's own list only, and stays with them. Whoever is alone in it deletes the whole: that says what goes with it, and offers its file first.
 async function dropCourse(c) {
   const gone = words => { toast(t(words)); go('#/courses'); };
-  const leave = async () => {
-    if (!await confirmSheet(t('leave_ask', { name: c.name }), t('leave_yes'), true) || !await call('leaveCourse', { course: c.id })) return false;
-    gone('left_course'); return true;
-  };
-  if (!c.owner) return leave();
+  if (c.tas.length > 1) { if (await confirmSheet(t('leave_ask', { name: c.name }), t('leave_yes'), true) && await call('leaveCourse', { course: c.id })) gone('left_course'); return; }
   const s = sheet(`<h2>${h('drop_ask', { name: c.name })}</h2>
     <p class="muted center">${h('drop_text')}</p><p class="counts">${h('drop_counts', { students: c.students.length, items: c.items.length })}</p>
     <p class="note center">${h('drop_back', { n: KEPT_DAYS })}</p>
     ${c.students.length ? `<button class="wide soft" data-do="excel">${icon('download')}${h('drop_file')}</button>` : ''}
-    ${c.tas.length > 1 ? `<button class="wide soft" data-do="leave">${icon('exit')}${h('leave_only')}</button>` : ''}
     <button class="wide soft red" data-do="drop_yes">${icon('trash')}${h('drop_yes')}</button>
     <button class="wide soft" data-close>${h('cancel')}</button>`, {
     excel: () => S.me.doctor ? excelSheet(c.id) : downloadExcel(c.id),
-    leave: async () => { if (await leave()) s.close(); },
-    drop_yes: async () => { if (await call('dropCourse', { course: c.id })) { s.close(); gone('dropped'); } },
+    drop_yes: async () => { const r = await call('dropCourse', { course: c.id }); if (r) { s.close(); gone(r.left ? 'left_course' : 'dropped'); } },   // someone may have joined meanwhile
   });
 }
 
@@ -264,7 +258,7 @@ export async function course(id) {
       ${row({ ic: 'tune', title: h('course_info'), end: icon('next'), attrs: 'data-do="info"', i: 3 })}
     </div>
     ${timesCards(c)}
-    <button class="wide soft red apart" data-do="drop_course" data-tip="${c.owner ? 'drop_course' : 'leave_course'}">${icon(c.owner ? 'trash' : 'exit')}${h(c.owner ? 'drop_course' : 'leave_course')}</button></div></div>`;
+    <button class="wide soft red apart" data-do="drop_course" data-tip="${c.tas.length > 1 ? 'leave_course' : 'drop_course'}">${icon('trash')}${h(c.tas.length > 1 ? 'leave_course' : 'drop_course')}</button></div></div>`;
 }
 
 let typing = '';   // the course whose names are being typed by hand

@@ -696,7 +696,7 @@ const actions = {
   // Only whoever made the course, or has it since they left, removes it for everyone. It is kept for a week, for them to bring back.
   dropCourse(s, u, { course }, now) {
     const c = mine(s, u, course);
-    if (c.tas[0] !== u.id) fail('not_owner');
+    if (c.tas.length > 1) { without(c, u.id); return { left: true }; }   // nobody deletes it for the others, not even whoever made it
     s.courses = s.courses.filter(x => x !== c);
     c.invites = [];
     s.bin.push({ at: now, by: u.id, course: c });

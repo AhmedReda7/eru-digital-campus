@@ -1,5 +1,8 @@
 # سجل التغييرات
 
+## 2.11.2
+- Deleting a course takes it from one's own list only, and it stays with the others, even if the one who deletes it made it. Only the last one in a course deletes all of it.
+
 ## 2.11.1
 - An assistant can no longer take a doctor out of a course, even one that the assistant made. A doctor takes out anyone in their course.
 

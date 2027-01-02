@@ -140,6 +140,7 @@ test('a picture is seen by those who meet its owner in a course, and by nobody e
   const waiting = signUp(s, { role: 'ta', gender: 'male', first: 'زين', name: 'Zein Ali', email: 'z@eru.test', staffId: '700010', pass: {} }, T);
   assert.throws(() => setPicture(s, waiting, undefined, 'x'), code('pending')); assert.equal(maySee(s, adminAccount(s), 'pic-stu'), false);
   // A course that was removed keeps its picture for whoever may bring it back. What is in use is known, so the rest can go.
+  for (const who of s.courses[0].tas.filter(id => id !== ta)) at(who, 'leaveCourse', { course });
   at(ta, 'dropCourse', { course });
   assert.deepEqual([sees('pic-course', 'pic-stu'), at(ta, 'me').bin[0].photo, picturesOf(s).sort()], [[[ta], [stu]], 'pic-course', ['pic-course', 'pic-late', 'pic-stu', 'pic-ta']]);
   setPicture(s, ta, undefined, ''); dropAccount(s, late);
@@ -1053,18 +1054,24 @@ test('a colleague is asked in by their ID, and nothing opens until they say yes'
   assert.equal(at(stu, 'me').invites, undefined);
 });
 
-test('a course is left by any assistant, removed for all only by its owner, and can come back for a week', () => {
+test('a course is deleted for oneself and stays with the others, goes only with the last one in it, and can come back for a week', () => {
   const { s, at, ta, other, stu, course, view, item } = setup(), day = 864e5, later = (who, name, args, days) => run(s, who, name, args, T + days * day);
   at(ta, 'score', { course, item, student: '900001', score: 7 });
   assert.throws(() => at(ta, 'leaveCourse', { course }), code('last_ta')); // nobody would have it
   at(other, 'joinCourse', { code: view().code });
   assert.deepEqual([view().owner, at(other, 'course', { course }).owner], [true, false]);
-  assert.throws(() => at(other, 'dropCourse', { course }), code('not_owner'));
   at(other, 'leaveCourse', { course });
   assert.throws(() => at(other, 'course', { course }), code('forbidden'));
   at(other, 'joinCourse', { code: view().code });
+  // Whoever made it deletes it from their own list, and the others have it as it was.
+  assert.deepEqual(at(ta, 'dropCourse', { course }), { left: true });
+  const theirs = at(other, 'course', { course });
+  assert.deepEqual([at(ta, 'courses'), at(ta, 'me').bin, theirs.owner, theirs.students[0].scores[item], at(stu, 'courses').length], [[], [], true, 7, 1]);
+  at(ta, 'joinCourse', { code: theirs.code }); assert.equal(view().owner, false);
+  at(other, 'dropCourse', { course }); assert.equal(view().owner, true);
 
-  at(ta, 'dropCourse', { course });
+  // With nobody else in it, all of it goes.
+  assert.deepEqual(at(ta, 'dropCourse', { course }), { ok: true });
   assert.deepEqual([at(ta, 'courses'), at(other, 'courses'), at(stu, 'courses'), at(stu, 'taSchedules').tas], [[], [], [], []]);
   for (const who of [ta, other, stu]) assert.throws(() => at(who, 'course', { course }), code('not_found'));
   assert.deepEqual([at(ta, 'me').bin, at(other, 'me').bin], [[{ id: course, name: 'DS', photo: '', days: 7 }], []]);
@@ -1073,10 +1080,7 @@ test('a course is left by any assistant, removed for all only by its owner, and 
   assert.throws(() => later(ta, 'restoreCourse', { course }, 7), code('not_found'));
   assert.deepEqual(later(ta, 'me', {}, 7).bin, []);
   later(ta, 'restoreCourse', { course }, 6.9);
-  assert.deepEqual([view().tas.length, view().students[0].scores[item], at(stu, 'course', { course }).items[0].score, at(ta, 'me').bin], [2, 7, 7, []]);
-
-  at(ta, 'leaveCourse', { course }); // the next assistant has it from now on
-  assert.equal(at(other, 'course', { course }).owner, true);
+  assert.deepEqual([view().tas.length, view().students[0].scores[item], at(stu, 'course', { course }).items[0].score, at(ta, 'me').bin], [1, 7, 7, []]);
 });
 
 test('an account that is deleted leaves the marks, and takes only the courses nobody else has', () => {
